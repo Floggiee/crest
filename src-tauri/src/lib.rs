@@ -1076,6 +1076,9 @@ pub fn run() {
             // Before show(): a window that is shown first takes the keyboard, and then has to be unmapped to give it up.
             #[cfg(target_os = "linux")]
             linux::refuse_keyboard(&window);
+            // Before show(): the window manager reads the type when the window is mapped.
+            #[cfg(target_os = "linux")]
+            linux::apply_window_hints(&window);
             window.show()?;
             // On every workspace, like the Mac's CanJoinAllSpaces.
             #[cfg(target_os = "linux")]
