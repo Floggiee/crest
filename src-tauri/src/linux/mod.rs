@@ -12,6 +12,7 @@ pub mod input;
 pub mod media;
 pub mod mixer;
 pub mod pipewire;
+pub mod notices;
 pub mod quick;
 pub mod status;
 pub mod system;
