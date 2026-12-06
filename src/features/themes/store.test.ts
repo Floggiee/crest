@@ -74,7 +74,7 @@ export const systemAccent = {
     return () => {};
   },
 };
-export const settings = createStore({ themes: { ...THEME_DEFAULTS, id: "light" }, weather: null });
+export const settings = createStore({ themes: { ...THEME_DEFAULTS, id: "light" }, display: { bounce: true }, weather: null });
 /** How often store.ts wrote the settings: a preview never does. */
 let writes = 0;
 export const updateSettings = () => void writes++;

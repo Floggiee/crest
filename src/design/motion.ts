@@ -154,13 +154,20 @@ function material(): Presets {
 /** The presets as written above, kept at the first switch to be put back. */
 let crest: Presets | undefined;
 
-/** Puts the Style's motion into every preset, in place: components keep their references and take the values at their next animation. */
-export function setMotionDesign(d: "crest" | "material"): void {
+/** The notch's own shape springs: without the bounce (`display.bounce`, #172) they settle without overshoot. */
+const SHAPE = ["open", "morph", "peek"] as const;
+
+/**
+ * Puts the Style's motion into every preset, in place: components keep their references and take the values at their next animation.
+ * `bounce` off takes the overshoot out of the notch's shape, at the same pace.
+ */
+export function setMotionDesign(d: "crest" | "material", bounce = true): void {
   crest ??= structuredClone(live);
   const next = d === "material" ? material() : crest;
   for (const [name, preset] of Object.entries(live) as [keyof Presets, Record<string, unknown>][]) {
     // Every key goes first: one left over changes the spring (a stiffness wins over visualDuration, a per-value entry over the root).
     for (const key of Object.keys(preset)) delete preset[key];
     Object.assign(preset, next[name]);
+    if (!bounce && (SHAPE as readonly string[]).includes(name)) preset.bounce = 0;
   }
 }

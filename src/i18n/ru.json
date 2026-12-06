@@ -2413,6 +2413,8 @@
  "Öffne im Cloudflare-Dashboard Mein Profil → API-Tokens und erstelle einen eigenen Token": "В панели Cloudflare откройте «Мой профиль → API-токены» и создайте свой токен",
  "Gib ihm nur Leserechte: Zone Read und Analytics Read, für Workers auch Account Analytics Read": "Дайте ему только права на чтение: Zone Read и Analytics Read, а для Workers ещё Account Analytics Read",
  "Füge ihn in Crest unter Einstellungen → Verbindungen → Cloudflare ein und wähle die Website": "Вставьте его в Crest: «Настройки → Подключения → Cloudflare» и выберите сайт",
+ "Federnde Notch": "Пружинящий вырез",
+ "Beim Öffnen und beim Wechsel des Tools schwingt die Notch kurz nach": "При открытии и смене инструмента вырез немного пружинит, прежде чем остановиться",
  "Animationen immer zeigen": "Всегда показывать анимацию",
  "Equalizer und laufende Titel bewegen sich, auch wenn das System Animationen ausschaltet": "Эквалайзер и бегущие названия двигаются, даже когда система отключает анимацию"
 ,

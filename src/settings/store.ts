@@ -83,6 +83,8 @@ export interface Settings {
     lineColor: LineColor;
     /** The equalizer and the scrolling texts move even with the system's animations off (design/still.ts, #118). */
     keepMotion: boolean;
+    /** The notch's shape overshoots a little and settles as it opens and changes tool; off, it stops where it lands (design/motion.ts, #172). */
+    bounce: boolean;
     /** The brightness slider sets every screen to its level, not only the one it is used on; off by default (brightness.rs, #102). */
     brightnessAll: boolean;
     /** How far one wheel notch over the brightness slider moves it, in percent (overview/brightness.ts, #102). */
@@ -230,7 +232,7 @@ const defaults: Settings = {
   },
   weather: null,
   rainRadius: 15,
-  display: { visibility: "always", monitor: null, monitorMode: "chosen", offset: 0, focusStyle: "dim", focusClicks: false, idleStyle: "notch", linePeek: "line", lineColor: "notch", keepMotion: false, brightnessAll: false, brightnessStep: BRIGHTNESS_STEP_DEFAULT, y: 5 },
+  display: { visibility: "always", monitor: null, monitorMode: "chosen", offset: 0, focusStyle: "dim", focusClicks: false, idleStyle: "notch", linePeek: "line", lineColor: "notch", keepMotion: false, bounce: true, brightnessAll: false, brightnessStep: BRIGHTNESS_STEP_DEFAULT, y: 5 },
   closed: CLOSED_DEFAULTS,
   closedSize: CLOSED_SIZE_DEFAULTS,
   gaming: { mode: "off" },
@@ -370,6 +372,7 @@ function migrate({ language: _old, ...s }: Settings & { language?: unknown }): S
       lineColor: normalizeLineColor(s.display?.lineColor),
       linePeek: s.display?.linePeek === "notch" || s.display?.linePeek === "capsule" ? s.display.linePeek : "line",
       keepMotion: s.display?.keepMotion === true,
+      bounce: s.display?.bounce !== false,
       brightnessAll: s.display?.brightnessAll === true,
       brightnessStep: normalizeBrightnessStep(s.display?.brightnessStep),
       y: fitCapsuleTop(s.display?.y), monitorMode: noWinApis ? "chosen" : normalizeMonitorMode(s.display?.monitorMode) },

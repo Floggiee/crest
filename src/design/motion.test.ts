@@ -49,6 +49,18 @@ test("the Style rewrites the motion presets in place, and Crest's come back key 
   assert.deepEqual(presets, crest);
 });
 
+test("without the bounce the notch's shape settles without overshoot, in both Styles, and comes back with it (#172)", async () => {
+  const { setMotionDesign, springs } = await import("./motion.ts");
+  setMotionDesign("crest", false);
+  assert.deepEqual([springs.open, springs.morph, springs.peek], [spring(0.42, 0), spring(0.36, 0), spring(0.26, 0)]);
+  // The controls inside keep theirs.
+  assert.deepEqual(springs.pop, spring(0.24, 0.12));
+  setMotionDesign("material", false);
+  assert.deepEqual([springs.open, springs.morph], [spring(0.37, 0), spring(0.269, 0)]);
+  setMotionDesign("crest");
+  assert.deepEqual([springs.open, springs.morph, springs.peek], [spring(0.42, 0.24), spring(0.36, 0.14), spring(0.26, 0.32)]);
+});
+
 test("a reading's spring is at rest before the next sample, for a step of 3 and of 50", async () => {
   const { springs, themeFade } = await import("./motion.ts");
   for (const to of [3, 50]) {

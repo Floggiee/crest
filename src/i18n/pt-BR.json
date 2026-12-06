@@ -2413,6 +2413,8 @@
  "Öffne im Cloudflare-Dashboard Mein Profil → API-Tokens und erstelle einen eigenen Token": "No painel da Cloudflare, abra Meu perfil → Tokens de API e crie um token personalizado",
  "Gib ihm nur Leserechte: Zone Read und Analytics Read, für Workers auch Account Analytics Read": "Dê a ele apenas acesso de leitura: Zone Read e Analytics Read, e para Workers também Account Analytics Read",
  "Füge ihn in Crest unter Einstellungen → Verbindungen → Cloudflare ein und wähle die Website": "Cole-o no Crest em Configurações → Conexões → Cloudflare e escolha o site",
+ "Federnde Notch": "Notch elástico",
+ "Beim Öffnen und beim Wechsel des Tools schwingt die Notch kurz nach": "Ao abrir e ao trocar de ferramenta, o notch balança um pouco antes de parar",
  "Animationen immer zeigen": "Sempre mostrar animações",
  "Equalizer und laufende Titel bewegen sich, auch wenn das System Animationen ausschaltet": "O equalizador e os títulos que rolam se movem mesmo quando o sistema desativa as animações"
 ,

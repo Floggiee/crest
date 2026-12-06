@@ -93,7 +93,8 @@ function apply() {
   const file = draft.get()?.present ?? (style === "material" ? previewTheme.get() : null) ?? savedTheme();
   const more = moreContrast?.matches ?? false;
   const black = settings.get().themes.materialBlack;
-  const key = JSON.stringify([style, more, black, file]);
+  const bounce = settings.get().display.bounce;
+  const key = JSON.stringify([style, more, black, bounce, file]);
   if (key === lastKey) return;
   lastKey = key;
   const contrast = more ? 1 : 0;
@@ -105,7 +106,7 @@ function apply() {
     for (const [name, value] of Object.entries(resolved.vars)) root.style.setProperty(name, value);
     root.dataset.theme = resolved.dark ? "dark" : "light";
     root.dataset.design = style;
-    setMotionDesign(style);
+    setMotionDesign(style, bounce);
     design.set(style);
     // Here, not after apply(): a crossfade draws this later, and the font must follow the Style it draws.
     applyFont();

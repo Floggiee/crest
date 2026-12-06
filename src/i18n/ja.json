@@ -2413,6 +2413,8 @@
  "Öffne im Cloudflare-Dashboard Mein Profil → API-Tokens und erstelle einen eigenen Token": "Cloudflare ダッシュボードで「マイプロフィール → API トークン」を開き、カスタムトークンを作成します",
  "Gib ihm nur Leserechte: Zone Read und Analytics Read, für Workers auch Account Analytics Read": "読み取り権限だけを付けます: Zone Read と Analytics Read、Workers には Account Analytics Read も",
  "Füge ihn in Crest unter Einstellungen → Verbindungen → Cloudflare ein und wähle die Website": "Crest の「設定 → 接続 → Cloudflare」に貼り付け、サイトを選びます",
+ "Federnde Notch": "弾むノッチ",
+ "Beim Öffnen und beim Wechsel des Tools schwingt die Notch kurz nach": "開くときやツールを切り替えるとき、ノッチが少し弾んでから止まります",
  "Animationen immer zeigen": "常にアニメーションを表示",
  "Equalizer und laufende Titel bewegen sich, auch wenn das System Animationen ausschaltet": "システムでアニメーションがオフでも、イコライザーとスクロールするタイトルを動かします"
 ,

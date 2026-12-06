@@ -1367,6 +1367,9 @@ function Display() {
           ))}
         </>
       )}
+      <Row icon="arrow_range" label={t("Federnde Notch")} hint={t("Beim Öffnen und beim Wechsel des Tools schwingt die Notch kurz nach")}>
+        <Switch label={t("Federnde Notch")} checked={d.bounce} onChange={(bounce) => updateSettings((cur) => ({ display: { ...cur.display, bounce } }))} />
+      </Row>
       <Row icon="graphic_eq" label={t("Animationen immer zeigen")} hint={t("Equalizer und laufende Titel bewegen sich, auch wenn das System Animationen ausschaltet")}>
         <Switch label={t("Animationen immer zeigen")} checked={d.keepMotion} onChange={(keepMotion) => updateSettings((cur) => ({ display: { ...cur.display, keepMotion } }))} />
       </Row>

@@ -2413,6 +2413,8 @@
  "Öffne im Cloudflare-Dashboard Mein Profil → API-Tokens und erstelle einen eigenen Token": "在 Cloudflare 控制台打开“我的个人资料 → API 令牌”，创建自定义令牌",
  "Gib ihm nur Leserechte: Zone Read und Analytics Read, für Workers auch Account Analytics Read": "只给读取权限：Zone Read 和 Analytics Read，Workers 还需 Account Analytics Read",
  "Füge ihn in Crest unter Einstellungen → Verbindungen → Cloudflare ein und wähle die Website": "在 Crest 的“设置 → 连接 → Cloudflare”中粘贴并选择网站",
+ "Federnde Notch": "弹性刘海",
+ "Beim Öffnen und beim Wechsel des Tools schwingt die Notch kurz nach": "打开和切换工具时，刘海会轻微回弹后再停下",
  "Animationen immer zeigen": "始终显示动画",
  "Equalizer und laufende Titel bewegen sich, auch wenn das System Animationen ausschaltet": "即使系统关闭了动画，均衡器和滚动的标题也会动"
 ,
