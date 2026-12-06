@@ -9,12 +9,14 @@ use tauri::{AppHandle, Emitter};
 use windows::core::{Interface, PCWSTR};
 use windows::Win32::Globalization::{GetLocaleInfoEx, LCIDToLocaleName, LOCALE_SISO3166CTRYNAME, LOCALE_SISO639LANGNAME2};
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyboardLayout, GetKeyboardLayoutList};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyboardLayout, GetKeyboardLayoutList, HKL};
 use windows::Win32::UI::TextServices::{
     CLSID_TF_InputProcessorProfiles, ITfInputProcessorProfileMgr, ITfInputProcessorProfiles, GUID_TFCAT_TIP_KEYBOARD, TF_INPUTPROCESSORPROFILE,
     TF_PROFILETYPE_INPUTPROCESSOR,
 };
-use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+use windows::Win32::Foundation::HWND;
+use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId, PostMessageW, WM_INPUTLANGCHANGEREQUEST};
+use windows::Win32::Foundation::{LPARAM, WPARAM};
 
 use super::bar;
 
@@ -22,6 +24,7 @@ use super::bar;
 /// and Sogou all share one zh-CN layout (#99).
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct InputLang {
+    id: String,
     lang: String,
     region: String,
     method: Option<String>,
@@ -32,7 +35,7 @@ static LAST: Mutex<Option<InputLang>> = Mutex::new(None);
 
 /// The parts as the indicator writes them: upper case, without spaces around.
 fn label(iso639_3: &str, iso3166: &str) -> InputLang {
-    InputLang { lang: iso639_3.trim().to_uppercase(), region: iso3166.trim().to_uppercase(), method: None }
+    InputLang { id: String::new(), lang: iso639_3.trim().to_uppercase(), region: iso3166.trim().to_uppercase(), method: None }
 }
 
 /// One field of locale `name` (NUL ended); empty when Windows has none.
@@ -48,6 +51,8 @@ fn shown(layouts: i32, langid: u32) -> bool {
     // The primary language: LANG_CHINESE, LANG_JAPANESE, LANG_KOREAN.
     layouts >= 2 || (layouts == 1 && matches!(langid & 0x3ff, 0x04 | 0x11 | 0x12))
 }
+
+fn may_have_input_method(langid: u32) -> bool { matches!(langid & 0x3ff, 0x04 | 0x11 | 0x12) }
 
 /// Whether TSF's active profile names the input method of the window in front: an input processor, not a keyboard layout, of the
 /// same language. TSF answers for the thread that asks, which follows the user's choice unless each app window keeps its own.
@@ -72,10 +77,11 @@ fn method(front_lang: u32) -> Option<String> {
 
 /// The foreground window's keyboard layout as Windows' indicator writes it: "ITA" over "IT"; None where Windows shows no
 /// indicator (`shown`), or when the layout has no locale.
-pub(crate) fn current() -> Option<InputLang> {
-    let tid = unsafe { GetWindowThreadProcessId(GetForegroundWindow(), None) };
+pub(crate) fn current(window: HWND) -> Option<InputLang> {
+    let tid = unsafe { GetWindowThreadProcessId(window, None) };
     // The low word is the language id, which is the locale id with the default sort.
-    let langid = unsafe { GetKeyboardLayout(tid) }.0 as usize as u32 & 0xffff;
+    let active = unsafe { GetKeyboardLayout(tid) };
+    let langid = active.0 as usize as u32 & 0xffff;
     if !shown(unsafe { GetKeyboardLayoutList(None) }, langid) {
         return None;
     }
@@ -84,21 +90,79 @@ pub(crate) fn current() -> Option<InputLang> {
         return None;
     }
     let lang = label(&info(&name, LOCALE_SISO639LANGNAME2), &info(&name, LOCALE_SISO3166CTRYNAME));
-    (!lang.lang.is_empty()).then(|| InputLang { method: method(langid), ..lang })
+    let mut lang = (!lang.lang.is_empty()).then(|| InputLang { id: format!("{:x}", active.0 as usize), method: None, ..lang })?;
+    if may_have_input_method(langid) { lang.method = method(langid); }
+    Some(lang)
+}
+
+fn layouts() -> Vec<HKL> {
+    let count = unsafe { GetKeyboardLayoutList(None) }.max(0) as usize;
+    let mut handles = vec![HKL::default(); count];
+    let read = unsafe { GetKeyboardLayoutList(Some(&mut handles)) }.max(0) as usize;
+    handles.truncate(read.min(handles.len()));
+    handles
+}
+
+fn from_layout(hkl: HKL) -> Option<InputLang> {
+    let langid = hkl.0 as usize as u32 & 0xffff;
+    if !shown(unsafe { GetKeyboardLayoutList(None) }, langid) { return None; }
+    let mut name = [0u16; 85];
+    if unsafe { LCIDToLocaleName(langid, Some(&mut name), 0) } == 0 { return None; }
+    let lang = label(&info(&name, LOCALE_SISO639LANGNAME2), &info(&name, LOCALE_SISO3166CTRYNAME));
+    (!lang.lang.is_empty()).then(|| InputLang { id: format!("{:x}", hkl.0 as usize), method: None, ..lang })
+}
+
+/// A click on Crest's input item advances the foreground app to its next installed keyboard layout.
+#[tauri::command]
+pub fn taskbar_input_next() -> Result<Option<InputLang>, String> {
+    let foreground = unsafe { GetForegroundWindow() };
+    let target = if super::tasks::is_crest_window(foreground) { super::tasks::last_foreground_window().unwrap_or(foreground) } else { foreground };
+    let tid = unsafe { GetWindowThreadProcessId(target, None) };
+    let active = unsafe { GetKeyboardLayout(tid) };
+    let handles = layouts();
+    if handles.len() < 2 { return Ok(None); }
+    let next = handles.iter().position(|hkl| hkl.0 == active.0).map_or(handles[0], |i| handles[(i + 1) % handles.len()]);
+    unsafe { PostMessageW(Some(target), WM_INPUTLANGCHANGEREQUEST, WPARAM(0), LPARAM(next.0 as isize)) }
+        .map_err(|_| "could not change input language".to_owned())?;
+    Ok(from_layout(next))
 }
 
 /// The input language for the bar's page as it starts; it follows `taskbar://input` after.
 #[tauri::command]
 pub fn taskbar_input() -> Option<InputLang> {
-    let now = current();
+    let now = current(unsafe { GetForegroundWindow() });
     *LAST.lock().unwrap_or_else(|e| e.into_inner()) = now.clone();
     now
 }
 
 /// The front or the layout changed (tasks.rs): the primary bar hears the input language when it is another. Only the primary
 /// bar draws it, as Windows draws it by the main taskbar's tray.
-pub(super) fn changed(app: &AppHandle) {
-    let now = current();
+pub(super) fn changed(app: &AppHandle, window: HWND) {
+    let tid = unsafe { GetWindowThreadProcessId(window, None) };
+    changed_layout_for(app, unsafe { GetKeyboardLayout(tid) }, Some(window));
+}
+
+pub(super) fn changed_shell(app: &AppHandle, hkl: HKL) {
+    // Win+Space can announce its selected HKL before the foreground thread reports it through GetKeyboardLayout. The shell's
+    // HSHELL_LANGUAGE lParam is authoritative for this change; rejecting it during that short window made Crest one step behind.
+    changed_layout_for(app, hkl, None);
+}
+
+fn changed_layout_for(app: &AppHandle, hkl: HKL, window: Option<HWND>) {
+    let Some(now) = from_layout(hkl) else { update(app, None); return };
+    // Send the language and region before asking TSF for its optional IME name. That COM call can wait on Windows' text services.
+    update(app, Some(now.clone()));
+    let langid = hkl.0 as usize as u32 & 0xffff;
+    if !may_have_input_method(langid) { return; }
+    let Some(name) = method(langid) else { return };
+    if let Some(window) = window {
+        let tid = unsafe { GetWindowThreadProcessId(window, None) };
+        if unsafe { GetKeyboardLayout(tid) }.0 != hkl.0 { return; }
+    }
+    update(app, Some(InputLang { method: Some(name), ..now }));
+}
+
+fn update(app: &AppHandle, now: Option<InputLang>) {
     let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
     if *last != now {
         *last = now.clone();
@@ -112,8 +176,8 @@ mod tests {
 
     #[test]
     fn the_label_is_upper_case_and_trimmed() {
-        assert_eq!(label("ita", "it"), InputLang { lang: "ITA".into(), region: "IT".into(), method: None });
-        assert_eq!(label(" eng ", "gb"), InputLang { lang: "ENG".into(), region: "GB".into(), method: None });
+        assert_eq!(label("ita", "it"), InputLang { id: String::new(), lang: "ITA".into(), region: "IT".into(), method: None });
+        assert_eq!(label(" eng ", "gb"), InputLang { id: String::new(), lang: "ENG".into(), region: "GB".into(), method: None });
     }
 
     #[test]
@@ -130,7 +194,7 @@ mod tests {
 
     #[test]
     fn empty_parts_give_empty_strings() {
-        assert_eq!(label("", ""), InputLang { lang: String::new(), region: String::new(), method: None });
+        assert_eq!(label("", ""), InputLang { id: String::new(), lang: String::new(), region: String::new(), method: None });
     }
 
     #[test]

@@ -191,6 +191,9 @@ export function WidgetsPage() {
 function WindowsButtons({ s }: { s: Settings }) {
   return (
     <Group id="settings-taskbar-windows-buttons" title={t("Windows-Schaltflächen")}>
+      <Row icon="apps" label={t("Startmenü")}>
+        <AddRemove id="start" on={Object.values(s.taskbar.zones).some((items) => items.includes("start"))} />
+      </Row>
       {SYS_IDS.filter((id) => id !== "searchbox").map((id) => (
         <SysRow key={id} id={id} s={s} />
       ))}

@@ -268,7 +268,7 @@ function Panel({
                 ? t("Speicherplatz")
                 : open.content.kind === "search"
                   ? t("Suchen oder öffnen")
-                  : open.content.kind === "crypto"
+                    : open.content.kind === "crypto"
                     ? t("Krypto")
                     : open.content.kind === "recycle"
                       ? t("Papierkorb")

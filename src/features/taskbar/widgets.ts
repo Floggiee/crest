@@ -8,7 +8,7 @@ import type { BarLook } from "./look.ts";
 import type { PrivacyState } from "../../platform/services.ts";
 
 /** What the settings take off the bar and put back like a widget: the widgets, the tray, Stato, the Crest button, the tool buttons and Windows' buttons. */
-export type Removable = PartId | "tray" | "status" | "crest" | ToolItem | SysItem;
+export type Removable = PartId | "start" | "tray" | "status" | "crest" | ToolItem | SysItem;
 
 export const isWidget = (id: string): id is PartId => PART_IDS.includes(id as PartId);
 export const isTool = (id: string): id is ToolItem => id.startsWith("tool:");
@@ -21,10 +21,10 @@ export const isSys = (id: string): id is SysItem => SYS_ITEMS.includes(id);
 export const sysOf = (id: SysItem): SysId => id.slice("sys:".length) as SysId;
 /**
  * What the trash takes while it is dragged along the bar (ItemDrop): the widgets, the tool buttons, Windows' buttons, Stato and the
- * Crest button (a right click on the bar still opens its menu), as Remove in Settings does. Never the tray, whose icons would all be
- * out of reach, nor Start or the apps.
+ * Crest button (a right click on the bar still opens its menu), and Start, as Remove in Settings does. Never the tray, whose icons
+ * would all be out of reach, nor the apps.
  */
-export const trashable = (id: string): id is Removable => isWidget(id) || isTool(id) || isSys(id) || id === "status" || id === "crest";
+export const trashable = (id: string): id is Removable => isWidget(id) || id === "start" || isTool(id) || isSys(id) || id === "status" || id === "crest";
 /** The Windows buttons that show on the main bar only, as Windows keeps them; every other one is on every bar. */
 const PRIMARY_SYS: readonly SysId[] = ["widgets", "input", "privacy", "recycle", "eject", "hotspot"];
 /**
@@ -55,9 +55,10 @@ export function methodShort(name: string): string {
 
 /** What the privacy button shows, in Windows' order. */
 export const privacyParts = (p: PrivacyState): ("mic" | "camera" | "location")[] => (["mic", "camera", "location"] as const).filter((k) => p[k]);
-/** What Add Windows button offers, in SYS_IDS' order: the buttons not on the bar. */
-export const addableSys = (zones: Record<Zone, BarItem[]>): SysItem[] =>
-  SYS_IDS.map((id): SysItem => `sys:${id}`).filter((id) => !Object.values(zones).some((items) => items.includes(id)));
+/** What Add Windows button offers: Start and, in SYS_IDS' order, the other Windows buttons not on the bar. */
+export type AddableSys = "start" | SysItem;
+export const addableSys = (zones: Record<Zone, BarItem[]>): AddableSys[] =>
+  (["start", ...SYS_IDS.map((id): SysItem => `sys:${id}`)] as AddableSys[]).filter((id) => !Object.values(zones).some((items) => items.includes(id)));
 /** A tool switched on or off in the notch's settings (settings.tools). */
 export type ToolSwitch = { id: string; enabled: boolean };
 
@@ -194,9 +195,10 @@ export function sourcesAfter(before: BarSeen, now: BarSeen): "run" | "keep" | "r
 export function addWidget(zones: Record<Zone, BarItem[]>, id: Removable, to: Zone): Record<Zone, BarItem[]> {
   if (Object.values(zones).some((items) => items.includes(id))) return zones;
   const items = zones[to];
-  // Search beside Start, as Windows 11 has it; anything else at the end, before the Crest button.
+  // Start returns before the apps in its default zone; Search goes beside Start, as Windows 11 has it. Anything else goes at the end, before Crest.
   const start = id === "sys:search" ? items.indexOf("start") : -1;
-  const at = start >= 0 ? start + 1 : items.at(-1) === "crest" ? items.length - 1 : items.length;
+  const apps = id === "start" && to === "center" ? items.indexOf("apps") : -1;
+  const at = start >= 0 ? start + 1 : apps >= 0 ? apps : items.at(-1) === "crest" ? items.length - 1 : items.length;
   return { ...zones, [to]: [...items.slice(0, at), id, ...items.slice(at)] };
 }
 

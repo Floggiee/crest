@@ -22,7 +22,7 @@ use windows::Win32::Storage::Packaging::Appx::{GetApplicationUserModelId, APPLIC
 use windows::Win32::System::Com::StructuredStorage::{PropVariantClear, PropVariantToBoolean, PropVariantToStringAlloc};
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentProcessId, GetCurrentThreadId, OpenProcess, TerminateProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE};
-use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
+use windows::Win32::UI::Input::KeyboardAndMouse::{IsWindowEnabled, HKL};
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
 use windows::Win32::UI::Shell::{IVirtualDesktopManager, VirtualDesktopManager};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -388,7 +388,7 @@ pub(super) fn on_event(event: u32, hwnd: HWND) {
         FOREGROUND.store(id, Ordering::SeqCst);
         super::tray::on_front(hwnd);
         // Each thread has its layout: the one in front decides what the bar's input language shows.
-        language_changed();
+        language_changed(hwnd);
     }
     let (armed, listed) = TRACK.with_borrow(|t| t.as_ref().map_or((true, false), |t| (t.armed, t.order.contains(&id))));
     if event == EVENT_SYSTEM_FOREGROUND {
@@ -412,25 +412,33 @@ fn desktop_itself(hwnd: HWND) -> bool {
 
 /// A shell hook code (mod.rs): flashing and ghost windows wait for the next list; a window moved to another monitor only needs
 /// one, which moves its button to that monitor's bar. A new keyboard layout goes to the bar's input language.
-pub(super) fn on_shell(code: u32, hwnd: isize) {
+pub(super) fn on_shell(code: u32, data: isize) {
     if matches!(code, HSHELL_FLASH | HSHELL_REDRAW | HSHELL_WINDOWREPLACING | HSHELL_WINDOWREPLACED) {
         TRACK.with_borrow_mut(|t| {
             if let Some(t) = t {
-                t.shell.push((code, hwnd));
+                t.shell.push((code, data));
             }
         });
         arm();
     } else if code == HSHELL_MONITORCHANGED {
         arm();
     } else if code == HSHELL_LANGUAGE {
-        language_changed();
+        // For a registered shell-hook window, HSHELL_LANGUAGE's lParam is the HKL, not an HWND. Reading it as a window
+        // queried thread 0 (Crest's own layout), which kept the taskbar label stale until another foreground event.
+        language_layout_changed(data);
     }
 }
 
 /// The bar's input language is read again (input.rs). Not while `on_timer` holds the list: the next event reads it.
-fn language_changed() {
+fn language_changed(hwnd: HWND) {
     if let Some(app) = TRACK.with_borrow(|t| t.as_ref().map(|t| t.app.clone())) {
-        input::changed(&app);
+        input::changed(&app, hwnd);
+    }
+}
+
+fn language_layout_changed(layout: isize) {
+    if let Some(app) = TRACK.with_borrow(|t| t.as_ref().map(|t| t.app.clone())) {
+        input::changed_shell(&app, HKL(layout as _));
     }
 }
 
@@ -873,6 +881,18 @@ pub(crate) fn release() -> Option<isize> {
     activate(target).ok()?;
     // A dialog the app has open comes forward in its place (`activate`).
     Some(front_of(target).0 as isize)
+}
+
+/// The last application window, for taskbar features that must still target it after a bar click took focus.
+pub(crate) fn last_foreground_window() -> Option<HWND> {
+    let hwnd = FOREGROUND.load(Ordering::SeqCst);
+    (hwnd != 0 && unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindow(Some(HWND(hwnd as _))) }.as_bool()).then_some(HWND(hwnd as _))
+}
+
+pub(crate) fn is_crest_window(hwnd: HWND) -> bool {
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+    pid != 0 && pid == unsafe { GetCurrentProcessId() }
 }
 
 /// Icons of listed apps without Start entries, from their exe, cached per group. Only listed groups: the page never names a

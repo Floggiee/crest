@@ -114,7 +114,8 @@ test("Windows' buttons are the sixteen the bar knows, Windows widgets, the input
   for (const id of ["sys:recycle", "sys:eject", "sys:hotspot"] as const) assert.equal(sysPrimaryOnly(id), true, id);
   for (const id of ["sys:theme", "sys:keyboard", "sys:notifications", "sys:dnd", "sys:recent", "sys:searchbox", "sys:deskicons"] as const) assert.equal(sysPrimaryOnly(id), false, id);
   assert.deepEqual(addWidget(zones, "sys:desktop", "right").right, ["sys:desktop", "crest"]);
-  assert.deepEqual(addableSys({ left: ["sys:search", "sys:taskview", "sys:widgets"], center: ["sys:desktop"], right: ["sys:input", "sys:privacy", "sys:recycle", "sys:theme", "sys:keyboard", "sys:notifications", "sys:dnd", "sys:recent", "sys:searchbox", "sys:deskicons", "sys:eject", "sys:hotspot"] }), []);
+  assert.deepEqual(addableSys({ left: ["sys:search", "sys:taskview", "sys:widgets"], center: ["sys:desktop"], right: ["sys:input", "sys:privacy", "sys:recycle", "sys:theme", "sys:keyboard", "sys:notifications", "sys:dnd", "sys:recent", "sys:searchbox", "sys:deskicons", "sys:eject", "sys:hotspot"] }), ["start"]);
+  assert.deepEqual(addableSys({ left: [], center: ["apps"], right: [] })[0], "start");
 });
 
 test("the privacy button polls only while on the bar, and shows the microphone, the camera and the location in that order", () => {
@@ -311,9 +312,10 @@ test("the arrows move through a widget's versions and wrap, mirrored right to le
   assert.equal(variantKey("Enter", 0, 4, false), undefined);
 });
 
-test("the trash takes widgets, tool buttons, Windows buttons, Stato and the Crest button, never the tray, Start or the apps", () => {
+test("the trash takes widgets, tool buttons, Windows buttons, Stato, the Crest button and Start, never the tray or apps", () => {
   for (const id of ["clock", "weather", "disk", "tool:media", "sys:recycle", "sys:search", "status", "crest"]) assert.equal(trashable(id), true, id);
-  for (const id of ["tray", "start", "apps"]) assert.equal(trashable(id), false, id);
+  for (const id of ["tray", "apps"]) assert.equal(trashable(id), false, id);
+  assert.equal(trashable("start"), true);
 });
 
 test("the Crest button taken off goes back at the end of its zone, and without it a widget goes last", () => {

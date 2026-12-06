@@ -139,10 +139,10 @@ test("the look's settings are repaired and default to today's bar", () => {
   assert.equal(normalizeTaskbar({ glass: false, glassLook: "plus" }).glassLook, "plus");
 });
 
-test("every fixed item sits in exactly one zone", () => {
-  assert.deepEqual(normalizeZones({}), { left: [], center: ["start", "apps"], right: [] });
-  assert.deepEqual(normalizeZones({ left: ["crest", "x"], center: ["apps", "crest"] }), { left: ["crest"], center: ["start", "apps"], right: [] });
-  assert.deepEqual(normalizeZones({ right: ["start"] }), { left: [], center: ["apps"], right: ["start"] }); // a missing item returns at its default index, here past the end
+test("apps stay fixed while Start can be omitted or moved", () => {
+  assert.deepEqual(normalizeZones({}), { left: [], center: ["apps"], right: [] });
+  assert.deepEqual(normalizeZones({ left: ["crest", "x"], center: ["apps", "crest"] }), { left: ["crest"], center: ["apps"], right: [] });
+  assert.deepEqual(normalizeZones({ right: ["start"] }), { left: [], center: ["apps"], right: ["start"] });
 });
 
 test("the Crest button comes off the bar and stays off, and a bar that has it keeps it where it is", () => {
@@ -156,9 +156,10 @@ test("the Crest button comes off the bar and stays off, and a bar that has it ke
   assert.deepEqual(normalizeZones({ left: [], center: ["start", "apps"], right: [] }, true).right, ["weather", "clock", "crest"]);
 });
 
-test("the Start button comes first in the middle, also on a bar saved before it existed", () => {
+test("the default and seeded Start button comes first in the middle, but an omitted one stays off", () => {
   assert.deepEqual(TASKBAR_DEFAULTS.zones.center, ["start", "apps"]);
-  assert.deepEqual(normalizeZones({ left: [], center: ["apps"], right: ["crest"] }).center, ["start", "apps"]); // a phase 2 save
+  assert.deepEqual(normalizeZones({ left: [], center: ["apps"], right: ["crest"] }).center, ["apps"]);
+  assert.deepEqual(normalizeZones({ left: [], center: ["apps"], right: ["crest"] }, true).center, ["start", "apps"]);
 });
 
 test("widgets stay where they were put, and a missing one stays off the bar", () => {
@@ -244,7 +245,7 @@ test("a widget draws its saved version, today's look for one it does not know, a
 test("items move between zones", () => {
   const z = normalizeZones({ right: ["crest"] });
   assert.deepEqual(moveItem(z, "crest", "left"), { left: ["crest"], center: ["start", "apps"], right: [] });
-  assert.deepEqual(moveItem(normalizeZones({ center: ["apps", "crest"] }), "crest", "center", 0).center, ["crest", "start", "apps"]);
+  assert.deepEqual(moveItem(normalizeZones({ center: ["apps", "crest"] }), "crest", "center", 0).center, ["crest", "apps"]);
   assert.deepEqual(moveItem(z, "crest", "left", 99).left, ["crest"]);
   assert.equal(moveItem(z, "nope" as BarItem, "left"), z);
 });

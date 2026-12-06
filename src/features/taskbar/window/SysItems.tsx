@@ -164,7 +164,7 @@ export function SearchBoxFace({ k }: { k: number }) {
  * The input language, as Windows' indicator by the tray: the language over the region ("ITA" over "IT"), nothing while Windows has
  * one keyboard layout and it is not Chinese, Japanese or Korean. An input method other than a plain layout takes the region's place
  * by its short name ("ZHO" over "微信"), and its full name goes in the button's name and label: Microsoft Pinyin, WeChat Input, Rime
- * and Sogou share one layout (#99). It follows the window in front (taskbar/input.rs); a click opens Windows' switcher, as Win+Space.
+ * and Sogou share one layout (#99). It follows the window in front (taskbar/input.rs); a click advances that window to its next layout.
  */
 function InputButton({ item, dragged }: { item: Omit<ItemProps, "onClick" | "children">; dragged: (e: { detail: number }) => boolean }) {
   useEffect(() => startInput(), []);
@@ -180,7 +180,7 @@ function InputButton({ item, dragged }: { item: Omit<ItemProps, "onClick" | "chi
       onClick={(e) => {
         if (dragged(e)) return;
         holdBriefly();
-        void taskbar.shell("input").catch(() => {});
+        void taskbar.inputNext().then((next) => next && inputLang.set(next)).catch(() => {});
       }}
     >
       <span aria-hidden className="block">

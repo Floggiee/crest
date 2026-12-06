@@ -122,7 +122,7 @@ export function StockField({ value }: { value: string }) {
 export function AddWidget({ zone }: { zone: Zone }) {
   const zones = settings.use().taskbar.zones;
   const on = barWidgets(zones);
-  const off: Exclude<Removable, ToolItem | SysItem>[] = PART_IDS.filter((id) => !on.includes(id));
+  const off: Exclude<Removable, ToolItem | SysItem | "start">[] = PART_IDS.filter((id) => !on.includes(id));
   for (const id of ["tray", "status", "crest"] as const) if (!Object.values(zones).some((items) => items.includes(id))) off.push(id);
   if (!off.length) return null;
   return (
@@ -174,7 +174,7 @@ export function AddTool({ zone }: { zone: Zone }) {
   );
 }
 
-/** A zone's Add Windows button: Search, Task view, Windows widgets and Show desktop, those not on the bar (widgets.ts addableSys); the one picked goes where Add widget puts a widget. */
+/** A zone's Add Windows button: Start and the Windows buttons not on the bar; the one picked goes where Add widget puts a widget. */
 export function AddSys({ zone }: { zone: Zone }) {
   const offered = addableSys(settings.use().taskbar.zones);
   if (!offered.length) return null;
@@ -183,8 +183,8 @@ export function AddSys({ zone }: { zone: Zone }) {
       width="shrink-0"
       value=""
       menuMax={480}
-      options={offered.map((id) => ({ value: id, label: t(SYS_INFO[sysOf(id)].label) }))}
-      onChange={(id) => isSys(id) && setTaskbar((cur) => ({ zones: addWidget(cur.zones, id, zone) }))}
+      options={offered.map((id) => ({ value: id, label: t(id === "start" ? "Startmenü" : SYS_INFO[sysOf(id)].label) }))}
+      onChange={(id) => (id === "start" || isSys(id)) && setTaskbar((cur) => ({ zones: addWidget(cur.zones, id, zone) }))}
       trigger={{
         label: t("Windows-Schaltfläche hinzufügen"),
         menuWidth: 220,

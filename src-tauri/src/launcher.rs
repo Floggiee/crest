@@ -264,9 +264,31 @@ pub async fn launcher_icons(ids: Vec<String>, app: AppHandle) -> Result<HashMap<
         };
         if !missing.is_empty() {
             // An own pin is drawn from its exe or shortcut (`icon_source`), a listed entry from its id.
-            let sources: Vec<(Option<String>, String)> =
-                missing.into_iter().map(|id| (crate::taskbar::ownpins::icon_source(&id).or_else(|| listed(state, &id).then(|| id.clone())), id)).collect();
-            let fresh = on_sta(move || sources.into_iter().map(|(source, id)| (id, source.and_then(|s| icon_png(&s)))).collect::<HashMap<_, _>>());
+            let sources: Vec<(Option<String>, Option<String>, String)> = missing
+                .into_iter()
+                .map(|id| {
+                    let fallback = state
+                        .apps
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .as_ref()
+                        .and_then(|apps| apps.iter().find(|a| a.id == id).and_then(|a| a.exe.clone()));
+                    let source = crate::taskbar::ownpins::icon_source(&id)
+                        .or_else(|| listed(state, &id).then(|| id.clone()));
+                    (source, fallback, id)
+                })
+                .collect();
+            let fresh = on_sta(move || {
+                sources
+                    .into_iter()
+                    .map(|(source, fallback, id)| {
+                        let icon = source
+                            .and_then(|s| icon_png(&s))
+                            .or_else(|| fallback.and_then(|s| icon_png(&s)));
+                        (id, icon)
+                    })
+                    .collect::<HashMap<_, _>>()
+            });
             state.icons.lock().unwrap().extend(fresh.unwrap_or_default());
         }
         let cache = state.icons.lock().unwrap();
