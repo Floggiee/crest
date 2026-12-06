@@ -626,9 +626,15 @@ pub(super) fn cloaked(hwnd: HWND) -> bool {
 
 /// The listed window in front now. Read when asked, as a click on the bar can come before the list that follows a change.
 fn active_now(listed: &[isize]) -> Option<isize> {
-    let foreground = FOREGROUND.load(Ordering::SeqCst);
-    let root_owner = unsafe { GetAncestor(HWND(foreground as _), GA_ROOTOWNER) }.0 as isize;
-    active_of(foreground, root_owner, listed)
+    let with_owner = |h: isize| (h, unsafe { GetAncestor(HWND(h as _), GA_ROOTOWNER) }.0 as isize);
+    active_seen(with_owner(unsafe { GetForegroundWindow() }.0 as isize), with_owner(FOREGROUND.load(Ordering::SeqCst)), listed)
+}
+
+/// The app in front from the window Windows has in front now (`live`), else from the last foreground event (`seen`, which skips the
+/// bars): an event can go stale, and a restored app then showed as in the back, its click bringing it forward again (#175). Each
+/// pair is a window and its root owner.
+fn active_seen(live: (isize, isize), seen: (isize, isize), listed: &[isize]) -> Option<isize> {
+    active_of(live.0, live.1, listed).or_else(|| active_of(seen.0, seen.1, listed))
 }
 
 /// The title. Another process's window gives it without a message, so a hung app never holds the thread; Crest's own windows,
@@ -1238,6 +1244,15 @@ mod tests {
         assert_eq!(active_of(7, 7, &[7, 8]), Some(7));
         assert_eq!(active_of(9, 8, &[7, 8]), Some(8)); // an owned Save dialog
         assert_eq!(active_of(5, 5, &[7, 8]), None); // the desktop or a Crest window
+    }
+
+    #[test]
+    fn the_window_windows_has_in_front_wins_over_a_stale_foreground_event() {
+        // #175: the last event named another window, but the restored app is in front: it is the active one.
+        assert_eq!(active_seen((7, 7), (5, 5), &[7, 8]), Some(7));
+        // A bar or a Crest window in front: the last app the events named stays active.
+        assert_eq!(active_seen((3, 3), (8, 8), &[7, 8]), Some(8));
+        assert_eq!(active_seen((3, 3), (5, 5), &[7, 8]), None);
     }
 
     #[test]
