@@ -711,11 +711,26 @@ fn winget_agy(local: &Path) -> Option<PathBuf> {
         .find(|exe| exe.parent().and_then(Path::file_name).is_some_and(|n| n.to_string_lossy().starts_with("Google.AntigravityCLI_")) && exe.is_file())
 }
 
+/// The CLI's `/usage`, console hidden. Its updater stays off (`AGY_CLI_DISABLE_AUTO_UPDATE`, the CLI's own switch): it runs
+/// `agy --version` in a console of its own, which Windows Terminal showed for half a second over the screen; agy started by
+/// hand still updates itself.
+fn agy_command(exe: &Path) -> std::process::Command {
+    let mut cmd = std::process::Command::new(exe);
+    cmd.args(["-p", "/usage", "--output-format", "json", "--print-timeout", "30s"])
+        // agy treats the working directory as its workspace; keep it out of ours.
+        .current_dir(std::env::temp_dir())
+        .env("AGY_CLI_DISABLE_AUTO_UPDATE", "1")
+        .stdin(std::process::Stdio::null());
+    #[cfg(windows)]
+    crate::convert::hide_console(&mut cmd);
+    cmd
+}
+
 /// Runs the CLI's own `/usage` and returns what it prints. `agy` from PATH, otherwise
 /// from its default install folder.
 fn run_agy() -> Result<String, Fail> {
     use std::io::Read;
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
 
     let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
     let installed = local.as_ref().map(|dir| dir.join("agy").join("bin").join("agy.exe"));
@@ -728,18 +743,7 @@ fn run_agy() -> Result<String, Fail> {
         .flatten()
         .chain(mac.iter().map(PathBuf::from))
         .chain(cfg!(target_os = "macos").then(|| home().join(".local").join("bin").join("agy")))
-        .find_map(|exe| {
-            let mut cmd = Command::new(exe);
-            cmd.args(["-p", "/usage", "--output-format", "json", "--print-timeout", "30s"])
-                // agy treats the working directory as its workspace; keep it out of ours.
-                .current_dir(std::env::temp_dir())
-                .stdin(Stdio::null())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::null());
-            #[cfg(windows)]
-            crate::convert::hide_console(&mut cmd);
-            cmd.spawn().ok()
-        })
+        .find_map(|exe| agy_command(&exe).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok())
         .ok_or("not-found")?;
 
     // Read while waiting, so a full pipe can't block the CLI.
@@ -1183,7 +1187,7 @@ fn parse_iso_ms(s: &str) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{claude_org, claude_web_plan, web_instead, desktop_token, open_chromium_secret, claude_windows, csrf_token, find_jwt_after, find_jwt_in_file, logged_http_port, quota_windows, next_utc, parse_agy_usage, parse_deepseek, parse_iso_ms, parse_openrouter, parse_retry_after, parse_zai, read_tail};
+    use super::{agy_command, claude_org, claude_web_plan, web_instead, desktop_token, open_chromium_secret, claude_windows, csrf_token, find_jwt_after, find_jwt_in_file, logged_http_port, quota_windows, next_utc, parse_agy_usage, parse_deepseek, parse_iso_ms, parse_openrouter, parse_retry_after, parse_zai, read_tail};
     use serde_json::json;
 
     #[test]
@@ -1436,6 +1440,15 @@ mod tests {
         assert_eq!(open_chromium_secret(&[8u8; 32], &value), None);
         assert_eq!(open_chromium_secret(&key, &value[3..]), None);
         assert_eq!(open_chromium_secret(&key, b"v10short"), None);
+    }
+
+    #[test]
+    fn agy_run_by_crest_never_starts_its_updater() {
+        // Its updater opens `agy --version` in a console of its own, which Windows Terminal showed for half a second over
+        // whatever was on screen (the CLI's own switch: "Auto-update disabled via environment variable").
+        let cmd = agy_command(std::path::Path::new("agy"));
+        let set = cmd.get_envs().any(|(k, v)| k == "AGY_CLI_DISABLE_AUTO_UPDATE" && v == Some(std::ffi::OsStr::new("1")));
+        assert!(set);
     }
 }
 
