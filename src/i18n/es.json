@@ -2414,7 +2414,6 @@
  "Gib ihm nur Leserechte: Zone Read und Analytics Read, für Workers auch Account Analytics Read": "Dale solo permisos de lectura: Zone Read y Analytics Read, y para Workers también Account Analytics Read",
  "Füge ihn in Crest unter Einstellungen → Verbindungen → Cloudflare ein und wähle die Website": "Pégalo en Crest en Ajustes → Conexiones → Cloudflare y elige el sitio",
  "Federnde Notch": "Notch elástico",
- "Beim Öffnen und beim Wechsel des Tools schwingt die Notch kurz nach": "Al abrirse y al cambiar de herramienta, el notch rebota un poco antes de asentarse",
  "Animationen immer zeigen": "Mostrar siempre las animaciones",
  "Equalizer und laufende Titel bewegen sich, auch wenn das System Animationen ausschaltet": "El ecualizador y los títulos que se desplazan se mueven aunque el sistema desactive las animaciones"
 ,
@@ -2478,5 +2477,6 @@
   "Etwa 90 MB Arbeitsspeicher beim Start, als eigener Prozess": "Unos 90 MB de memoria al inicio, como proceso propio",
   "Mehr CPU mit jeder Stufe über 10; wie viel, ist nicht gemessen": "Más CPU con cada paso por encima de 10; cuánto no está medido",
  "Beim Darüberfahren": "Al pasar el cursor",
- "Was die Linie zeigt, solange der Zeiger darauf ist; ein Klick öffnet die Notch, mit Öffnen: Hover auch die Hover-Verzögerung": "Lo que muestra la línea mientras el puntero está encima; un clic abre la notch, y con Abrir: Pasar el cursor también el retraso al pasar el cursor"
+ "Was die Linie zeigt, solange der Zeiger darauf ist; ein Klick öffnet die Notch, mit Öffnen: Hover auch die Hover-Verzögerung": "Lo que muestra la línea mientras el puntero está encima; un clic abre la notch, y con Abrir: Pasar el cursor también el retraso al pasar el cursor",
+ "Beim Öffnen und beim Wechsel des Tools schwingen die Notch und die Fenster der Leiste kurz nach": "Al abrirse y al cambiar de herramienta, el notch y los paneles de la barra oscilan un momento antes de detenerse"
 }

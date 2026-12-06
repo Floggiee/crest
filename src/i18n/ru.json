@@ -2414,7 +2414,6 @@
  "Gib ihm nur Leserechte: Zone Read und Analytics Read, für Workers auch Account Analytics Read": "Дайте ему только права на чтение: Zone Read и Analytics Read, а для Workers ещё Account Analytics Read",
  "Füge ihn in Crest unter Einstellungen → Verbindungen → Cloudflare ein und wähle die Website": "Вставьте его в Crest: «Настройки → Подключения → Cloudflare» и выберите сайт",
  "Federnde Notch": "Пружинящий вырез",
- "Beim Öffnen und beim Wechsel des Tools schwingt die Notch kurz nach": "При открытии и смене инструмента вырез немного пружинит, прежде чем остановиться",
  "Animationen immer zeigen": "Всегда показывать анимацию",
  "Equalizer und laufende Titel bewegen sich, auch wenn das System Animationen ausschaltet": "Эквалайзер и бегущие названия двигаются, даже когда система отключает анимацию"
 ,
@@ -2478,5 +2477,6 @@
   "Etwa 90 MB Arbeitsspeicher beim Start, als eigener Prozess": "Около 90 МБ памяти при запуске, отдельным процессом",
   "Mehr CPU mit jeder Stufe über 10; wie viel, ist nicht gemessen": "Больше ЦП с каждым шагом выше 10; насколько, не измерено",
  "Beim Darüberfahren": "При наведении",
- "Was die Linie zeigt, solange der Zeiger darauf ist; ein Klick öffnet die Notch, mit Öffnen: Hover auch die Hover-Verzögerung": "Что показывает линия, пока на ней указатель; щелчок открывает вырез, а при «Открыть: Наведение» и задержка наведения"
+ "Was die Linie zeigt, solange der Zeiger darauf ist; ein Klick öffnet die Notch, mit Öffnen: Hover auch die Hover-Verzögerung": "Что показывает линия, пока на ней указатель; щелчок открывает вырез, а при «Открыть: Наведение» и задержка наведения",
+ "Beim Öffnen und beim Wechsel des Tools schwingen die Notch und die Fenster der Leiste kurz nach": "При открытии и смене инструмента чёлка и окна панели немного пружинят, прежде чем остановиться"
 }

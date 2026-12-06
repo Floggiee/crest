@@ -2414,7 +2414,6 @@
  "Gib ihm nur Leserechte: Zone Read und Analytics Read, für Workers auch Account Analytics Read": "只给读取权限：Zone Read 和 Analytics Read，Workers 还需 Account Analytics Read",
  "Füge ihn in Crest unter Einstellungen → Verbindungen → Cloudflare ein und wähle die Website": "在 Crest 的“设置 → 连接 → Cloudflare”中粘贴并选择网站",
  "Federnde Notch": "弹性刘海",
- "Beim Öffnen und beim Wechsel des Tools schwingt die Notch kurz nach": "打开和切换工具时，刘海会轻微回弹后再停下",
  "Animationen immer zeigen": "始终显示动画",
  "Equalizer und laufende Titel bewegen sich, auch wenn das System Animationen ausschaltet": "即使系统关闭了动画，均衡器和滚动的标题也会动"
 ,
@@ -2478,5 +2477,6 @@
   "Etwa 90 MB Arbeitsspeicher beim Start, als eigener Prozess": "启动时约 90 MB 内存，作为独立进程",
   "Mehr CPU mit jeder Stufe über 10; wie viel, ist nicht gemessen": "高于 10 后每多一级 CPU 就更多；具体多少未测量",
  "Beim Darüberfahren": "悬停时",
- "Was die Linie zeigt, solange der Zeiger darauf ist; ein Klick öffnet die Notch, mit Öffnen: Hover auch die Hover-Verzögerung": "指针停在线条上时它显示的内容；点击会打开刘海，“打开：悬停”时悬停延迟也会打开"
+ "Was die Linie zeigt, solange der Zeiger darauf ist; ein Klick öffnet die Notch, mit Öffnen: Hover auch die Hover-Verzögerung": "指针停在线条上时它显示的内容；点击会打开刘海，“打开：悬停”时悬停延迟也会打开",
+ "Beim Öffnen und beim Wechsel des Tools schwingen die Notch und die Fenster der Leiste kurz nach": "打开和切换工具时，刘海和任务栏面板会轻微回弹后停下"
 }

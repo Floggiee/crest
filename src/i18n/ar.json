@@ -2414,7 +2414,6 @@
  "Gib ihm nur Leserechte: Zone Read und Analytics Read, für Workers auch Account Analytics Read": "امنحه صلاحيات القراءة فقط: Zone Read وAnalytics Read، ولـ Workers أيضًا Account Analytics Read",
  "Füge ihn in Crest unter Einstellungen → Verbindungen → Cloudflare ein und wähle die Website": "الصقه في Crest ضمن الإعدادات ← الاتصالات ← Cloudflare واختر الموقع",
  "Federnde Notch": "نوتش نابض",
- "Beim Öffnen und beim Wechsel des Tools schwingt die Notch kurz nach": "عند الفتح وتبديل الأداة يتأرجح النوتش قليلًا قبل أن يستقر",
  "Animationen immer zeigen": "إظهار الرسوم المتحركة دائمًا",
  "Equalizer und laufende Titel bewegen sich, auch wenn das System Animationen ausschaltet": "يتحرك المعادل والعناوين المتحركة حتى عندما يوقف النظام الرسوم المتحركة"
 ,
@@ -2478,5 +2477,6 @@
   "Etwa 90 MB Arbeitsspeicher beim Start, als eigener Prozess": "نحو 90 ميغابايت من الذاكرة عند البدء، كعملية مستقلة",
   "Mehr CPU mit jeder Stufe über 10; wie viel, ist nicht gemessen": "استهلاك أكبر للمعالج مع كل خطوة فوق 10؛ المقدار لم يُقس",
  "Beim Darüberfahren": "عند التمرير فوق",
- "Was die Linie zeigt, solange der Zeiger darauf ist; ein Klick öffnet die Notch, mit Öffnen: Hover auch die Hover-Verzögerung": "ما يعرضه الخط ما دام المؤشر فوقه؛ النقر يفتح النوتش، ومع فتح: التمرير فوق يفتحه تأخير التمرير فوق أيضًا"
+ "Was die Linie zeigt, solange der Zeiger darauf ist; ein Klick öffnet die Notch, mit Öffnen: Hover auch die Hover-Verzögerung": "ما يعرضه الخط ما دام المؤشر فوقه؛ النقر يفتح النوتش، ومع فتح: التمرير فوق يفتحه تأخير التمرير فوق أيضًا",
+ "Beim Öffnen und beim Wechsel des Tools schwingen die Notch und die Fenster der Leiste kurz nach": "عند الفتح وتغيير الأداة، يرتد النوتش ولوحات الشريط قليلًا قبل أن تستقر"
 }

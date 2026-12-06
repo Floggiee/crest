@@ -2414,7 +2414,6 @@
  "Gib ihm nur Leserechte: Zone Read und Analytics Read, für Workers auch Account Analytics Read": "इसे केवल पढ़ने की अनुमति दें: Zone Read और Analytics Read, Workers के लिए Account Analytics Read भी",
  "Füge ihn in Crest unter Einstellungen → Verbindungen → Cloudflare ein und wähle die Website": "इसे Crest में सेटिंग्स → कनेक्शन → Cloudflare में चिपकाएँ और वेबसाइट चुनें",
  "Federnde Notch": "स्प्रिंग वाला नॉच",
- "Beim Öffnen und beim Wechsel des Tools schwingt die Notch kurz nach": "खुलते और टूल बदलते समय नॉच रुकने से पहले थोड़ा उछलता है",
  "Animationen immer zeigen": "एनिमेशन हमेशा दिखाएँ",
  "Equalizer und laufende Titel bewegen sich, auch wenn das System Animationen ausschaltet": "सिस्टम एनिमेशन बंद करे तब भी इक्वलाइज़र और चलते शीर्षक हिलते हैं"
 ,
@@ -2478,5 +2477,6 @@
   "Etwa 90 MB Arbeitsspeicher beim Start, als eigener Prozess": "शुरुआत में लगभग 90 MB मेमोरी, अलग प्रोसेस के रूप में",
   "Mehr CPU mit jeder Stufe über 10; wie viel, ist nicht gemessen": "10 से ऊपर हर स्तर पर ज़्यादा CPU; कितना, यह मापा नहीं गया",
  "Beim Darüberfahren": "होवर पर",
- "Was die Linie zeigt, solange der Zeiger darauf ist; ein Klick öffnet die Notch, mit Öffnen: Hover auch die Hover-Verzögerung": "पॉइंटर के लाइन पर रहते हुए वह क्या दिखाती है; क्लिक नॉच खोलता है, और खोलें: होवर के साथ होवर विलंब भी"
+ "Was die Linie zeigt, solange der Zeiger darauf ist; ein Klick öffnet die Notch, mit Öffnen: Hover auch die Hover-Verzögerung": "पॉइंटर के लाइन पर रहते हुए वह क्या दिखाती है; क्लिक नॉच खोलता है, और खोलें: होवर के साथ होवर विलंब भी",
+ "Beim Öffnen und beim Wechsel des Tools schwingen die Notch und die Fenster der Leiste kurz nach": "खुलते समय और टूल बदलते समय नॉच और बार के पैनल थोड़ा उछलकर रुकते हैं"
 }

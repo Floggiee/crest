@@ -2414,7 +2414,6 @@
  "Gib ihm nur Leserechte: Zone Read und Analytics Read, für Workers auch Account Analytics Read": "Give it read access only: Zone Read and Analytics Read, plus Account Analytics Read for Workers",
  "Füge ihn in Crest unter Einstellungen → Verbindungen → Cloudflare ein und wähle die Website": "Paste it in Crest under Settings → Connections → Cloudflare and pick the website",
  "Federnde Notch": "Springy notch",
- "Beim Öffnen und beim Wechsel des Tools schwingt die Notch kurz nach": "The notch overshoots a little and settles as it opens and changes tool",
  "Animationen immer zeigen": "Always show animations",
  "Equalizer und laufende Titel bewegen sich, auch wenn das System Animationen ausschaltet": "The equalizer and scrolling titles move even when the system turns animations off"
 ,
@@ -2478,5 +2477,6 @@
   "Etwa 90 MB Arbeitsspeicher beim Start, als eigener Prozess": "About 90 MB of memory at the start, as a process of its own",
   "Mehr CPU mit jeder Stufe über 10; wie viel, ist nicht gemessen": "More CPU with each step above 10; how much is not measured",
  "Beim Darüberfahren": "On hover",
- "Was die Linie zeigt, solange der Zeiger darauf ist; ein Klick öffnet die Notch, mit Öffnen: Hover auch die Hover-Verzögerung": "What the line shows while the pointer is on it; a click opens the notch, and with Open: Hover so does the hover delay"
+ "Was die Linie zeigt, solange der Zeiger darauf ist; ein Klick öffnet die Notch, mit Öffnen: Hover auch die Hover-Verzögerung": "What the line shows while the pointer is on it; a click opens the notch, and with Open: Hover so does the hover delay",
+ "Beim Öffnen und beim Wechsel des Tools schwingen die Notch und die Fenster der Leiste kurz nach": "The notch and the bar's panels overshoot a little and settle as they open and change tool"
 }

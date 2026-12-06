@@ -2414,7 +2414,6 @@
  "Gib ihm nur Leserechte: Zone Read und Analytics Read, für Workers auch Account Analytics Read": "Donne-lui uniquement des droits de lecture : Zone Read et Analytics Read, plus Account Analytics Read pour les Workers",
  "Füge ihn in Crest unter Einstellungen → Verbindungen → Cloudflare ein und wähle die Website": "Colle-le dans Crest sous Réglages → Connexions → Cloudflare et choisis le site",
  "Federnde Notch": "Encoche élastique",
- "Beim Öffnen und beim Wechsel des Tools schwingt die Notch kurz nach": "À l'ouverture et au changement d'outil, l'encoche rebondit un peu avant de se poser",
  "Animationen immer zeigen": "Toujours afficher les animations",
  "Equalizer und laufende Titel bewegen sich, auch wenn das System Animationen ausschaltet": "L'égaliseur et les titres défilants bougent même quand le système désactive les animations"
 ,
@@ -2478,5 +2477,6 @@
   "Etwa 90 MB Arbeitsspeicher beim Start, als eigener Prozess": "Environ 90 Mo de mémoire au démarrage, dans un processus à part",
   "Mehr CPU mit jeder Stufe über 10; wie viel, ist nicht gemessen": "Plus de CPU à chaque cran au-dessus de 10 ; combien, ce n'est pas mesuré",
  "Beim Darüberfahren": "Au survol",
- "Was die Linie zeigt, solange der Zeiger darauf ist; ein Klick öffnet die Notch, mit Öffnen: Hover auch die Hover-Verzögerung": "Ce que montre la ligne tant que le pointeur est dessus ; un clic ouvre l’encoche, et avec Ouvrir : Survol le délai de survol aussi"
+ "Was die Linie zeigt, solange der Zeiger darauf ist; ein Klick öffnet die Notch, mit Öffnen: Hover auch die Hover-Verzögerung": "Ce que montre la ligne tant que le pointeur est dessus ; un clic ouvre l’encoche, et avec Ouvrir : Survol le délai de survol aussi",
+ "Beim Öffnen und beim Wechsel des Tools schwingen die Notch und die Fenster der Leiste kurz nach": "À l'ouverture et au changement d'outil, l'encoche et les panneaux de la barre oscillent un instant avant de s'arrêter"
 }
