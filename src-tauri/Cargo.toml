@@ -106,6 +106,8 @@ webview2-com = "0.39"
 windows-core = "0.62"
 # Also in the tree through `windows`, which does not re-export IIterable.
 windows-collections = "0.3"
+# Also in the tree through `windows`, which does not re-export IAsyncOperation: Wi-Fi's Cancel keeps the connect under way (wifi.rs).
+windows-future = "0.3"
 windows = { version = "0.62", features = [
   "Foundation",
   "Foundation_Collections",

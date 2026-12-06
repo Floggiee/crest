@@ -1688,6 +1688,8 @@ export const taskbar = {
   wifiConnect: (ssid: string, password: string | null): Promise<void> => (isNative ? invoke("taskbar_wifi_connect", { ssid, password }) : Promise.resolve()),
   /** Leaves the network in use. */
   wifiDisconnect: (): Promise<void> => (isNative ? invoke("taskbar_wifi_disconnect") : Promise.resolve()),
+  /** Stops the connect under way; that connect then fails with "cancelled" (#174). */
+  wifiCancel: (): Promise<void> => (isNative ? invoke("taskbar_wifi_cancel") : Promise.resolve()),
   /** The Bluetooth page's paired devices, connected first, read once from Windows' device store (no radio search). */
   btDevices: (): Promise<BtDevice[]> => (isNative ? invoke<BtDevice[]>("taskbar_bt_devices") : Promise.resolve(SAMPLE_BT)),
   /** A paired device connected or left (`status://bt`, which Rust sends only while the Bluetooth alerts are on); returns the stop. */
