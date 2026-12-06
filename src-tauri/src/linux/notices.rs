@@ -172,7 +172,7 @@ fn icon_file(spec: &str) -> Option<String> {
     if !path.starts_with('/') {
         return None;
     }
-    data_url(mime_of(path), &std::fs::read(path).ok()?)
+    data_url(mime_of(path), &super::media::read_capped(path, ICON_MAX_BYTES)?)
 }
 
 /// Where icon files live: a theme folder holds size folders (48x48, scalable ...), which hold a folder per kind of icon.
@@ -626,6 +626,26 @@ mod tests {
         assert_eq!(icon_in(&dir, "loose"), Some(dir.join("loose.svg")));
         assert_eq!(icon_in(&dir, "absent"), None);
         assert!(icon_theme("../../etc/passwd").is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_icon_path_is_read_only_when_it_is_a_small_regular_file() {
+        use std::os::unix::ffi::OsStrExt;
+        // Any app can name any path as its icon: a device would be read forever, a named pipe would wait for a writer.
+        assert!(icon_file("/dev/zero").is_none());
+        let dir = std::env::temp_dir().join(format!("crest-icon-files-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let pipe = dir.join("pipe.png");
+        let c = std::ffi::CString::new(pipe.as_os_str().as_bytes()).unwrap();
+        assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
+        assert!(icon_file(&pipe.to_string_lossy()).is_none());
+        let big = dir.join("big.png");
+        std::fs::write(&big, vec![0u8; ICON_MAX_BYTES + 1]).unwrap();
+        assert!(icon_file(&big.to_string_lossy()).is_none());
+        let small = dir.join("small.png");
+        std::fs::write(&small, b"png").unwrap();
+        assert!(icon_file(&small.to_string_lossy()).is_some_and(|url| url.starts_with("data:image/png;base64,")));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

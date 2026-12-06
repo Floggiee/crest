@@ -361,20 +361,25 @@ fn percent_decode(path: &str) -> Option<String> {
     (!out.contains(&0)).then(|| String::from_utf8(out).ok()).flatten()
 }
 
-/// The bytes of a cover file: a regular file only (a player can name `/dev/zero`, a named pipe or a folder), opened without
-/// waiting, no longer than COVER_MAX, and a picture.
+/// The bytes of a cover file: a regular file no longer than COVER_MAX (`read_capped`), and a picture.
 fn read_cover(path: &str) -> Option<Vec<u8>> {
+    read_capped(path, COVER_MAX).filter(|bytes| image_mime(bytes).is_some())
+}
+
+/// The bytes of a file another app named: a regular file only (it can name `/dev/zero`, a named pipe or a folder), opened
+/// without waiting, no longer than `max`.
+pub(super) fn read_capped(path: &str, max: usize) -> Option<Vec<u8>> {
     use std::io::Read;
     use std::os::unix::fs::OpenOptionsExt;
     let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(path).ok()?;
     let meta = file.metadata().ok()?;
-    if !meta.is_file() || meta.len() > COVER_MAX as u64 {
+    if !meta.is_file() || meta.len() > max as u64 {
         return None;
     }
     let mut bytes = Vec::new();
     // The size can lie (a file under /proc says 0), so the read is capped too.
-    file.take(COVER_MAX as u64 + 1).read_to_end(&mut bytes).ok()?;
-    (bytes.len() <= COVER_MAX && image_mime(&bytes).is_some()).then_some(bytes)
+    file.take(max as u64 + 1).read_to_end(&mut bytes).ok()?;
+    (bytes.len() <= max).then_some(bytes)
 }
 
 /// A file link's path: local only, `file:///path` or `file://localhost/path`.
