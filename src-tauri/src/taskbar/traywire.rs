@@ -11,7 +11,7 @@ use windows::Win32::UI::Shell::{
     NIS_HIDDEN,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    WM_ACTIVATEAPP, WM_COMMAND, WM_CONTEXTMENU, WM_COPYDATA, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_RBUTTONDOWN, WM_RBUTTONUP,
+    WM_ACTIVATEAPP, WM_COMMAND, WM_CONTEXTMENU, WM_COPYDATA, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEMOVE, WM_RBUTTONDOWN, WM_RBUTTONUP,
     WM_USER,
 };
 
@@ -81,6 +81,8 @@ pub(crate) enum Button {
     Left,
     Right,
     Double,
+    /// A middle click, which some apps use (a memory cleaner that frees memory, #173).
+    Middle,
     /// The pointer rested on the icon, and left it after: an app that draws its own popup shows and hides it (version 4).
     Hover,
     Leave,
@@ -205,6 +207,7 @@ pub(crate) fn click_messages(button: Button, version: u32) -> Vec<u32> {
         Button::Left => vec![WM_LBUTTONDOWN, WM_LBUTTONUP],
         Button::Right => vec![WM_RBUTTONDOWN, WM_RBUTTONUP],
         Button::Double => return vec![WM_LBUTTONDBLCLK, WM_LBUTTONUP],
+        Button::Middle => return vec![WM_MBUTTONDOWN, WM_MBUTTONUP],
         Button::Hover => return if version >= 4 { vec![WM_MOUSEMOVE, NIN_POPUPOPEN] } else { vec![WM_MOUSEMOVE] },
         Button::Leave => return if version >= 4 { vec![NIN_POPUPCLOSE] } else { Vec::new() },
     };
@@ -404,6 +407,9 @@ mod tests {
         assert_eq!(click_messages(Button::Hover, 3), [WM_MOUSEMOVE]);
         assert_eq!(click_messages(Button::Leave, 4), [NIN_POPUPCLOSE]);
         assert!(click_messages(Button::Leave, 0).is_empty());
+        // #173: a middle click reaches the app as Windows' tray sends it, with no select or menu message after it.
+        assert_eq!(click_messages(Button::Middle, 4), [WM_MBUTTONDOWN, WM_MBUTTONUP]);
+        assert_eq!(click_messages(Button::Middle, 0), [WM_MBUTTONDOWN, WM_MBUTTONUP]);
     }
 
     #[test]

@@ -97,7 +97,7 @@ export interface TaskbarSettings {
   /** An app asking for attention pulses and holds the bar up, as Windows' "Show flashing on taskbar apps". */
   flashing: boolean;
   /** The middle button on an app with windows: a new instance (Windows' default) or close them all. */
-  middleClick: "new" | "close";
+  middleClick: "new" | "close" | "none";
   /** A small count of its windows on an app with two or more. */
   windowCount: boolean;
   /** The wheel over the whole bar changes the volume: an app's own over its button, Windows' elsewhere (over Stato it always does). */
@@ -356,7 +356,7 @@ export function normalizeTaskbar(v: unknown): TaskbarSettings {
     combine: COMBINES.includes(s.combine as Combine) ? (s.combine as Combine) : d.combine,
     emptyDouble: EMPTY_DOUBLES.includes(s.emptyDouble as EmptyDouble) ? (s.emptyDouble as EmptyDouble) : d.emptyDouble,
     flashing: s.flashing !== false,
-    middleClick: s.middleClick === "close" ? "close" : "new",
+    middleClick: s.middleClick === "close" || s.middleClick === "none" ? s.middleClick : "new",
     windowCount: s.windowCount === true,
     wheelVolume: s.wheelVolume === true,
     batteryPercent: s.batteryPercent !== false,
@@ -750,8 +750,9 @@ export function cycleWindow(windows: Win[], active: number | null): number | nul
  * one as administrator, Ctrl goes through the app's windows from `o.active`; otherwise start the app, bring its one window forward
  * or minimize it, or list its windows. Without windows Ctrl is a plain click. Any click on a folder opens it.
  */
-export function clickAction(b: BarButton, mods: ClickMods = {}, o: { active?: number | null; middle?: "new" | "close" } = {}): Click {
+export function clickAction(b: BarButton, mods: ClickMods = {}, o: { active?: number | null; middle?: "new" | "close" | "none" } = {}): Click {
   if (b.folder) return { kind: "folder" };
+  if (mods.middle && o.middle === "none") return { kind: "none" };
   if (mods.middle) return o.middle === "close" && b.windows.length ? { kind: "closeAll" } : newInstance(b);
   if (mods.shift) return newInstance(b, mods.ctrl === true);
   const next = mods.ctrl ? cycleWindow(b.windows, o.active ?? null) : null;

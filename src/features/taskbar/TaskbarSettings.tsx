@@ -429,6 +429,7 @@ export function TaskbarApps() {
           options={[
             { value: "new" as const, label: t("Neue Instanz") },
             { value: "close" as const, label: t("Schließen") },
+            { value: "none" as const, label: t("Nichts") },
           ]}
           onChange={(middleClick) => setTaskbar({ middleClick })}
         />

@@ -62,11 +62,11 @@ export function trayLeave(): void {
 
 /**
  * What a tray icon does, on the bar and in the panel, as in Windows' tray: one left click, then the double click (the browser's
- * click, click, dblclick send left, nothing, double), and the right click, each with the box the icon is drawn in; a press that
+ * click, click, dblclick send left, nothing, double), the right click and the middle one, each with the box the icon is drawn in; a press that
  * moves drags it, and its release clicks nothing.
  */
 export function trayButton(icon: TrayIcon, from: "panel" | "bar") {
-  const send = (button: "left" | "right" | "double", e: MouseEvent<HTMLButtonElement>) => {
+  const send = (button: "left" | "right" | "double" | "middle", e: MouseEvent<HTMLButtonElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     // The bar stays up for the menu or window the app may open, until Rust sees it in front (hold.ts).
     holdBriefly();
@@ -80,6 +80,10 @@ export function trayButton(icon: TrayIcon, from: "panel" | "bar") {
       send("left", e);
     },
     onDoubleClick: (e: MouseEvent<HTMLButtonElement>) => send("double", e),
+    // The middle button too, as Windows' tray passes it on: some apps act on it (#173).
+    onAuxClick: (e: MouseEvent<HTMLButtonElement>) => {
+      if (e.button === 1) send("middle", e);
+    },
     onContextMenu: (e: MouseEvent<HTMLButtonElement>) => {
       e.preventDefault();
       // The app's menu takes the focus, and the panel stays open under it (TrayPanel ends the hold).

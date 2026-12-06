@@ -1616,7 +1616,7 @@ export const taskbar = {
   /** The tray icons' pictures by their `img` key (PNG data URL, null = no icon shows it any more). */
   trayImages: (keys: string[]): Promise<Record<string, string | null>> => (isNative ? invoke("taskbar_tray_images", { keys }) : Promise.resolve({})),
   /** A click on the tray icon `key` (`TrayIcon.key`) drawn at `rect` (this page's CSS px): its app gets it as from Windows' tray. Errors: gone, unknown-button. */
-  trayClick: (key: string, button: "left" | "right" | "double" | "hover" | "leave", rect: { x: number; y: number; w: number; h: number }): Promise<void> =>
+  trayClick: (key: string, button: "left" | "right" | "double" | "middle" | "hover" | "leave", rect: { x: number; y: number; w: number; h: number }): Promise<void> =>
     isNative ? invoke("taskbar_tray_click", { key, button, rect }) : Promise.resolve(),
   /** The badges and progress apps report to the taskbar, as Rust last sent them: none while Crest's tray does not run. */
   decor: (): Promise<Decor[]> => (isNative ? invoke<Decor[]>("taskbar_decor") : Promise.resolve([])),

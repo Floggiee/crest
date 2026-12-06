@@ -278,6 +278,7 @@ pub fn taskbar_tray_click(key: String, button: String, rect: HitRect, window: We
         "left" => Button::Left,
         "right" => Button::Right,
         "double" => Button::Double,
+        "middle" => Button::Middle,
         "hover" => Button::Hover,
         "leave" => Button::Leave,
         _ => return Err("unknown-button".into()),
