@@ -2478,5 +2478,7 @@
   "Mehr CPU mit jeder Stufe über 10; wie viel, ist nicht gemessen": "Più CPU a ogni passo sopra 10; quanta, non è misurato",
  "Beim Darüberfahren": "Al passaggio del mouse",
  "Was die Linie zeigt, solange der Zeiger darauf ist; ein Klick öffnet die Notch, mit Öffnen: Hover auch die Hover-Verzögerung": "Cosa mostra la linea mentre il puntatore ci è sopra; un clic apre la notch, e con Apri: Passaggio del mouse anche il ritardo al passaggio",
- "Beim Öffnen und beim Wechsel des Tools schwingen die Notch und die Fenster der Leiste kurz nach": "Aprendosi e cambiando strumento, la notch e i pannelli della barra oscillano un attimo prima di fermarsi"
+ "Beim Öffnen und beim Wechsel des Tools schwingen die Notch und die Fenster der Leiste kurz nach": "Aprendosi e cambiando strumento, la notch e i pannelli della barra oscillano un attimo prima di fermarsi",
+ "Auch im Vollbild": "Anche a schermo intero",
+ "Die Notch erscheint für die Pause über Vollbild-Apps; Bitte nicht stören hält sie dort nicht zurück": "La notch compare per la pausa sopra le app a schermo intero; lì Non disturbare non la blocca"
 }

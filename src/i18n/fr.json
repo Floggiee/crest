@@ -2478,5 +2478,7 @@
   "Mehr CPU mit jeder Stufe über 10; wie viel, ist nicht gemessen": "Plus de CPU à chaque cran au-dessus de 10 ; combien, ce n'est pas mesuré",
  "Beim Darüberfahren": "Au survol",
  "Was die Linie zeigt, solange der Zeiger darauf ist; ein Klick öffnet die Notch, mit Öffnen: Hover auch die Hover-Verzögerung": "Ce que montre la ligne tant que le pointeur est dessus ; un clic ouvre l’encoche, et avec Ouvrir : Survol le délai de survol aussi",
- "Beim Öffnen und beim Wechsel des Tools schwingen die Notch und die Fenster der Leiste kurz nach": "À l'ouverture et au changement d'outil, l'encoche et les panneaux de la barre oscillent un instant avant de s'arrêter"
+ "Beim Öffnen und beim Wechsel des Tools schwingen die Notch und die Fenster der Leiste kurz nach": "À l'ouverture et au changement d'outil, l'encoche et les panneaux de la barre oscillent un instant avant de s'arrêter",
+ "Auch im Vollbild": "Aussi en plein écran",
+ "Die Notch erscheint für die Pause über Vollbild-Apps; Bitte nicht stören hält sie dort nicht zurück": "L'encoche apparaît pour la pause au-dessus des apps en plein écran ; Ne pas déranger ne la retient pas là"
 }

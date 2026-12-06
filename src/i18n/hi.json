@@ -2478,5 +2478,7 @@
   "Mehr CPU mit jeder Stufe über 10; wie viel, ist nicht gemessen": "10 से ऊपर हर स्तर पर ज़्यादा CPU; कितना, यह मापा नहीं गया",
  "Beim Darüberfahren": "होवर पर",
  "Was die Linie zeigt, solange der Zeiger darauf ist; ein Klick öffnet die Notch, mit Öffnen: Hover auch die Hover-Verzögerung": "पॉइंटर के लाइन पर रहते हुए वह क्या दिखाती है; क्लिक नॉच खोलता है, और खोलें: होवर के साथ होवर विलंब भी",
- "Beim Öffnen und beim Wechsel des Tools schwingen die Notch und die Fenster der Leiste kurz nach": "खुलते समय और टूल बदलते समय नॉच और बार के पैनल थोड़ा उछलकर रुकते हैं"
+ "Beim Öffnen und beim Wechsel des Tools schwingen die Notch und die Fenster der Leiste kurz nach": "खुलते समय और टूल बदलते समय नॉच और बार के पैनल थोड़ा उछलकर रुकते हैं",
+ "Auch im Vollbild": "फ़ुल स्क्रीन में भी",
+ "Die Notch erscheint für die Pause über Vollbild-Apps; Bitte nicht stören hält sie dort nicht zurück": "ब्रेक के लिए नॉच फ़ुल स्क्रीन ऐप्स के ऊपर दिखता है; वहाँ परेशान न करें उसे नहीं रोकता"
 }

@@ -2478,5 +2478,7 @@
   "Mehr CPU mit jeder Stufe über 10; wie viel, ist nicht gemessen": "More CPU with each step above 10; how much is not measured",
  "Beim Darüberfahren": "On hover",
  "Was die Linie zeigt, solange der Zeiger darauf ist; ein Klick öffnet die Notch, mit Öffnen: Hover auch die Hover-Verzögerung": "What the line shows while the pointer is on it; a click opens the notch, and with Open: Hover so does the hover delay",
- "Beim Öffnen und beim Wechsel des Tools schwingen die Notch und die Fenster der Leiste kurz nach": "The notch and the bar's panels overshoot a little and settle as they open and change tool"
+ "Beim Öffnen und beim Wechsel des Tools schwingen die Notch und die Fenster der Leiste kurz nach": "The notch and the bar's panels overshoot a little and settle as they open and change tool",
+ "Auch im Vollbild": "In full screen too",
+ "Die Notch erscheint für die Pause über Vollbild-Apps; Bitte nicht stören hält sie dort nicht zurück": "The notch comes out for the break over fullscreen apps; Do not disturb doesn't hold it back there"
 }

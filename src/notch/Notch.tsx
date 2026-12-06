@@ -17,6 +17,7 @@ import { CompactColumn } from "./row/CompactColumn";
 import { NoticeLayer } from "./row/NoticeLayer";
 import { CARD_H, CARD_INSET } from "./row/NoticeCard";
 import { Nest } from "./pet/Nest";
+import { breakShown } from "../features/breaks/store";
 import { powerState, statusAlert } from "../features/status/store";
 import { effectiveIdleStyle, screen } from "../features/window/store";
 import { ResizeHandles, stepToolSize, useResizing, useToolSize, wheelTaken } from "../features/window/panel";
@@ -115,6 +116,7 @@ export function Notch() {
   const asking = asks.use().length > 0;
   const urgent = timerFinished || tasksDue || recordingOn || asking;
   const statusOn = statusAlert.use() !== null;
+  const breakOn = breakShown.use() !== null;
   const pop = popping.use(), popped = pop !== null;
   const idleLine = !focus && idleStyle === "line";
   const alert = idleLine && (urgent || statusOn || popped);
@@ -305,7 +307,9 @@ export function Notch() {
   const inkFade = themes.glass && themes.glassLive && support?.supported === true && !reduced;
   // Under a window rule that hides the window, a status alert still draws: an indicator shown everywhere brings the window out for it.
   // In dimmed focus mode only what cannot wait comes up, as a card that takes the pointer (setPassthrough below).
-  const noticeTime = status !== "open" && (showRow || alert || (focus && !line && urgent && !hiddenForFullscreen) || (hiddenForFullscreen && statusOn));
+  // A break allowed over a fullscreen app (breaks/store.ts) draws in the hidden notch too: its store held it back otherwise.
+  const breakOut = hiddenForFullscreen && breakOn;
+  const noticeTime = status !== "open" && (showRow || alert || (focus && !line && urgent && !hiddenForFullscreen) || (hiddenForFullscreen && statusOn) || breakOut);
   const showNotices = !side && noticeTime && !editing;
   // On the idle line or dimmed, only an urgent notice brings the column up: its icon alone, so the shape always has something to click.
   const showColumn = side && noticeTime && !editing;
@@ -692,7 +696,7 @@ export function Notch() {
                   : showRow && <CompactRow key="row" room={rowRoom(surface, scale, span)} scale={scale} covered={notice !== null} onWidth={setRowWidth} />}
               </AnimatePresence>
               {/* The notch's insets are the larger ones, so a notice fits either surface. */}
-              <AnimatePresence>{showNotices && <NoticeLayer key="notices" max={rowRoom("notch", scale, span)} scale={scale} onSize={setNoticeSize} urgentOnly={!showRow} mono={hud && hudGlass && liveAllowed} />}</AnimatePresence>
+              <AnimatePresence>{showNotices && <NoticeLayer key="notices" max={rowRoom("notch", scale, span)} scale={scale} onSize={setNoticeSize} urgentOnly={!showRow} breakAnyway={breakOut} mono={hud && hudGlass && liveAllowed} />}</AnimatePresence>
               {/* Closed, the dots are the row's last part; dimmed for focus there is no row, and under a notice the row is faded out, so they stand on their own (beside the notice, in the shape's inset). */}
               {(focus || (showRow && notice)) && status !== "open" && !line && (
                 <PrivacyDots centered={side} beside={!focus && notice ? (notice.width / 2 + (surface === "capsule" ? ROW.insetCapsule : ROW.insetNotch) / 2) / (exact ? scale : 1) : undefined} />

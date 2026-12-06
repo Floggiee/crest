@@ -2477,5 +2477,7 @@
   "Mehr CPU mit jeder Stufe über 10; wie viel, ist nicht gemessen": "高於 10 後每多一級 CPU 就更多；具體多少未測量",
 "Beim Darüberfahren": "懸停時",
 "Was die Linie zeigt, solange der Zeiger darauf ist; ein Klick öffnet die Notch, mit Öffnen: Hover auch die Hover-Verzögerung": "指標停在線條上時它顯示的內容；按一下會開啟 Notch，「開啟：懸停」時懸停延遲也會開啟",
- "Beim Öffnen und beim Wechsel des Tools schwingen die Notch und die Fenster der Leiste kurz nach": "開啟和切換工具時，瀏海和工作列面板會輕微回彈後停下"
+ "Beim Öffnen und beim Wechsel des Tools schwingen die Notch und die Fenster der Leiste kurz nach": "開啟和切換工具時，瀏海和工作列面板會輕微回彈後停下",
+ "Auch im Vollbild": "全螢幕時也顯示",
+ "Die Notch erscheint für die Pause über Vollbild-Apps; Bitte nicht stören hält sie dort nicht zurück": "瀏海會在全螢幕應用程式上方為休息提醒出現；在那裡請勿打擾不會擋住它"
 }

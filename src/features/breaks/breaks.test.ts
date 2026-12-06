@@ -11,6 +11,7 @@ import {
   dueKind,
   formatLeft,
   fresh,
+  fullscreenHolds,
   normalizeBreaks,
   secondsLeft,
   skip,
@@ -275,12 +276,25 @@ test("changing the intervals is read at once", () => {
 test("a saved config becomes a valid one", () => {
   assert.deepEqual(normalizeBreaks(undefined), BREAKS_DEFAULTS);
   assert.deepEqual(normalizeBreaks("x"), BREAKS_DEFAULTS);
-  assert.deepEqual(normalizeBreaks({ on: true, microEveryMin: 15, longEveryMin: 90, longMin: 10 }), { on: true, microEveryMin: 15, longEveryMin: 90, longMin: 10 });
+  assert.deepEqual(normalizeBreaks({ on: true, microEveryMin: 15, longEveryMin: 90, longMin: 10, fullscreen: true }), { on: true, microEveryMin: 15, longEveryMin: 90, longMin: 10, fullscreen: true });
+  assert.equal(BREAKS_DEFAULTS.fullscreen, false);
   const wild = normalizeBreaks({ on: "yes", microEveryMin: 0, longEveryMin: 1e9, longMin: Number.NaN });
   assert.equal(wild.on, false);
   assert.equal(wild.microEveryMin, 5);
   assert.equal(wild.longEveryMin, 240);
   assert.equal(wild.longMin, BREAKS_DEFAULTS.longMin);
+  assert.equal(normalizeBreaks({ fullscreen: "yes" }).fullscreen, false);
+});
+
+test("a fullscreen app holds breaks back unless they may show over it; a window rule still does (#177)", () => {
+  assert.equal(fullscreenHolds(false, false, "normal"), false);
+  assert.equal(fullscreenHolds(false, true, "normal"), true);
+  assert.equal(fullscreenHolds(false, true, "hide"), true);
+  assert.equal(fullscreenHolds(true, true, "hide"), false);
+  assert.equal(fullscreenHolds(true, true, "normal"), false);
+  // The line has no room for the card, and a rule that hides the notch over an app that is not fullscreen still holds.
+  assert.equal(fullscreenHolds(true, true, "line"), true);
+  assert.equal(fullscreenHolds(true, false, "hide"), true);
 });
 
 test("the countdown rounds up and reads as minutes and seconds", () => {

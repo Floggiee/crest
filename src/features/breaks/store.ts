@@ -14,7 +14,8 @@ import { timer } from "../timer/store";
 import { asks } from "../notices/store";
 import { calendarDue } from "../calendar/store";
 import { dueTasks } from "../todos/store";
-import { BREAKS_DEFAULTS, advance, canStart, fresh, normalizeBreaks, skip, snooze, start, suspend, type BreakState, type BreaksConfig, type ShownBreak } from "./breaks";
+import { reveal } from "../../notch/revealer";
+import { BREAKS_DEFAULTS, advance, canStart, fresh, fullscreenHolds, normalizeBreaks, skip, snooze, start, suspend, type BreakState, type BreaksConfig, type ShownBreak } from "./breaks";
 import { idleSeconds } from "./idle";
 
 /*
@@ -45,7 +46,16 @@ function apply(next: BreakState) {
   if (breakShown.get() !== next.shown) breakShown.set(next.shown);
   window.clearTimeout(endTimer);
   if (next.shown) endTimer = window.setTimeout(() => void tick(false), Math.max(0, next.shown.endsAt - Date.now()) + 50);
+  bringOut();
 }
+
+/** Over a fullscreen app the hidden notch comes out while a break shows there (#177), as an indicator shown everywhere does. */
+function bringOut() {
+  reveal("break", !!state.shown && overFullscreen());
+}
+
+/** A fullscreen app is in front and breaks may show over it. */
+const overFullscreen = () => breaksConfig.get().fullscreen && fullscreen.get();
 
 /** What keeps a break away, using what the notices and the status alerts already know. Do Not Disturb is read separately (it is async). */
 function held(): boolean {
@@ -56,10 +66,9 @@ function held(): boolean {
     // The open notch and the resizing of the closed row hide the row, and the break with it.
     notchOpen.get() ||
     closedEdit.get() ||
-    fullscreen.get() ||
     focusMode.get() ||
-    // A window rule that hides the notch or turns it into the line, or the line as the closed look.
-    screen.get() !== "normal" ||
+    // A fullscreen app (unless breaks show over it), a window rule that hides the notch or turns it into the line, or the line as the closed look.
+    fullscreenHolds(breaksConfig.get().fullscreen, fullscreen.get(), screen.get()) ||
     display.idleStyle === "line" ||
     // A notice that outranks the break on the row and stays until someone closes it (notch/row/notices.ts) hides its card, and the
     // break would run out unseen and count as taken. It stays due instead and shows once that notice is gone.
@@ -74,8 +83,12 @@ function held(): boolean {
   );
 }
 
-/** Windows' Do Not Disturb or focus session; a read that fails (a Mac has no such command) counts as off. */
+/**
+ * Windows' Do Not Disturb or focus session; a read that fails (a Mac has no such command) counts as off. Over a fullscreen app with breaks
+ * allowed there it is not asked: Windows turns it on by itself for fullscreen apps, which would hold every such break back.
+ */
 async function dnd(): Promise<boolean> {
+  if (overFullscreen()) return false;
   if (Date.now() - focusOnAt < FOCUS_RECHECK_MS) return true;
   const on = await systemControls.focus().then((f) => f.active, () => false);
   if (on) focusOnAt = Date.now();
@@ -129,7 +142,8 @@ export function startBreaks() {
   // comes back (next poll) when that ends. Do Not Disturb is only read when a break is about to start, not watched.
   const hide = () => {
     if (state.shown && held()) apply(suspend(state));
+    else bringOut();
   };
-  [notchOpen, closedEdit, fullscreen, privacy, focusMode, screen, settings, recording, timer, asks, calendarDue, dueTasks].forEach((s) => s.subscribe(hide));
+  [breaksConfig, notchOpen, closedEdit, fullscreen, privacy, focusMode, screen, settings, recording, timer, asks, calendarDue, dueTasks].forEach((s) => s.subscribe(hide));
   if (breaksConfig.get().on) configure();
 }

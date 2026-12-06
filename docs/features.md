@@ -169,6 +169,7 @@ Reminders to rest your eyes and take longer breaks, off by default: switch them 
 - The eye break can come every 10, 15, 20 or 30 minutes, the long one every 45, 60, 90 or 120 minutes, and the long one can last 3, 5, 10 or 15 minutes. Changing any of them starts the count again.
 - No keyboard or mouse input for 5 minutes, or a computer that went to sleep, counts as a break already taken, and the counts start over.
 - A break waits, and comes back once the reason is gone, during presentation mode, over a full-screen app, while a window rule hides the notch or turns it into the line, with the line as the closed look, in focus mode, while a recording runs, while a finished timer, a question from `crest-notify ask`, a calendar event or a due to-do is on the notch, in Windows' Do Not Disturb, and in the notices' quiet hours when you turned the quiet window on. On the left and right edges the card shows only with the capsule look.
+- **In full screen too** (off by default) shows breaks over a full-screen app as well: the notch comes out for the card, without taking the keyboard or the pointer from the app, and goes away with it. Do Not Disturb, which Windows can turn on by itself for full-screen apps, doesn't hold them back there; a window rule that turns the notch into the line still does ([#177](https://github.com/andrealo20/crest/issues/177)).
 - While it is on, Crest asks the system every 15 seconds how long it has been since your last input. It sets no keyboard or mouse hook, and nothing is recorded or sent.
 
 ## Screen Time
