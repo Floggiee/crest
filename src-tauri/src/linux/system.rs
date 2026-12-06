@@ -352,10 +352,12 @@ fn vendor_name(vendor: u32) -> &'static str {
     }
 }
 
-/// One line of `nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw
+/// One line of `nvidia-smi --query-gpu=pci.bus_id,name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw
 /// --format=csv,noheader,nounits` (MiB, percent, °C, watts).
 #[derive(Debug, PartialEq)]
 struct Smi {
+    /// Where the card sits, as the kernel writes it (`0000:01:00.0`): how a line is matched to a card.
+    slot: String,
     name: String,
     usage: Option<f64>,
     mem_used: u64,
@@ -364,13 +366,19 @@ struct Smi {
     watts: Option<f64>,
 }
 
+/// nvidia-smi writes the bus id with an eight-digit domain (`00000000:01:00.0`), the kernel with four (`0000:01:00.0`).
+fn slot_of(bus_id: &str) -> Option<String> {
+    let (domain, rest) = bus_id.split_once(':')?;
+    (!domain.is_empty() && !rest.is_empty()).then(|| format!("{}:{rest}", &domain[domain.len().saturating_sub(4)..]).to_lowercase())
+}
+
 fn parse_smi(out: &str) -> Vec<Smi> {
     out.lines()
         .filter_map(|line| {
             let f: Vec<&str> = line.split(',').map(str::trim).collect();
-            let [name, usage, used, total, temp, watts] = f.as_slice() else { return None };
+            let [bus_id, name, usage, used, total, temp, watts] = f.as_slice() else { return None };
             let mib = |s: &str| s.parse::<f64>().ok().map_or(0, |m| (m * 1_048_576.0) as u64);
-            Some(Smi { name: name.to_string(), usage: usage.parse().ok(), mem_used: mib(used), mem_total: mib(total), temp: temp.parse().ok(), watts: watts.parse().ok() })
+            Some(Smi { slot: slot_of(bus_id)?, name: name.to_string(), usage: usage.parse().ok(), mem_used: mib(used), mem_total: mib(total), temp: temp.parse().ok(), watts: watts.parse().ok() })
         })
         .collect()
 }
@@ -382,7 +390,7 @@ fn awake(card: &Card) -> bool {
 
 fn nvidia_smi() -> Vec<Smi> {
     Command::new("nvidia-smi")
-        .args(["--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw", "--format=csv,noheader,nounits"])
+        .args(["--query-gpu=pci.bus_id,name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw", "--format=csv,noheader,nounits"])
         .output()
         .ok()
         .filter(|o| o.status.success())
@@ -394,8 +402,8 @@ fn nvidia_smi() -> Vec<Smi> {
 fn read_gpus(counters: bool) -> (Vec<GpuReading>, Vec<NvmlGpu>) {
     let cards = cards();
     let nvidia_awake: Vec<&Card> = cards.iter().filter(|c| c.vendor == NVIDIA && awake(c)).collect();
-    let smi = if counters && !nvidia_awake.is_empty() { nvidia_smi() } else { Vec::new() };
-    let mut smi = smi.into_iter();
+    // By the slot, not by order: with two NVIDIA cards where the first is suspended, the awake one would take the other's line.
+    let mut smi: HashMap<String, Smi> = if counters && !nvidia_awake.is_empty() { nvidia_smi().into_iter().map(|s| (s.slot.clone(), s)).collect() } else { HashMap::new() };
     let mut gpus = Vec::new();
     let mut nvml = Vec::new();
     for card in &cards {
@@ -410,7 +418,7 @@ fn read_gpus(counters: bool) -> (Vec<GpuReading>, Vec<NvmlGpu>) {
                 reading.temp = hwmon_temp(card);
             }
             NVIDIA if awake(card) => {
-                if let Some(s) = smi.next() {
+                if let Some(s) = smi.remove(&card.key.to_lowercase()) {
                     reading.name = s.name.clone();
                     reading.usage = s.usage;
                     reading.mem_used = s.mem_used;
@@ -704,13 +712,23 @@ mod tests {
 
     #[test]
     fn nvidia_smi_lines_are_read_in_mib_percent_celsius_and_watts() {
-        let out = "NVIDIA GeForce RTX 5060 Laptop GPU, 12, 512, 8151, 43, 9.35\n";
+        let out = "00000000:01:00.0, NVIDIA GeForce RTX 5060 Laptop GPU, 12, 512, 8151, 43, 9.35\n";
         let g = &parse_smi(out)[0];
+        assert_eq!(g.slot, "0000:01:00.0", "the bus id is written the kernel's way");
         assert_eq!((g.usage, g.mem_used, g.mem_total, g.temp, g.watts), (Some(12.0), 512 * 1_048_576, 8151 * 1_048_576, Some(43.0), Some(9.35)));
         // A card that reports "[N/A]" for a figure still gives the rest.
-        let na = parse_smi("GPU, [N/A], 1, 2, [N/A], [N/A]\n");
+        let na = parse_smi("00000000:02:00.0, GPU, [N/A], 1, 2, [N/A], [N/A]\n");
         assert_eq!((na[0].usage, na[0].temp, na[0].mem_total), (None, None, 2 * 1_048_576));
         assert!(parse_smi("garbage").is_empty());
+        assert!(parse_smi("GPU, 1, 2, 3, 4, 5, 6\n").is_empty(), "a line without a bus id cannot be matched to a card");
+    }
+
+    #[test]
+    fn a_bus_id_is_matched_to_the_kernels_slot_name() {
+        assert_eq!(slot_of("00000000:01:00.0").as_deref(), Some("0000:01:00.0"));
+        assert_eq!(slot_of("00000001:0A:00.0").as_deref(), Some("0001:0a:00.0"));
+        assert_eq!(slot_of("0000:03:00.0").as_deref(), Some("0000:03:00.0"));
+        assert_eq!(slot_of("nonsense"), None);
     }
 
     #[test]

@@ -494,7 +494,8 @@ mod linux_platform {
         if !listener.can_end {
             return Ok(End::Denied);
         }
-        let done = std::process::Command::new("kill").args(["-TERM", &pid.to_string()]).status().is_ok_and(|s| s.success());
+        // SAFETY: kill(2) with a pid and a signal number touches no memory. Without a `kill` program to start or a PATH to look up.
+        let done = unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) } == 0;
         Ok(if done { End::Ended } else { End::Denied })
     }
 
