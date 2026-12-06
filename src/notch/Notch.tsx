@@ -647,7 +647,8 @@ export function Notch() {
         // The line is meant to stay out of the way: only a hair of extra hit zone, so
         // the cursor has to be on it (the normal notch gets the generous Fitts margin).
         // In resize mode the zone reaches below the shape, over its size and the Done button.
-        className={`pointer-events-auto relative ${tightHit ? "px-1 pb-1" : editing ? (side ? "px-6 pb-28" : "px-6 pb-12") : "px-4 pb-3"}`}
+        // Closed, nothing below the shape: tab close buttons and title bars sit right there (#181). Open, the margin keeps a small overshoot from closing it.
+        className={`pointer-events-auto relative ${tightHit ? "px-1 pb-1" : editing ? (side ? "px-6 pb-28" : "px-6 pb-12") : status === "open" ? "px-4 pb-3" : "px-4"}`}
         // Bridged, the strip up to the screen edge is part of the zone (pushing the pointer up opens it); floating, only the capsule is (CollapsedHover.cs).
         style={{ minHeight: sticky.minHeight, cursor: drag.dragging ? "grabbing" : undefined, paddingTop: reachEdge ? topValue : 0, marginTop: reachEdge ? 0 : topValue }}
         onPointerMove={(e) => {
