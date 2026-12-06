@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BAR_ONLY, CLOSED_DEFAULTS, PART_IDS, normalizeClosed, normalizePet, partTool, trackCaption } from "./parts.ts";
+import { BAR_ONLY, CLOSED_DEFAULTS, PART_IDS, normalizeClosed, normalizePet, partTool, shownLoads, trackCaption } from "./parts.ts";
 
 test("defaults and upgrade", () => {
   assert.deepEqual(normalizeClosed(undefined), CLOSED_DEFAULTS);
@@ -77,4 +77,14 @@ test("pet settings: unknown pets are none, the size stays in range, the side is 
   assert.deepEqual(normalizePet({ id: "dragon", size: -3, side: "up" }), { id: null, size: 32, side: "right" });
   // The first pets were a string in 0.5 previews.
   assert.deepEqual(normalizePet("cat"), { id: null, size: 48, side: "right" });
+});
+
+test("the CPU, RAM and GPU switches choose the loads, gaming mode too; gaming alone shows all three (issue #178)", () => {
+  const with_ = (part: boolean, readings: Partial<typeof CLOSED_DEFAULTS.readings>) => ({ ...CLOSED_DEFAULTS, parts: { ...CLOSED_DEFAULTS.parts, readings: part }, readings: { ...CLOSED_DEFAULTS.readings, ...readings } });
+  const netOnly = with_(true, { cpu: false, ram: false, gpu: false, net: true });
+  assert.deepEqual(shownLoads(netOnly, true), []);
+  assert.deepEqual(shownLoads(netOnly, false), []);
+  assert.deepEqual(shownLoads(with_(true, { ram: false }), true), ["cpu", "gpu"]);
+  assert.deepEqual(shownLoads(with_(false, { cpu: false, ram: false, gpu: false }), true), ["cpu", "ram", "gpu"]);
+  assert.deepEqual(shownLoads(with_(false, {}), false), []);
 });

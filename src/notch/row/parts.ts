@@ -19,6 +19,10 @@ export const NEST_GAP = 20;
 export const NEST_ZOOM = 1.5;
 /** `eyes`: two glowing eyes in the closed row that blink and look towards the pointer (#91, src/notch/eyes). */
 export interface ClosedSettings { order: PartId[]; parts: Record<PartId, boolean>; readings: Record<ReadingKey, boolean>; clockSeconds: boolean; clockDate: boolean; lineProgress: boolean; quotaAlerts: boolean; downloadAlerts: boolean; statusAlerts: StatusAlerts; pet: PetSettings; eyes: boolean }
+/** CPU, RAM and GPU in the closed row: the part's switches choose, in gaming mode too (#178); gaming mode with the part off shows all three. */
+export function shownLoads(closed: ClosedSettings, gaming: boolean): ("cpu" | "ram" | "gpu")[] {
+  return (["cpu", "ram", "gpu"] as const).filter((k) => (closed.parts.readings ? closed.readings[k] : gaming));
+}
 /**
  * `hideOsd` is not an alert: it hides the Windows volume and brightness indicator while Crest shows its own (status.ts osdHidden).
  * `everywhere` neither: the indicators (volume, brightness, the lock keys, the microphone, a copy) show over fullscreen apps and while Crest is hidden too.
