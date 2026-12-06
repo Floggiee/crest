@@ -1,6 +1,6 @@
 import { useEffect, type MouseEventHandler, type ReactNode } from "react";
 import { t } from "../../../i18n";
-import { measureTabular } from "../../../notch/row/measure";
+import { measureTabularInPage } from "../../../notch/row/measure";
 import { batteryTint } from "../../../ui/glyphModel";
 import { BatteryGlyph, NetGlyph, SpeakerGlyph } from "../../../ui/glyphs";
 import { settings } from "../../../settings/store";
@@ -51,7 +51,7 @@ export function Status(props: {
   if (sound) parts.push(["sound", style.sound === "apple" ? <SpeakerGlyph glyph={sound} size={size} /> : <StyledSound style={style.sound} glyph={sound} size={size} />]);
   // The charge written after the battery while its switch is on; a width that changes only from 9 to 10 and 99 to 100.
   const figure = battery && taskbar.batteryPercent && s.power?.percent != null ? `${s.power.percent}%` : null;
-  const figureW = figure ? measureTabular(figure.replace(/\d/g, "8")) + FIGURE_GAP : 0;
+  const figureW = figure ? measureTabularInPage(figure.replace(/\d/g, "8")) + FIGURE_GAP : 0;
   if (battery && s.power) {
     const tint = batteryTint(battery === "warning", s.power.saver === true, s.power.charging);
     parts.push([

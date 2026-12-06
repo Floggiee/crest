@@ -232,7 +232,7 @@ pub(crate) fn poll(app: &AppHandle, raw: HWND, foreground: HWND) {
     let active_only = ACTIVE_ONLY.load(Ordering::SeqCst);
     let hold = auto_hide && {
         // A null foreground (nothing active) holds nothing, or the bars would stay up as long as it lasts; Start is heard on its own.
-        let other = !raw.is_invalid() && Fg::of(raw, own) == Fg::Other && !screens::is_bar(raw.0 as isize);
+        let other = !raw.is_invalid() && Fg::of(raw, own) == Fg::Other && !screens::is_bar(raw.0 as isize) && !display::switcher(raw);
         held(start::open(), other, display::window_pid(raw) == own)
     };
     // Each bar on a change, before the frames, so a bar under a surface never starts to slide; false once the option is off.

@@ -63,7 +63,7 @@ export interface TaskbarSettings {
   activeScreenOnly: boolean;
   /** How the auto-hidden bar goes and comes back: it slides, or it slides and fades (#110). */
   hideMotion: "slide" | "fade";
-  /** Windows go into their button and come out of it with macOS's Genie (src-tauri taskbar/genie); off turns Windows' own back on. */
+  /** Windows minimized and restored from the bar go into their button and come out of it with macOS's Genie (src-tauri taskbar/genie); Windows' own animation stays on for the rest (#146). */
   windowAnimation: "off" | "genie";
   /** Start, the apps and Windows' buttons grow as a dock's icons under the pointer; off, they only lift, as with reduced motion (#110). */
   magnify: boolean;

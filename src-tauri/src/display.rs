@@ -1070,11 +1070,30 @@ fn read_foreground(hwnd: HWND, own: HWND, monitor: HMONITOR, known: &mut Known) 
 }
 
 #[cfg(windows)]
+/// Windows' window switcher: Alt+Tab, Explorer's island over the whole monitor on Windows 11 (`frame` covers `monitor`; the same
+/// class as a small flyout, the volume or a calendar, is not it), the 0x0 staging window Explorer brings to the front as a switch
+/// ends, and Windows 10's switcher. It holds no bar up (taskbar/front.rs, #168) and is no full-screen app a bar hides over (`fills`,
+/// #146): Windows' own taskbar stays as it was through it too.
+fn switching(class: &str, frame: RECT, monitor: RECT) -> bool {
+    let covers = frame.left <= monitor.left && frame.top <= monitor.top && frame.right >= monitor.right && frame.bottom >= monitor.bottom;
+    matches!(class, "ForegroundStaging" | "MultitaskingViewFrame") || class == "XamlExplorerHostIslandWindow" && covers
+}
+
+#[cfg(windows)]
+/// Whether `hwnd` is Windows' window switcher (`switching`), from its class and its frame against its monitor's.
+pub(crate) fn switcher(hwnd: HWND) -> bool {
+    let mut frame = RECT::default();
+    let monitor = monitor_rect(unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) }).map(|(rect, _)| rect).unwrap_or_default();
+    unsafe { GetWindowRect(hwnd, &mut frame) }.is_ok() && switching(&class_name(hwnd), frame, monitor)
+}
+
+#[cfg(windows)]
 /// Whether a window fills `monitor` as a full-screen app, for Crest's bars (taskbar/front.rs): `read_foreground`'s reading
-/// without the rules' names. False for an invalid window, one of Crest's, one that is not a `candidate` or one on another
-/// monitor. `exclusive` is Windows' exclusive full screen, which it reports of the foreground only.
+/// without the rules' names. False for an invalid window, one of Crest's, one that is not a `candidate`, one on another
+/// monitor, or Windows' window switcher (`switcher`: a bar hidden and shown again around Alt+Tab could take the front from it,
+/// #146). `exclusive` is Windows' exclusive full screen, which it reports of the foreground only.
 pub(crate) fn fills(hwnd: HWND, monitor: HMONITOR, exclusive: bool) -> bool {
-    if hwnd.is_invalid() || !candidate(hwnd) || unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) } != monitor || window_pid(hwnd) == unsafe { GetCurrentProcessId() } {
+    if hwnd.is_invalid() || !candidate(hwnd) || switcher(hwnd) || unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) } != monitor || window_pid(hwnd) == unsafe { GetCurrentProcessId() } {
         return false;
     }
     let Some((m, work)) = monitor_rect(monitor) else { return false };
@@ -1245,6 +1264,20 @@ pub(crate) fn is_desktop(hwnd: HWND) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn the_window_switcher_is_alt_tab_and_its_staging_window_but_not_a_flyout() {
+        let screen = RECT { left: 0, top: 0, right: 2880, bottom: 1800 };
+        // Alt+Tab on Windows 11 (#168, #146): Explorer's island over the whole monitor, then a 0x0 staging window as the switch ends.
+        assert!(switching("XamlExplorerHostIslandWindow", screen, screen));
+        assert!(switching("ForegroundStaging", RECT::default(), screen));
+        // Alt+Tab on Windows 10.
+        assert!(switching("MultitaskingViewFrame", screen, screen));
+        // The same island as a small flyout (the volume, a calendar), and Win+X, are not the switcher.
+        assert!(!switching("XamlExplorerHostIslandWindow", RECT { left: 2000, top: 1000, right: 2800, bottom: 1700 }, screen));
+        assert!(!switching("#32768", RECT { left: 0, top: 900, right: 300, bottom: 1700 }, screen));
+    }
 
     #[test]
     fn behind_rests_under_the_windows_unless_opened_on_purpose_and_not_kept_open_or_an_indicator_shows() {

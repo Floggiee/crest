@@ -9,6 +9,7 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU8, Ordering};
 use std::sync::{LazyLock, Mutex, MutexGuard};
 
@@ -46,6 +47,8 @@ pub(super) const APP_USER_MODEL_ID: PROPERTYKEY = PROPERTYKEY { fmtid: GUID::fro
 /// System.AppUserModel.RelaunchCommand, RelaunchDisplayNameResource and PreventPinning, of the same set.
 pub(super) const RELAUNCH_COMMAND: PROPERTYKEY = PROPERTYKEY { pid: 2, ..APP_USER_MODEL_ID };
 pub(super) const RELAUNCH_NAME: PROPERTYKEY = PROPERTYKEY { pid: 4, ..APP_USER_MODEL_ID };
+/// System.AppUserModel.RelaunchIconResource: the icon a window asks the taskbar to show, a browser profile's picture (#151).
+const RELAUNCH_ICON: PROPERTYKEY = PROPERTYKEY { pid: 3, ..APP_USER_MODEL_ID };
 pub(super) const PREVENT_PINNING: PROPERTYKEY = PROPERTYKEY { pid: 9, ..APP_USER_MODEL_ID };
 /// The list's one-shot timer on the thread's window (mod.rs routes it), with an id of its own.
 pub(super) const LIST_TIMER: usize = 2;
@@ -72,9 +75,12 @@ pub struct Group {
     spawnable: bool,
     /// Spawnable, without entries, and its window does not ask never to be pinned (PreventPinning).
     pinnable: bool,
-    /// An app without entries gets its icon from its exe (`taskbar_icons`).
+    /// Its exe: the app it is, and its name without entries.
     #[serde(skip)]
     exe: String,
+    /// What an app without entries draws its icon from (`taskbar_icons`): the icon its window asks for, or its exe (`icon_source`).
+    #[serde(skip)]
+    icon: String,
     /// The id Windows keys the app's jump list on: its window's or package's AppUserModelID, else its first Start entry's parsing
     /// name (jumplist.rs).
     #[serde(skip)]
@@ -266,6 +272,20 @@ fn eligible(look: &Look) -> bool {
 /// of them is an app of its own.
 fn group_key(window_aumid: Option<&str>, package_aumid: Option<&str>, exe: &str, id: isize) -> String {
     [window_aumid, package_aumid, Some(exe)].into_iter().flatten().find(|s| !s.is_empty()).map_or_else(|| format!("window:{id}"), str::to_lowercase)
+}
+
+/// The file an app without entries draws its icon from: the .ico its window asks for (`RelaunchIconResource`, "path" or "path,index"),
+/// when it is there (`is_file`), as Chrome and Edge set each profile's picture (#151); otherwise its exe. shortcut: an icon resource
+/// inside an exe or dll ("app.exe,-101") falls back to the exe's own icon; read it with PrivateExtractIcons if an app needs it.
+fn icon_source(asked: Option<&str>, exe: &str, is_file: impl Fn(&str) -> bool) -> String {
+    let path = asked.map(|a| a.trim().trim_matches('"')).map(|a| match a.rsplit_once(',') {
+        Some((path, index)) if index.trim().parse::<i32>().is_ok() => path.trim_end(),
+        _ => a,
+    });
+    match path {
+        Some(path) if path.to_ascii_lowercase().ends_with(".ico") && is_file(path) => path.to_string(),
+        _ => exe.to_string(),
+    }
 }
 
 /// Windows keep their places and new ones come last, in z-order: bringing a window forward moves no button.
@@ -530,7 +550,7 @@ impl Track {
         for &id in &self.order {
             let hwnd = HWND(id as _);
             let source = HWND(self.ghosts.get(&id).copied().unwrap_or(id) as _);
-            let Props { aumid: window_aumid, relaunch, prevent } = window_props(source);
+            let Props { aumid: window_aumid, relaunch, prevent, icon } = window_props(source);
             let pid = display::app_pid(source);
             let (package_aumid, exe) = processes.entry(pid).or_insert_with(|| (package_app_id(pid), mixer::process_path(pid).unwrap_or_default())).clone();
             let key = group_key(window_aumid.as_deref(), package_aumid.as_deref(), &exe, id);
@@ -544,7 +564,8 @@ impl Track {
                     let spawnable = ownpins::decide(window_aumid.as_deref(), relaunch, package_aumid.is_some(), &exe).is_some();
                     let aumid = window_aumid.or(package_aumid.filter(|s| !s.is_empty()));
                     // Pinnable until an entry turns up below.
-                    let group = Group { key, name: String::new(), pins: Vec::new(), windows: vec![win], spawnable, pinnable: spawnable && !prevent, exe, app_id: None };
+                    let icon = icon_source(icon.as_deref(), &exe, |path| Path::new(path).is_file());
+                    let group = Group { key, name: String::new(), pins: Vec::new(), windows: vec![win], spawnable, pinnable: spawnable && !prevent, exe, icon, app_id: None };
                     groups.push((group, aumid));
                 }
             }
@@ -635,6 +656,8 @@ pub(super) struct Props {
     pub(super) relaunch: Option<(String, String)>,
     /// PreventPinning: the window asks never to be pinned.
     pub(super) prevent: bool,
+    /// RelaunchIconResource: the icon it asks the taskbar to show.
+    pub(super) icon: Option<String>,
 }
 
 /// The window's `Props`, from one property store; empty strings read as unset.
@@ -652,7 +675,7 @@ pub(super) fn window_props(hwnd: HWND) -> Props {
             let _ = PropVariantClear(&mut value);
             on
         });
-        Props { aumid: text(&APP_USER_MODEL_ID), relaunch: text(&RELAUNCH_COMMAND).zip(text(&RELAUNCH_NAME)), prevent }
+        Props { aumid: text(&APP_USER_MODEL_ID), relaunch: text(&RELAUNCH_COMMAND).zip(text(&RELAUNCH_NAME)), prevent, icon: text(&RELAUNCH_ICON) }
     }
 }
 
@@ -900,7 +923,7 @@ pub(crate) fn is_crest_window(hwnd: HWND) -> bool {
 #[tauri::command]
 pub async fn taskbar_icons(keys: Vec<String>) -> HashMap<String, Option<String>> {
     let exes: Vec<(String, String)> =
-        last().list.groups.iter().filter(|g| g.pins.is_empty() && keys.contains(&g.key)).map(|g| (g.key.clone(), g.exe.clone())).collect();
+        last().list.groups.iter().filter(|g| g.pins.is_empty() && keys.contains(&g.key)).map(|g| (g.key.clone(), g.icon.clone())).collect();
     let missing: Vec<(String, String)> = {
         let icons = icons();
         exes.iter().filter(|(key, _)| !icons.contains_key(key)).cloned().collect()
@@ -1189,6 +1212,20 @@ mod tests {
     }
 
     #[test]
+    fn a_browser_profile_shows_its_own_icon_where_it_sets_one() {
+        let chrome = r"C:\Program Files\Google\Chrome\Application\chrome.exe";
+        let ico = r"C:\Users\u\AppData\Local\Google\Chrome\User Data\Profile 1\Google Profile.ico";
+        let there = |p: &str| p == ico;
+        // Chrome sets each profile's window an .ico with the profile picture (#151), with or without an index after it.
+        assert_eq!(icon_source(Some(&format!("{ico},0")), chrome, there), ico);
+        assert_eq!(icon_source(Some(ico), chrome, there), ico);
+        // A resource in an exe, a file that is gone, or none: the exe's icon, as before.
+        assert_eq!(icon_source(Some(&format!("{chrome},-101")), chrome, there), chrome);
+        assert_eq!(icon_source(Some(r"C:\gone\Profile.ico,0"), chrome, there), chrome);
+        assert_eq!(icon_source(None, chrome, there), chrome);
+    }
+
+    #[test]
     fn the_list_keeps_its_order() {
         assert_eq!(merge_order(&[1, 2, 3], &[3, 1, 2]), vec![1, 2, 3]); // a z-order change alone changes nothing
         assert_eq!(merge_order(&[1, 2, 3], &[3, 1]), vec![1, 3]);
@@ -1260,7 +1297,7 @@ mod tests {
     #[test]
     fn each_bar_lists_its_own_monitors_windows() {
         let w = |id| Win { id, title: String::new(), minimized: false, flashing: false };
-        let g = |key: &str, ids: &[isize]| Group { key: key.into(), name: key.into(), pins: vec![], windows: ids.iter().map(|&i| w(i)).collect(), spawnable: false, pinnable: false, exe: String::new(), app_id: None };
+        let g = |key: &str, ids: &[isize]| Group { key: key.into(), name: key.into(), pins: vec![], windows: ids.iter().map(|&i| w(i)).collect(), spawnable: false, pinnable: false, exe: String::new(), icon: String::new(), app_id: None };
         let list = WindowList { groups: vec![g("chrome", &[1, 2]), g("code", &[3])], active: Some(3) };
         let here = for_monitor(&list, |id| id == 2);
         assert_eq!(here.groups.len(), 1);

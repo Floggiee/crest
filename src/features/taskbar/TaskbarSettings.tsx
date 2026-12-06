@@ -151,7 +151,7 @@ export function TaskbarGeneral() {
         <Row
           icon="auto_awesome"
           label={t("Fensteranimation")}
-          hint={t("Fenster schrumpfen in ihr Symbol auf der Leiste und wachsen daraus. Schaltet die Windows-Animation beim Minimieren und Maximieren aus")}
+          hint={t("Fenster, die du über die Leiste minimierst und wiederherstellst, schrumpfen in ihr Symbol und wachsen daraus")}
         >
           <Switch label={t("Fensteranimation")} checked={windowAnimation === "genie"} onChange={(on) => setTaskbar({ windowAnimation: on ? "genie" : "off" })} />
         </Row>

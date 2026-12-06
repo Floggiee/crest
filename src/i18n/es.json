@@ -246,7 +246,7 @@
  "Aufnahme-Punkte": "Puntos de grabación",
  "Aus": "Desactivado",
  "Fensteranimation": "Animación de ventanas",
- "Fenster schrumpfen in ihr Symbol auf der Leiste und wachsen daraus. Schaltet die Windows-Animation beim Minimieren und Maximieren aus": "Las ventanas se encogen dentro de su icono en la barra y crecen desde él. Desactiva la animación de Windows al minimizar y maximizar",
+ "Fenster, die du über die Leiste minimierst und wiederherstellst, schrumpfen in ihr Symbol und wachsen daraus": "Las ventanas que minimizas y restauras desde la barra se encogen dentro de su icono y crecen desde él",
  "Aus – Tool „Discord“ einschalten": "Desactivado: activa la herramienta “Discord”",
  "Automatisch": "Automático",
  "Automatisch per IP": "Automático por IP",
@@ -423,6 +423,7 @@
  "Modell": "Modelo",
  "Modell in den Einstellungen ändern": "Cambia el modelo en Configuración",
  "Modell-ID von OpenAI": "ID del modelo de OpenAI",
+ "Modell-ID von Google AI Studio": "ID de modelo de Google AI Studio",
  "Modell-ID von openrouter.ai/models": "ID del modelo de openrouter.ai/models",
  "Monat": "Mes",
  "Monitor": "Monitor",
@@ -2469,5 +2470,7 @@
   "Etwa 1,5 % eines Prozessorkerns, solange sich hinter der Notch etwas ändert; Arbeitsspeicher nicht gemessen": "Un 1,5 % de un núcleo mientras algo cambia detrás del notch; memoria sin medir",
   "Etwa 20 bis 40 MB Arbeitsspeicher, nur in der Minute nach dem Zeigen auf die Leiste": "Unos 20 a 40 MB de memoria, solo en el minuto después de señalar la barra",
   "Etwa 90 MB Arbeitsspeicher beim Start, als eigener Prozess": "Unos 90 MB de memoria al inicio, como proceso propio",
-  "Mehr CPU mit jeder Stufe über 10; wie viel, ist nicht gemessen": "Más CPU con cada paso por encima de 10; cuánto no está medido"
+  "Mehr CPU mit jeder Stufe über 10; wie viel, ist nicht gemessen": "Más CPU con cada paso por encima de 10; cuánto no está medido",
+ "Beim Darüberfahren": "Al pasar el cursor",
+ "Was die Linie zeigt, solange der Zeiger darauf ist; ein Klick öffnet die Notch, mit Öffnen: Hover auch die Hover-Verzögerung": "Lo que muestra la línea mientras el puntero está encima; un clic abre la notch, y con Abrir: Pasar el cursor también el retraso al pasar el cursor"
 }

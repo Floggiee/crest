@@ -1,4 +1,5 @@
 import { createStore, setAside } from "../lib/store";
+import type { LinePeek } from "../notch/preview";
 import { isMac, isLinux, noWinApis } from "../platform/native";
 import { isLanguage, type LanguageSetting } from "../i18n/core";
 import type { AlarmDuration, AlarmSound } from "../lib/sound";
@@ -28,7 +29,7 @@ import { TASKBAR_DEFAULTS, normalizeTaskbar, type TaskbarSettings } from "../fea
 import { normalizeCloudflare, type CloudflareZone } from "../features/cloudflare/cloudflare";
 import { WALLPAPER_DEFAULTS, normalizeWallpapers, type WallpaperSettings } from "../features/wallpapers/model";
 
-export type AskProvider = "openrouter" | "openai" | "anthropic" | "custom";
+export type AskProvider = "openrouter" | "openai" | "anthropic" | "gemini" | "custom";
 export type AskEffort = "off" | "low" | "medium" | "high" | "xhigh";
 
 export interface AskProviderConfig {
@@ -76,6 +77,8 @@ export interface Settings {
      * click work as usual.
      */
     idleStyle: "notch" | "capsule" | "line";
+    /** What the idle line shows while the pointer is on it: it grows a little, or the closed notch or capsule as a preview (notch/preview.ts, #162). */
+    linePeek: LinePeek;
     /** The line's colour wherever it shows (closed, in focus mode, under a window rule): the closed notch's, white or the accent (#87). */
     lineColor: LineColor;
     /** The equalizer and the scrolling texts move even with the system's animations off (design/still.ts, #118). */
@@ -221,12 +224,13 @@ const defaults: Settings = {
       openrouter: { model: "", effort: "medium", baseUrl: "" },
       openai: { model: "", effort: "off", baseUrl: "" },
       anthropic: { model: "claude-opus-5-5", effort: "medium", baseUrl: "" },
+      gemini: { model: "", effort: "medium", baseUrl: "" },
       custom: { model: "", effort: "off", baseUrl: "" },
     },
   },
   weather: null,
   rainRadius: 15,
-  display: { visibility: "always", monitor: null, monitorMode: "chosen", offset: 0, focusStyle: "dim", focusClicks: false, idleStyle: "notch", lineColor: "notch", keepMotion: false, brightnessAll: false, brightnessStep: BRIGHTNESS_STEP_DEFAULT, y: 5 },
+  display: { visibility: "always", monitor: null, monitorMode: "chosen", offset: 0, focusStyle: "dim", focusClicks: false, idleStyle: "notch", linePeek: "line", lineColor: "notch", keepMotion: false, brightnessAll: false, brightnessStep: BRIGHTNESS_STEP_DEFAULT, y: 5 },
   closed: CLOSED_DEFAULTS,
   closedSize: CLOSED_SIZE_DEFAULTS,
   gaming: { mode: "off" },
@@ -364,6 +368,7 @@ function migrate({ language: _old, ...s }: Settings & { language?: unknown }): S
       // Linux has no click-through to go with it (the pointer is not polled there, see linux/input.rs).
       focusClicks: !isLinux && s.display?.focusClicks === true,
       lineColor: normalizeLineColor(s.display?.lineColor),
+      linePeek: s.display?.linePeek === "notch" || s.display?.linePeek === "capsule" ? s.display.linePeek : "line",
       keepMotion: s.display?.keepMotion === true,
       brightnessAll: s.display?.brightnessAll === true,
       brightnessStep: normalizeBrightnessStep(s.display?.brightnessStep),

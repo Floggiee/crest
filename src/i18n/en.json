@@ -246,7 +246,7 @@
  "Aufnahme-Punkte": "Recording dots",
  "Aus": "Off",
  "Fensteranimation": "Window animation",
- "Fenster schrumpfen in ihr Symbol auf der Leiste und wachsen daraus. Schaltet die Windows-Animation beim Minimieren und Maximieren aus": "Windows shrink into their icon on the bar and grow out of it. Turns off Windows' animation for minimizing and maximizing",
+ "Fenster, die du über die Leiste minimierst und wiederherstellst, schrumpfen in ihr Symbol und wachsen daraus": "Windows you minimize and restore from the bar shrink into their icon and grow out of it",
  "Aus – Tool „Discord“ einschalten": "Off: turn on the “Discord” tool",
  "Automatisch": "Automatic",
  "Automatisch per IP": "Automatic via IP",
@@ -423,6 +423,7 @@
  "Modell": "Model",
  "Modell in den Einstellungen ändern": "Change model in Settings",
  "Modell-ID von OpenAI": "Model ID from OpenAI",
+ "Modell-ID von Google AI Studio": "Model ID from Google AI Studio",
  "Modell-ID von openrouter.ai/models": "Model ID from openrouter.ai/models",
  "Monat": "Month",
  "Monitor": "Monitor",
@@ -2469,5 +2470,7 @@
   "Etwa 1,5 % eines Prozessorkerns, solange sich hinter der Notch etwas ändert; Arbeitsspeicher nicht gemessen": "About 1.5% of a processor core while something changes behind the notch; memory not measured",
   "Etwa 20 bis 40 MB Arbeitsspeicher, nur in der Minute nach dem Zeigen auf die Leiste": "About 20 to 40 MB of memory, only in the minute after you point at the bar",
   "Etwa 90 MB Arbeitsspeicher beim Start, als eigener Prozess": "About 90 MB of memory at the start, as a process of its own",
-  "Mehr CPU mit jeder Stufe über 10; wie viel, ist nicht gemessen": "More CPU with each step above 10; how much is not measured"
+  "Mehr CPU mit jeder Stufe über 10; wie viel, ist nicht gemessen": "More CPU with each step above 10; how much is not measured",
+ "Beim Darüberfahren": "On hover",
+ "Was die Linie zeigt, solange der Zeiger darauf ist; ein Klick öffnet die Notch, mit Öffnen: Hover auch die Hover-Verzögerung": "What the line shows while the pointer is on it; a click opens the notch, and with Open: Hover so does the hover delay"
 }

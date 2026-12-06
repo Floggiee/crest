@@ -1,5 +1,29 @@
 [
   {
+    "version": "1.4.3",
+    "date": "2026-12-06",
+    "items": [
+      {
+        "en": "On hover: the idle line can turn into the closed notch or capsule while the pointer is on it, and a click opens it. In Settings, Display"
+      },
+      {
+        "en": "Gemini in Ask, beside OpenRouter, ChatGPT and Claude"
+      },
+      {
+        "en": "Night Light and power buttons of your choice in Overview, and an optional long break in the Timer after every fourth round"
+      },
+      {
+        "en": "Settings, Resources: what Crest takes now in memory, processor and graphics card. On Windows"
+      },
+      {
+        "en": "Crest's taskbar takes less memory, keeps Windows' own minimize animation for the rest, and shows each browser profile's picture. Not in the Microsoft Store version"
+      },
+      {
+        "en": "Fixes for badges after the bar was turned off, Alt+Tab with the bar, the equalizer's processor use, apps on Windows 10, Steam, Snap Layouts, the tool bar and light scrollbars"
+      }
+    ]
+  },
+  {
     "version": "1.4.2",
     "date": "2026-12-01",
     "items": [

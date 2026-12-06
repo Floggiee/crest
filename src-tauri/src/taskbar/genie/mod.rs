@@ -39,16 +39,13 @@ fn look(kind: &str) -> Option<Look> {
     }
 }
 
-/// The notch, after each bar change: the chosen look, "off" while the bar is off. Windows' own animation is off only while a look
-/// is chosen and the bar stands in for the taskbar (never in the Store build, which never turns the bar on).
+/// The notch, after each bar change: the chosen look, "off" while the bar is off. Windows' own animation stays on (#146): a window's
+/// own minimize button keeps it, and under the genie it plays on a window made transparent first (triggers.rs). What an older
+/// version turned off is given back.
 #[tauri::command]
 pub fn taskbar_window_animation(kind: String) {
     set_look(look(&kind));
-    if current().is_some() && super::bar::enabled() {
-        sysanim::hold();
-    } else {
-        sysanim::give_back();
-    }
+    sysanim::give_back();
 }
 
 /// The pointer reached a bar (hit_test.rs): Genie's device gets ready for the click that may follow, unless no look is chosen.

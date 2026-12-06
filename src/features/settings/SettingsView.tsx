@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { LinePeek } from "../../notch/preview";
 import { AnimatePresence, LayoutGroup, motion, Reorder, useReducedMotion, type MotionStyle, type Variants } from "motion/react";
 import {
   AppWindow,
@@ -782,7 +783,7 @@ function PageContent({ page }: { page: PageId }) {
       {page === "tools" && (
         <>
           <Tools />
-          {!noWinApis && <SystemSettings />}
+          {!isMac && <SystemSettings />}
           {findTab("vault") && <VaultSettings />}
           <ProductivitySettings />
           <ScreenTimeSettings />
@@ -1191,7 +1192,6 @@ function General() {
           ]}
         />
       </Row>
-      <OpenRows />
       <Row icon="hourglass_bottom" label={t("Schließen-Verzögerung")} hint={t("Wie lange die Notch offen bleibt, nachdem der Zeiger sie verlassen hat")}>
         <Segmented
           id="close-delay"
@@ -1324,6 +1324,8 @@ function Display() {
         </Row>
       )}
       <ClosedStyle />
+      {/* Closed, on hover and open together (#162). */}
+      <OpenRows />
       <SizeSettings />
       <ClosedParts />
       <PetSettingsRows />
@@ -1431,9 +1433,9 @@ function Display() {
   );
 }
 
-/** Closed look: notch, capsule or line, with previews (also in the first-run setup). */
+/** Closed look: notch, capsule or line, with previews, and what the line shows on hover (also in the first-run setup). */
 export function ClosedStyle() {
-  const style = settings.use().display.idleStyle;
+  const { idleStyle: style, linePeek } = settings.use().display;
   return (
     <div className="pb-3">
       <Row icon="rounded_corner"
@@ -1458,6 +1460,22 @@ export function ClosedStyle() {
           ]}
         />
       </div>
+      {style === "line" && (
+        <Row icon="arrow_selector_tool" label={t("Beim Darüberfahren")} hint={t("Was die Linie zeigt, solange der Zeiger darauf ist; ein Klick öffnet die Notch, mit Öffnen: Hover auch die Hover-Verzögerung")}>
+          <Segmented<LinePeek>
+            id="line-peek"
+            label={t("Beim Darüberfahren")}
+            size="sm"
+            value={linePeek}
+            onChange={(linePeek) => updateSettings((cur) => ({ display: { ...cur.display, linePeek } }))}
+            options={[
+              { value: "line", label: t("Linie") },
+              { value: "notch", label: t("Notch") },
+              { value: "capsule", label: t("Kapsel") },
+            ]}
+          />
+        </Row>
+      )}
     </div>
   );
 }
@@ -1520,6 +1538,8 @@ function PetSettingsRows() {
 
 /** Closed-row parts fed by Windows-only code (hardware readings, the Discord tool, the download watcher, the Bluetooth batteries). */
 const NO_MAC_PARTS = new Set<PartId>(["readings", "discord", "downloads", "bluetooth"]);
+/** On Linux the hardware readings and the Bluetooth batteries have a backend; the Discord tool and the download watcher do not. */
+const NO_LINUX_PARTS = new Set<PartId>(["discord", "downloads"]);
 
 /** Parts of the closed row (notch and capsule share them): drag to reorder, switch on/off. Same pattern as `Tools()`. */
 function ClosedParts() {
@@ -1529,7 +1549,7 @@ function ClosedParts() {
   // Only these always show; battery, power and temperature can be missing, so they cannot keep the part alone. The network
   // counts too, so the part can show only the download and upload speed (issue #11).
   const mainReadings = ["cpu", "ram", "gpu", "net"] as const;
-  const shown = c.order.filter((id) => !BAR_ONLY.includes(id) && !(noWinApis && NO_MAC_PARTS.has(id)));
+  const shown = c.order.filter((id) => !BAR_ONLY.includes(id) && !(isMac && NO_MAC_PARTS.has(id)) && !(isLinux && NO_LINUX_PARTS.has(id)));
   const readingsOn = mainReadings.filter((k) => c.readings[k]).length;
   const iconColors = useIconColors();
   // What a part shows nothing without; the part itself says so while it is on.

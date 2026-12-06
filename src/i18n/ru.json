@@ -246,7 +246,7 @@
  "Aufnahme-Punkte": "Индикаторы записи",
  "Aus": "Выкл.",
  "Fensteranimation": "Анимация окон",
- "Fenster schrumpfen in ihr Symbol auf der Leiste und wachsen daraus. Schaltet die Windows-Animation beim Minimieren und Maximieren aus": "Окна сжимаются в свой значок на панели и вырастают из него. Отключает анимацию Windows при сворачивании и разворачивании",
+ "Fenster, die du über die Leiste minimierst und wiederherstellst, schrumpfen in ihr Symbol und wachsen daraus": "Окна, которые вы сворачиваете и восстанавливаете с панели, сжимаются в свой значок и вырастают из него",
  "Aus – Tool „Discord“ einschalten": "Выкл.: включите инструмент «Discord»",
  "Automatisch": "Автоматически",
  "Automatisch per IP": "Автоматически по IP",
@@ -423,6 +423,7 @@
  "Modell": "Модель",
  "Modell in den Einstellungen ändern": "Сменить модель в настройках",
  "Modell-ID von OpenAI": "ID модели OpenAI",
+ "Modell-ID von Google AI Studio": "ID модели из Google AI Studio",
  "Modell-ID von openrouter.ai/models": "ID модели с openrouter.ai/models",
  "Monat": "Месяц",
  "Monitor": "Монитор",
@@ -2469,5 +2470,7 @@
   "Etwa 1,5 % eines Prozessorkerns, solange sich hinter der Notch etwas ändert; Arbeitsspeicher nicht gemessen": "Около 1,5 % одного ядра, пока за выемкой что-то меняется; память не измерена",
   "Etwa 20 bis 40 MB Arbeitsspeicher, nur in der Minute nach dem Zeigen auf die Leiste": "От 20 до 40 МБ памяти, только в течение минуты после наведения на панель",
   "Etwa 90 MB Arbeitsspeicher beim Start, als eigener Prozess": "Около 90 МБ памяти при запуске, отдельным процессом",
-  "Mehr CPU mit jeder Stufe über 10; wie viel, ist nicht gemessen": "Больше ЦП с каждым шагом выше 10; насколько, не измерено"
+  "Mehr CPU mit jeder Stufe über 10; wie viel, ist nicht gemessen": "Больше ЦП с каждым шагом выше 10; насколько, не измерено",
+ "Beim Darüberfahren": "При наведении",
+ "Was die Linie zeigt, solange der Zeiger darauf ist; ein Klick öffnet die Notch, mit Öffnen: Hover auch die Hover-Verzögerung": "Что показывает линия, пока на ней указатель; щелчок открывает вырез, а при «Открыть: Наведение» и задержка наведения"
 }

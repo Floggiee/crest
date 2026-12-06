@@ -39,6 +39,12 @@
     opacity 200ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
+/* The scrollbars that show (thin ones: Wallpapers, Calculator, Scratchpad, Translate) in the theme's colours: without this Chromium draws
+   them light whatever the theme (#166). On every element, so a part that sets its own tokens gets its own. */
+* {
+  scrollbar-color: var(--color-label-4) transparent;
+}
+
 html,
 body,
 #root {

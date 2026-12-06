@@ -14,6 +14,7 @@ export const providerInfo: Record<AskProvider, { label: string; modelHint: strin
   openrouter: { label: "OpenRouter", modelHint: "z. B. anthropic/claude-opus-5-5" },
   openai: { label: "ChatGPT", modelHint: "Modell-ID von OpenAI" },
   anthropic: { label: "Claude", modelHint: "claude-opus-5-5" },
+  gemini: { label: "Gemini", modelHint: "Modell-ID von Google AI Studio" },
   custom: { label: "Eigene", modelHint: "z. B. grok-4.7" },
 };
 

@@ -2,19 +2,23 @@
 
 //! The badges and progress apps report to the taskbar. An app's `ITaskbarList3` finds the first `Shell_TrayWnd`, reads its
 //! window property `TaskbandHWND` and sends `WM_USER+n` to that window. While the tray's spy (tray.rs) is that first window, it
-//! carries the property, pointing at the proxy, a hidden child of the spy: the proxy keeps the progress and the overlay icon with
+//! carries the property, pointing at the proxy, a hidden window of its own: the proxy keeps the progress and the overlay icon with
 //! its text, then passes the very same message on to Explorer's own taskband (`MSTaskSwWClass`, the `TaskbandHWND` of
 //! Explorer's `Shell_TrayWnd`) and returns its answer, so Windows' taskbar stays current for when it shows again. This is not a
 //! documented API: whatever fails here fails silently and the message still goes on. Explorer's own property is never touched,
 //! so a Crest that ends however it ends leaves Windows as it was. Nothing is written to disk.
 //!
-//! Runs on the spy's thread, with tray.rs' rules: it never waits on the main thread, every forward is capped at
+//! The proxy is made once, on a thread of its own, and lives as long as Crest (`proxy`): an app's `ITaskbarList3` keeps the handle
+//! it read from the property, so a proxy made again would have a new one and the app would go on writing to the old (#161). While
+//! no spy carries the property it only passes messages on.
+//!
+//! Runs on the proxy's thread, with tray.rs' rules: it never waits on the main thread, every forward is capped at
 //! `tray::FORWARD_MS`, an icon becomes a PNG only in the proxy's timer, when no app waits, and `DECOR` is held only for short
 //! reads and writes, never across a send, an emit or a conversion.
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
-use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, Once, OnceLock};
 
 use serde::Serialize;
@@ -24,8 +28,9 @@ use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::{SHLockShared, SHUnlockShared};
 use windows::Win32::UI::WindowsAndMessaging::{
-    ChangeWindowMessageFilterEx, CopyIcon, CreateWindowExW, DefWindowProcW, DestroyWindow, GetPropW, KillTimer, RegisterClassW, RegisterWindowMessageW,
-    RemovePropW, SendNotifyMessageW, SetPropW, SetTimer, HICON, MSGFLT_ALLOW, WM_CLOSE, WM_TIMER, WM_USER, WNDCLASSW, WS_CHILD, WS_EX_TOOLWINDOW,
+    ChangeWindowMessageFilterEx, CopyIcon, CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, GetPropW, KillTimer, RegisterClassW,
+    RegisterWindowMessageW, RemovePropW, SendNotifyMessageW, SetPropW, SetTimer, HICON, MSG, MSGFLT_ALLOW, WM_CLOSE, WM_TIMER, WM_USER, WNDCLASSW,
+    WS_EX_TOOLWINDOW, WS_POPUP,
 };
 
 use super::tray::{self, Copied};
@@ -44,8 +49,10 @@ const TIP_UNITS: usize = 260;
 /// The first registered message number.
 const REGISTERED: u32 = 0xC000;
 
-/// The proxy window, 0 while there is none.
-static PROXY: AtomicIsize = AtomicIsize::new(0);
+/// The proxy window, made once (`proxy`); 0 when it could not be made.
+static PROXY: OnceLock<isize> = OnceLock::new();
+/// The spy carries the property (`appear`): only then does the proxy keep what apps report; otherwise it only passes it on.
+static ACTIVE: AtomicBool = AtomicBool::new(false);
 static CLASS: Once = Once::new();
 static DECOR: Mutex<Store> = Mutex::new(Store { entries: Vec::new(), images: BTreeMap::new(), sent: Vec::new() });
 
@@ -204,41 +211,53 @@ fn shellhook() -> u32 {
     *HOOK.get_or_init(|| unsafe { RegisterWindowMessageW(w!("SHELLHOOK")) })
 }
 
-/// The proxy and the property on the spy (tray.rs `appear`). Any failure leaves no proxy and no property.
-pub(super) unsafe fn appear(spy: HWND) {
-    if PROXY.load(Ordering::SeqCst) != 0 {
-        return;
-    }
-    let Some(proxy) = (unsafe { window(spy) }) else { return };
-    unsafe {
-        // Low-integrity apps (a sandboxed browser) reach it too, as they reach Explorer's.
-        let hook = shellhook();
-        for m in (WM_USER + 50..=WM_USER + 90).chain((hook != 0).then_some(hook)) {
-            let _ = ChangeWindowMessageFilterEx(proxy, m, MSGFLT_ALLOW, None);
-        }
-        if let Err(e) = SetPropW(spy, w!("TaskbandHWND"), Some(HANDLE(proxy.0))) {
-            eprintln!("taskband: property failed: {e}");
-            let _ = DestroyWindow(proxy);
-            return;
-        }
-        PROXY.store(proxy.0 as isize, Ordering::SeqCst);
-        let _ = SetTimer(Some(proxy), SWEEP_TIMER, SWEEP_MS, None);
-    }
+/// The proxy, made the first time on a thread of its own, which runs its messages for as long as Crest runs; it is never destroyed.
+/// None if it could not be made.
+fn proxy() -> Option<HWND> {
+    let made = *PROXY.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || unsafe {
+            let Some(proxy) = window() else {
+                let _ = tx.send(0);
+                return;
+            };
+            // Low-integrity apps (a sandboxed browser) reach it too, as they reach Explorer's.
+            let hook = shellhook();
+            for m in (WM_USER + 50..=WM_USER + 90).chain((hook != 0).then_some(hook)) {
+                let _ = ChangeWindowMessageFilterEx(proxy, m, MSGFLT_ALLOW, None);
+            }
+            let _ = SetTimer(Some(proxy), SWEEP_TIMER, SWEEP_MS, None);
+            let _ = tx.send(proxy.0 as isize);
+            let mut msg = MSG::default();
+            while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+                DispatchMessageW(&msg);
+            }
+        });
+        rx.recv().unwrap_or(0)
+    });
+    (made != 0).then_some(HWND(made as _))
 }
 
-/// The property and the proxy go, with every decoration: the bars hear so (tray.rs `vanish`, before the spy goes).
+/// The property on the spy, pointing at the proxy, which keeps what apps report from now on (tray.rs `appear`). Without a proxy, no
+/// property.
+pub(super) unsafe fn appear(spy: HWND) {
+    let Some(proxy) = proxy() else { return };
+    if let Err(e) = unsafe { SetPropW(spy, w!("TaskbandHWND"), Some(HANDLE(proxy.0))) } {
+        eprintln!("taskband: property failed: {e}");
+        return;
+    }
+    ACTIVE.store(true, Ordering::SeqCst);
+}
+
+/// The property goes, with every decoration, and the bars hear so (tray.rs `vanish`, before the spy goes). The proxy stays and only
+/// passes on what apps that kept its handle still send.
 pub(super) unsafe fn vanish(spy: HWND) {
-    let proxy = PROXY.swap(0, Ordering::SeqCst);
-    if proxy == 0 {
+    if !ACTIVE.swap(false, Ordering::SeqCst) {
         return;
     }
     unsafe {
         let _ = RemovePropW(spy, w!("TaskbandHWND"));
-        let _ = DestroyWindow(HWND(proxy as _));
     }
-    ARMED.set(false);
-    // Each copy destroys its icon as it is dropped.
-    PENDING.take();
     {
         let mut store = decor();
         store.entries.clear();
@@ -250,7 +269,7 @@ pub(super) unsafe fn vanish(spy: HWND) {
 /// Apps that hear this report their progress and overlay again, now through the spy (tray.rs `keep_first`, once the spy is first
 /// for an Explorer tray). A notify to each window with a button: no wait on any app.
 pub(super) fn announce_buttons() {
-    if PROXY.load(Ordering::SeqCst) != 0 {
+    if ACTIVE.load(Ordering::SeqCst) {
         tell_buttons();
     }
 }
@@ -268,7 +287,7 @@ pub(super) fn tell_buttons() {
     }
 }
 
-unsafe fn window(spy: HWND) -> Option<HWND> {
+unsafe fn window() -> Option<HWND> {
     unsafe {
         let instance = GetModuleHandleW(None).ok()?;
         CLASS.call_once(|| {
@@ -277,7 +296,7 @@ unsafe fn window(spy: HWND) -> Option<HWND> {
                 eprintln!("taskband: window class failed: {}", windows::core::Error::from_thread());
             }
         });
-        CreateWindowExW(WS_EX_TOOLWINDOW, w!("CrestTaskband"), w!(""), WS_CHILD, 0, 0, 0, 0, Some(spy), None, Some(instance.into()), None)
+        CreateWindowExW(WS_EX_TOOLWINDOW, w!("CrestTaskband"), w!(""), WS_POPUP, 0, 0, 0, 0, None, None, Some(instance.into()), None)
             .inspect_err(|e| eprintln!("taskband: window failed: {e}"))
             .ok()
     }
@@ -285,6 +304,10 @@ unsafe fn window(spy: HWND) -> Option<HWND> {
 
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if msg == WM_TIMER && matches!(wparam.0, DECOR_TIMER | SWEEP_TIMER) {
+        // Nothing to sweep while no spy carries the property.
+        if wparam.0 == SWEEP_TIMER && !ACTIVE.load(Ordering::SeqCst) {
+            return LRESULT(0);
+        }
         if wparam.0 == DECOR_TIMER {
             let _ = unsafe { KillTimer(Some(hwnd), DECOR_TIMER) };
             ARMED.set(false);
@@ -294,7 +317,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
     }
     let hook = shellhook();
     if forwards(msg, hook) {
-        if msg != hook {
+        if msg != hook && ACTIVE.load(Ordering::SeqCst) {
             // Before the forward, while the app still waits in its SendMessage and its icon and shared block are alive.
             unsafe { read(hwnd, decode(msg).unwrap_or(Op::Forward), wparam, lparam) };
         }
@@ -305,7 +328,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         }
         return answer;
     }
-    // Only `vanish` ends the window, as the spy's.
+    // Nothing ends the proxy: it lives as long as Crest (`proxy`).
     if msg == WM_CLOSE {
         return LRESULT(0);
     }
@@ -427,7 +450,7 @@ fn flush() {
     publish();
 }
 
-/// Every bar hears the decorations when they differ from what they last heard. On the spy's thread only, after the lock.
+/// Every bar hears the decorations when they differ from what they last heard. On the proxy's thread, or as the spy goes, after the lock.
 fn publish() {
     let Some(app) = tray::APP.get() else { return };
     let list = {
@@ -467,6 +490,17 @@ pub async fn taskbar_decor_images(keys: Vec<String>) -> HashMap<String, Option<S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_proxy_outlives_the_spy_so_apps_that_keep_its_handle_still_reach_it() {
+        // #161: an app's ITaskbarList3 keeps the handle `TaskbandHWND` gave it, and Slack keeps one for its whole run; a proxy made
+        // again with the spy got a new handle, and the badges went to the old one, which was gone. One proxy for the process.
+        let src = include_str!("taskband.rs");
+        let vanish = &src[src.find("pub(super) unsafe fn vanish(").unwrap()..src.find("pub(super) fn announce_buttons(").unwrap()];
+        assert!(!vanish.contains("DestroyWindow"), "the spy going leaves the proxy");
+        let window = &src[src.find("unsafe fn window(").unwrap()..src.find("unsafe extern \"system\" fn wndproc(").unwrap()];
+        assert!(!window.contains("WS_CHILD"), "the proxy is no child of the spy, which takes its children with it");
+    }
 
     fn entry(hwnd: isize, progress: Option<(State, f64)>, overlay: Option<&str>) -> Entry {
         Entry { hwnd, pid: 10, progress, overlay: overlay.map(Into::into), tip: String::new() }

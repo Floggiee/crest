@@ -246,7 +246,7 @@
  "Aufnahme-Punkte": "Points d'enregistrement",
  "Aus": "Désactivé",
  "Fensteranimation": "Animation des fenêtres",
- "Fenster schrumpfen in ihr Symbol auf der Leiste und wachsen daraus. Schaltet die Windows-Animation beim Minimieren und Maximieren aus": "Les fenêtres rétrécissent dans leur icône de la barre et en ressortent en grandissant. Désactive l'animation de Windows à la réduction et à l'agrandissement",
+ "Fenster, die du über die Leiste minimierst und wiederherstellst, schrumpfen in ihr Symbol und wachsen daraus": "Les fenêtres que tu réduis et restaures depuis la barre rétrécissent dans leur icône et en ressortent en grandissant",
  "Aus – Tool „Discord“ einschalten": "Désactivé : activez l'outil « Discord »",
  "Automatisch": "Automatique",
  "Automatisch per IP": "Automatique par IP",
@@ -423,6 +423,7 @@
  "Modell": "Modèle",
  "Modell in den Einstellungen ändern": "Changer de modèle dans les paramètres",
  "Modell-ID von OpenAI": "ID de modèle OpenAI",
+ "Modell-ID von Google AI Studio": "ID de modèle de Google AI Studio",
  "Modell-ID von openrouter.ai/models": "ID de modèle sur openrouter.ai/models",
  "Monat": "Mois",
  "Monitor": "Moniteur",
@@ -2469,5 +2470,7 @@
   "Etwa 1,5 % eines Prozessorkerns, solange sich hinter der Notch etwas ändert; Arbeitsspeicher nicht gemessen": "Environ 1,5 % d'un cœur tant que quelque chose change derrière l'encoche ; mémoire non mesurée",
   "Etwa 20 bis 40 MB Arbeitsspeicher, nur in der Minute nach dem Zeigen auf die Leiste": "Environ 20 à 40 Mo de mémoire, seulement dans la minute après avoir pointé la barre",
   "Etwa 90 MB Arbeitsspeicher beim Start, als eigener Prozess": "Environ 90 Mo de mémoire au démarrage, dans un processus à part",
-  "Mehr CPU mit jeder Stufe über 10; wie viel, ist nicht gemessen": "Plus de CPU à chaque cran au-dessus de 10 ; combien, ce n'est pas mesuré"
+  "Mehr CPU mit jeder Stufe über 10; wie viel, ist nicht gemessen": "Plus de CPU à chaque cran au-dessus de 10 ; combien, ce n'est pas mesuré",
+ "Beim Darüberfahren": "Au survol",
+ "Was die Linie zeigt, solange der Zeiger darauf ist; ein Klick öffnet die Notch, mit Öffnen: Hover auch die Hover-Verzögerung": "Ce que montre la ligne tant que le pointeur est dessus ; un clic ouvre l’encoche, et avec Ouvrir : Survol le délai de survol aussi"
 }

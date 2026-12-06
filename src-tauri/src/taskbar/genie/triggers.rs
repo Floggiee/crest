@@ -167,11 +167,18 @@ fn seen(hwnd: HWND, window: RECT, button: Option<RECT>) -> Seen {
 }
 
 /// A minimize from the bar: true when Crest animates it and runs `then` (the minimize itself) once the copy covers the window;
-/// false, `then` not run, when the caller minimizes as before.
+/// false, `then` not run, when the caller minimizes as before. The window is made transparent before Windows minimizes it, so
+/// Windows' own animation plays out of sight under the copy (#146), and shown again, minimized, once the genie has played. A
+/// window that refuses the transparency (one run as administrator) shows both.
 pub(crate) fn minimize(hwnd: HWND, then: Box<dyn FnOnce() + Send>) -> bool {
     let Some(window) = rect_of(hwnd) else { return false };
     let Decision::Play { from, to } = decide(Kind::Minimize, &seen(hwnd, window, buttons::button_for(hwnd))) else { return false };
-    overlay::play(Play { source: hwnd.0 as isize, from, to, kind: Kind::Minimize, start: Some(then) }, Box::new(|_| {}));
+    let h = hwnd.0 as isize;
+    let start: Box<dyn FnOnce() + Send> = Box::new(move || {
+        conceal(HWND(h as _));
+        then();
+    });
+    overlay::play(Play { source: h, from, to, kind: Kind::Minimize, start: Some(start) }, Box::new(move |_| show(HWND(h as _))));
     true
 }
 
@@ -527,6 +534,19 @@ mod tests {
         let src = include_str!("triggers.rs");
         let body = &src[src.find("pub(crate) fn on_event").unwrap()..src.find("/// R3:").unwrap()];
         assert!(!body.contains("EVENT_SYSTEM_MINIMIZESTART") && !body.contains("EVENT_SYSTEM_MINIMIZEEND"));
+    }
+
+    #[test]
+    fn windows_animation_stays_on_and_plays_unseen_under_the_genie() {
+        // #146: a window's own minimize button gets Windows' animation again, so it is never turned off for the whole system;
+        // a minimize from the bar hides the window before Windows minimizes it and shows it again once the genie has played.
+        let module = include_str!("mod.rs");
+        assert!(!module.contains("sysanim::hold()"));
+        let src = include_str!("triggers.rs");
+        let body = &src[src.find("pub(crate) fn minimize(").unwrap()..src.find("pub(crate) fn restoring(").unwrap()];
+        let hide = body.find("conceal(").expect("the window is hidden first");
+        assert!(body[hide..].contains("then()"), "then Windows minimizes it");
+        assert!(body.contains("show("), "and it is shown again after the genie");
     }
 
     #[test]

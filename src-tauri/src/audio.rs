@@ -300,6 +300,13 @@ pub fn spawn(app: AppHandle, state: &AudioState) {
     *state.worker.lock().unwrap() = Some(handle.thread().clone());
 }
 
+/// Whether an error the capture reports means the stream has to be opened again. A glitch (an xrun: Windows marks a buffer after a
+/// gap, often over Bluetooth) leaves it running; reopening for each one kept a new stream starting several times a second and
+/// Windows' audio services busy (#152).
+fn ends_stream(kind: cpal::ErrorKind) -> bool {
+    kind != cpal::ErrorKind::Xrun
+}
+
 /// Opens a loopback stream on the default output device. Writes mono samples to `samples`.
 fn open(samples: Arc<Mutex<VecDeque<f32>>>, failed: Arc<AtomicBool>) -> Option<(Stream, f32, Option<cpal::DeviceId>)> {
     let device = cpal::default_host().default_output_device()?;
@@ -310,7 +317,11 @@ fn open(samples: Arc<Mutex<VecDeque<f32>>>, failed: Arc<AtomicBool>) -> Option<(
     let config = supported.config();
 
     let feed = move |mono: &mut dyn Iterator<Item = f32>| push(&mut samples.lock().unwrap(), mono);
-    let on_error = move |_| failed.store(true, Ordering::Relaxed);
+    let on_error = move |e: cpal::Error| {
+        if ends_stream(e.kind()) {
+            failed.store(true, Ordering::Relaxed)
+        }
+    };
 
     // The shared-mode mix format is almost always f32; i16 as a fallback.
     let stream = match supported.sample_format() {
@@ -338,6 +349,12 @@ fn open(samples: Arc<Mutex<VecDeque<f32>>>, failed: Arc<AtomicBool>) -> Option<(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_glitch_keeps_the_stream_and_a_lost_device_opens_it_again() {
+        assert!(!ends_stream(cpal::ErrorKind::Xrun));
+        assert!(ends_stream(cpal::ErrorKind::DeviceNotAvailable));
+    }
 
     #[test]
     fn spectrum_bands_are_distinct_and_in_range() {

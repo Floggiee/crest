@@ -246,7 +246,7 @@
  "Aufnahme-Punkte": "録画インジケーター",
  "Aus": "オフ",
  "Fensteranimation": "ウィンドウのアニメーション",
- "Fenster schrumpfen in ihr Symbol auf der Leiste und wachsen daraus. Schaltet die Windows-Animation beim Minimieren und Maximieren aus": "ウィンドウがバーのアイコンに縮んで入り、そこから広がって出てきます。最小化と最大化のときの Windows のアニメーションはオフになります",
+ "Fenster, die du über die Leiste minimierst und wiederherstellst, schrumpfen in ihr Symbol und wachsen daraus": "バーから最小化・復元したウィンドウが、アイコンに縮んで入り、そこから広がって出てきます",
  "Aus – Tool „Discord“ einschalten": "オフ: 「Discord」ツールをオンにしてください",
  "Automatisch": "自動",
  "Automatisch per IP": "IP から自動判定",
@@ -423,6 +423,7 @@
  "Modell": "モデル",
  "Modell in den Einstellungen ändern": "設定でモデルを変更",
  "Modell-ID von OpenAI": "OpenAI のモデル ID",
+ "Modell-ID von Google AI Studio": "Google AI Studio のモデル ID",
  "Modell-ID von openrouter.ai/models": "openrouter.ai/models のモデル ID",
  "Monat": "月",
  "Monitor": "モニター",
@@ -2469,5 +2470,7 @@
   "Etwa 1,5 % eines Prozessorkerns, solange sich hinter der Notch etwas ändert; Arbeitsspeicher nicht gemessen": "ノッチの後ろで何かが変わる間、プロセッサ コア 1 つの約 1.5%。メモリは未計測",
   "Etwa 20 bis 40 MB Arbeitsspeicher, nur in der Minute nach dem Zeigen auf die Leiste": "約 20〜40 MB のメモリ。バーを指した後の 1 分間だけ",
   "Etwa 90 MB Arbeitsspeicher beim Start, als eigener Prozess": "起動時に約 90 MB のメモリ。別のプロセスとして",
-  "Mehr CPU mit jeder Stufe über 10; wie viel, ist nicht gemessen": "10 を超える段階ごとに CPU が増えます。どれだけかは未計測"
+  "Mehr CPU mit jeder Stufe über 10; wie viel, ist nicht gemessen": "10 を超える段階ごとに CPU が増えます。どれだけかは未計測",
+ "Beim Darüberfahren": "ホバー時",
+ "Was die Linie zeigt, solange der Zeiger darauf ist; ein Klick öffnet die Notch, mit Öffnen: Hover auch die Hover-Verzögerung": "ポインターが乗っている間にラインが表示するもの。クリックでノッチが開き、「開く: ホバー」ではホバーの遅延でも開きます"
 }

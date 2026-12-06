@@ -14,6 +14,7 @@ pub mod mixer;
 pub mod pipewire;
 pub mod quick;
 pub mod status;
+pub mod system;
 pub mod secrets;
 pub mod mirror;
 

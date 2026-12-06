@@ -24,6 +24,7 @@ import { cycle, startTool } from "../features/window/model";
 import { display, windowShell } from "../platform/services";
 import { DOCK_HEIGHT, HEADER_HEIGHT, closedGeometry, columnGeometry, lineGeometry, NAME, dockWidth, nameRoom, openGeometry, revealScroll, openWidth, peekGeometry, type NotchGeometry } from "./geometry";
 import { across, frameCss, pointerIn, windowLine, type Edge } from "./edge";
+import { linePreview } from "./preview";
 import { columnRoom, columnSurface } from "./column";
 import { capsuleY, hasBridge, lineCapsuleY, panelTop, surfaceOf, windowYFor } from "./capsule";
 import { contentScale, lineFill, lineProgressFill, sideLength } from "./collapsed";
@@ -201,16 +202,9 @@ export function Notch() {
   fontEpoch.use();
   const nameW =behavior.toolNames ? nameRoom([...visible, settingsTab].map((tool) => textWidth(t(tool.label)))) : 0;
   const size = { w: openWidth(own.w, visible.length, monitorMetrics().width, nameW), h: own.h };
-  // The idle line never passes through the small notch: line → slightly bigger line on
-  // hover → open, and straight back to the line on close.
-  const lineIdle = idleLine && !alert;
   // Focus mode as a line draws the line whatever the look; outside it, the look a window rule may have turned into the line.
   const style = line ? "line" : idleStyle;
-  // What opens a capsule that a window rule turned into the line comes as the capsule, the look that was chosen.
-  const surface = surfaceOf(style, displaySettings.idleStyle, alert);
-  // The row is on screen closed or peeking, not as a line, not in focus mode, not while Rust hides the window for a window rule.
   const hiddenForFullscreen = screenBehavior === "hide";
-  const showRow = status !== "open" && !line && !idleLine && !focus && !hiddenForFullscreen && !editing;
   // Content width of the closed row, as it last reported it (kept while open, so closing goes straight to it).
   const [rowWidth, setRowWidth] = useState(0);
   // Notices cover the row; on the idle line only urgent ones show (timer, reminder, a status alert, an app's notice), in dimmed focus mode only a
@@ -220,6 +214,14 @@ export function Notch() {
   // The edge it hangs from (the capsule floats on the top frame); on a side edge the row stands as a column, which shows notices as an icon line.
   const edge = edgeOf(style, drag.dock);
   const side = across(edge);
+  // The idle line turns into the closed notch or capsule while the pointer is on it, when that preview is chosen (#162); otherwise it never passes
+  // through the small notch: line → slightly bigger line on hover → open, and straight back to the line on close.
+  const preview = editing ? null : linePreview(idleLine, alert, status, displaySettings.linePeek, edge);
+  const lineIdle = idleLine && !alert && !preview;
+  // What opens a capsule that a window rule turned into the line comes as the capsule, the look that was chosen.
+  const surface = preview ?? surfaceOf(style, displaySettings.idleStyle, alert);
+  // The row is on screen closed or peeking, not as a line (but as its preview), not in focus mode, not while Rust hides the window for a window rule.
+  const showRow = status !== "open" && !line && (!idleLine || preview !== null) && !focus && !hiddenForFullscreen && !editing;
   // Glass (src/notch/glass): Windows, the capsule's open panel, or one hanging from the top edge from the notch or the line. The layer
   // stays mounted while the setting is on, whatever the shape: remounting it would build its context again (37-65 ms) on every change.
   const glassFits = glassShape(idleStyle, edge);
@@ -335,6 +337,9 @@ export function Notch() {
   const viewH = window.innerHeight / viewZoom(), viewW = window.innerWidth / viewZoom();
   const capY = capsuleY(drag.y, sizes.capsuleHeight, isNative ? monitorMetrics().height : viewH);
   const bridged = hasBridge(style, capY, workTop);
+  // The capsule a line previews floats below the edge where the pointer is: its hit zone reaches up to the edge, as a bridged capsule's does,
+  // or the pointer would leave it as it comes and the line would come back under the pointer, over and over.
+  const reachEdge = bridged || preview === "capsule";
   const winTop = isNative ? windowY(capY) : windowYFor(style, capY, viewH, workTop);
   const capsuleTop = style === "capsule" ? capY - winTop : surface === "capsule" ? lineCapsuleY(capY, workTop) - winTop : 0;
   const lineShape = line || (status !== "open" && (lineIdle || (focus && focusLine(displaySettings.focusStyle, idleStyle === "line", noticeTime))));
@@ -644,7 +649,7 @@ export function Notch() {
         // In resize mode the zone reaches below the shape, over its size and the Done button.
         className={`pointer-events-auto relative ${tightHit ? "px-1 pb-1" : editing ? (side ? "px-6 pb-28" : "px-6 pb-12") : "px-4 pb-3"}`}
         // Bridged, the strip up to the screen edge is part of the zone (pushing the pointer up opens it); floating, only the capsule is (CollapsedHover.cs).
-        style={{ minHeight: sticky.minHeight, cursor: drag.dragging ? "grabbing" : undefined, paddingTop: bridged ? topValue : 0, marginTop: bridged ? 0 : topValue }}
+        style={{ minHeight: sticky.minHeight, cursor: drag.dragging ? "grabbing" : undefined, paddingTop: reachEdge ? topValue : 0, marginTop: reachEdge ? 0 : topValue }}
         onPointerMove={(e) => {
           visited();
           sticky.onPointerMove(e);

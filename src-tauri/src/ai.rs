@@ -1,8 +1,8 @@
 //! Ask: AI chat with streaming.
 //!
 //! Providers:
-//! - `openrouter`, `openai`, `custom`: OpenAI-compatible `/chat/completions` (SSE).
-//!   Effort as `reasoning_effort` (OpenRouter: `reasoning.effort`).
+//! - `openrouter`, `openai`, `gemini`, `custom`: OpenAI-compatible `/chat/completions` (SSE), Gemini through Google's
+//!   OpenAI-compatible endpoint. Effort as `reasoning_effort` (OpenRouter: `reasoning.effort`; Gemini has no level above `high`).
 //! - `anthropic`: Claude Messages API (SSE), effort as `output_config.effort`.
 //!
 //! The key comes from Credential Manager (`ai.<provider>`) and only leaves Rust in the
@@ -100,6 +100,7 @@ pub async fn stream_chat(
         "anthropic" => "https://api.anthropic.com/v1/messages".to_string(),
         "openai" => "https://api.openai.com/v1/chat/completions".to_string(),
         "openrouter" => "https://openrouter.ai/api/v1/chat/completions".to_string(),
+        "gemini" => "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions".to_string(),
         "custom" => {
             let base = config.base_url.as_deref().unwrap_or("").trim().trim_end_matches('/');
             if !custom_base_ok(base) {
@@ -142,7 +143,7 @@ pub async fn stream_chat(
             if config.provider == "openrouter" {
                 body["reasoning"] = json!({ "effort": e });
             } else {
-                body["reasoning_effort"] = json!(e);
+                body["reasoning_effort"] = json!(effort_for(&config.provider, e));
             }
         }
         let mut req = client.post(&url);
@@ -248,6 +249,11 @@ async fn or_cancel<T>(fut: impl std::future::Future<Output = T>, cancelled: &imp
             return Some(v);
         }
     }
+}
+
+/// The `reasoning_effort` a provider takes: Gemini's levels stop at `high`, so "very high" asks for its most.
+fn effort_for<'a>(provider: &str, effort: &'a str) -> &'a str {
+    if provider == "gemini" && effort == "xhigh" { "high" } else { effort }
 }
 
 fn http_error(status: u16, body: &str) -> String {
@@ -375,6 +381,13 @@ mod tests {
         assert!(r.is_none());
         let r = tauri::async_runtime::block_on(or_cancel(async { tokio::time::sleep(Duration::from_millis(250)).await; 7 }, &|| false));
         assert_eq!(r, Some(7));
+    }
+
+    #[test]
+    fn gemini_gets_no_effort_above_high() {
+        assert_eq!(super::effort_for("gemini", "xhigh"), "high");
+        assert_eq!(super::effort_for("gemini", "low"), "low");
+        assert_eq!(super::effort_for("openai", "xhigh"), "xhigh");
     }
 
     #[test]

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { fade } from "../../../design/motion";
 import { t } from "../../../i18n";
-import { measureTabular } from "../../../notch/row/measure";
+import { measureTabular, measureTabularInPage } from "../../../notch/row/measure";
 import { BtLowest, btLowestWidth, btSpoken } from "../../../notch/row/parts/BtPart";
 import { btIcon, type PowerState } from "../../../notch/row/status";
 import { STATUS_ICON } from "../../../notch/row/statusIcons";
@@ -71,10 +71,12 @@ type BatteryVersion = WidgetVariants["battery"];
 const CLASSIC = 16;
 const SHAPE: Record<BatteryVersion, number> = { ring: 22, cells: 28, gauge: 26, dots: 24, classic: batteryWidth(CLASSIC) };
 const GAP = 4, BOLT = 9;
+/** The widest percentage as the page draws it, so "100%" is not clipped. */
+const PERCENT_W = () => measureTabularInPage("100%");
 /** The figure beside the shape: not on the ring, which has it inside, and on Classic only with the percentage switched on. */
 const figured = (v: BatteryVersion, percent: boolean) => v !== "ring" && (v !== "classic" || percent);
 const batteryFaceWidth = (v: BatteryVersion, charging: boolean, percent: boolean) =>
-  SHAPE[v] + (figured(v, percent) ? GAP + measureTabular("100%") : 0) + (charging && v !== "classic" ? GAP + BOLT : 0);
+  SHAPE[v] + (figured(v, percent) ? GAP + PERCENT_W() : 0) + (charging && v !== "classic" ? GAP + BOLT : 0);
 
 /** A part not lit: the ink faint, or under Material on fill-3 as the Slider's track (TimerRing). */
 const DIM_FILL = { fill: "currentColor", fillOpacity: 0.18, className: "material:fill-fill-3 material:[fill-opacity:1]" } as const;
@@ -156,7 +158,7 @@ function BatteryFace({ power: p, version: v, percent }: { power: PowerState; ver
     <span className={`flex shrink-0 items-center ${tone}`} style={{ gap: GAP }} role="img" aria-label={label}>
       <Shape percent={p.percent} charging={p.charging} tint={batteryTint(warning, saver, p.charging)} />
       {figured(v, percent) && (
-        <span className="tabular text-left text-footnote font-medium" style={{ width: measureTabular("100%") }}>
+        <span className="tabular text-left text-footnote font-medium" style={{ width: PERCENT_W() }}>
           {p.percent === null ? "-" : `${p.percent}%`}
         </span>
       )}

@@ -164,6 +164,19 @@ fn video_device_held(own_pid: u32) -> bool {
     })
 }
 
+/// What one inotify event means for the camera watcher, as (look at the processes, watch the devices again). An event with no name is a
+/// watched camera device itself being opened or closed; one with a name comes from /dev, where a file was created or removed, and
+/// only a `video*` one is a camera plugged in or out.
+fn camera_event(name: Option<&str>) -> (bool, bool) {
+    match name {
+        None => (true, false),
+        Some(name) => {
+            let video = name.starts_with("video");
+            (video, video)
+        }
+    }
+}
+
 /// Looks at the processes only when a camera device was opened or closed (inotify), never on a timer. A device that appears or goes
 /// (a webcam plugged in) is seen through /dev itself, for creations and removals only.
 fn watch_cameras() {
@@ -178,7 +191,15 @@ fn watch_cameras() {
         let mut buffer = [0u8; 4096];
         let failed = loop {
             let Ok(events) = watcher.read_events_blocking(&mut buffer) else { break true };
-            let plugged = events.into_iter().any(|e| e.name.is_some_and(|n| n.to_string_lossy().starts_with("video")));
+            let (mut scan, mut plugged) = (false, false);
+            for event in events {
+                let (s, p) = camera_event(event.name.map(|n| n.to_string_lossy().into_owned()).as_deref());
+                (scan, plugged) = (scan || s, plugged || p);
+            }
+            // Something else in /dev came or went: nothing about a camera, and no reason to look at the processes.
+            if !scan {
+                continue;
+            }
             // Opens and closes come in bursts, and the process can take a moment to show the descriptor.
             thread::sleep(Duration::from_millis(250));
             if plugged {
@@ -196,6 +217,14 @@ fn watch_cameras() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_camera_events_make_the_watcher_look_at_the_processes() {
+        assert_eq!(camera_event(None), (true, false), "a camera device opened or closed");
+        assert_eq!(camera_event(Some("video0")), (true, true), "a camera plugged in or out");
+        assert_eq!(camera_event(Some("tty12")), (false, false), "anything else created in /dev costs nothing");
+        assert_eq!(camera_event(Some("nvidia-uvm")), (false, false));
+    }
 
     #[test]
     fn events_sent_before_the_channel_exists_are_dropped_and_after_it_are_heard() {

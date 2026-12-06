@@ -246,7 +246,7 @@
  "Aufnahme-Punkte": "نقاط التسجيل",
  "Aus": "إيقاف",
  "Fensteranimation": "حركة النوافذ",
- "Fenster schrumpfen in ihr Symbol auf der Leiste und wachsen daraus. Schaltet die Windows-Animation beim Minimieren und Maximieren aus": "تنكمش النوافذ داخل أيقونتها في الشريط وتكبر خارجة منها. يوقف حركة Windows عند التصغير والتكبير",
+ "Fenster, die du über die Leiste minimierst und wiederherstellst, schrumpfen in ihr Symbol und wachsen daraus": "النوافذ التي تصغّرها وتستعيدها من الشريط تنكمش داخل أيقونتها وتكبر خارجة منها",
  "Aus – Tool „Discord“ einschalten": "متوقف: شغّل أداة «Discord»",
  "Automatisch": "تلقائي",
  "Automatisch per IP": "تلقائي عبر IP",
@@ -423,6 +423,7 @@
  "Modell": "النموذج",
  "Modell in den Einstellungen ändern": "تغيير النموذج في الإعدادات",
  "Modell-ID von OpenAI": "معرّف النموذج من OpenAI",
+ "Modell-ID von Google AI Studio": "معرّف النموذج من Google AI Studio",
  "Modell-ID von openrouter.ai/models": "معرّف النموذج من openrouter.ai/models",
  "Monat": "الشهر",
  "Monitor": "الشاشة",
@@ -2469,5 +2470,7 @@
   "Etwa 1,5 % eines Prozessorkerns, solange sich hinter der Notch etwas ändert; Arbeitsspeicher nicht gemessen": "نحو 1.5% من نواة معالج واحدة أثناء تغيّر شيء خلف النتوء؛ الذاكرة لم تُقس",
   "Etwa 20 bis 40 MB Arbeitsspeicher, nur in der Minute nach dem Zeigen auf die Leiste": "نحو 20 إلى 40 ميغابايت من الذاكرة، فقط في الدقيقة التي تلي الإشارة إلى الشريط",
   "Etwa 90 MB Arbeitsspeicher beim Start, als eigener Prozess": "نحو 90 ميغابايت من الذاكرة عند البدء، كعملية مستقلة",
-  "Mehr CPU mit jeder Stufe über 10; wie viel, ist nicht gemessen": "استهلاك أكبر للمعالج مع كل خطوة فوق 10؛ المقدار لم يُقس"
+  "Mehr CPU mit jeder Stufe über 10; wie viel, ist nicht gemessen": "استهلاك أكبر للمعالج مع كل خطوة فوق 10؛ المقدار لم يُقس",
+ "Beim Darüberfahren": "عند التمرير فوق",
+ "Was die Linie zeigt, solange der Zeiger darauf ist; ein Klick öffnet die Notch, mit Öffnen: Hover auch die Hover-Verzögerung": "ما يعرضه الخط ما دام المؤشر فوقه؛ النقر يفتح النوتش، ومع فتح: التمرير فوق يفتحه تأخير التمرير فوق أيضًا"
 }

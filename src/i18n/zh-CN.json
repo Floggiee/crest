@@ -246,7 +246,7 @@
  "Aufnahme-Punkte": "录制指示点",
  "Aus": "关",
  "Fensteranimation": "窗口动画",
- "Fenster schrumpfen in ihr Symbol auf der Leiste und wachsen daraus. Schaltet die Windows-Animation beim Minimieren und Maximieren aus": "窗口缩进栏上的图标，并从图标中展开。会关闭 Windows 最小化和最大化时的动画",
+ "Fenster, die du über die Leiste minimierst und wiederherstellst, schrumpfen in ihr Symbol und wachsen daraus": "从栏上最小化和还原的窗口会缩进图标，并从图标中展开",
  "Aus – Tool „Discord“ einschalten": "已关闭：请开启“Discord”工具",
  "Automatisch": "自动",
  "Automatisch per IP": "通过 IP 自动定位",
@@ -423,6 +423,7 @@
  "Modell": "模型",
  "Modell in den Einstellungen ändern": "在设置中更改模型",
  "Modell-ID von OpenAI": "OpenAI 的模型 ID",
+ "Modell-ID von Google AI Studio": "Google AI Studio 的模型 ID",
  "Modell-ID von openrouter.ai/models": "openrouter.ai/models 上的模型 ID",
  "Monat": "月",
  "Monitor": "显示器",
@@ -2469,5 +2470,7 @@
   "Etwa 1,5 % eines Prozessorkerns, solange sich hinter der Notch etwas ändert; Arbeitsspeicher nicht gemessen": "刘海后面有内容变化时约占一个处理器核心的 1.5%；内存未测量",
   "Etwa 20 bis 40 MB Arbeitsspeicher, nur in der Minute nach dem Zeigen auf die Leiste": "约 20 到 40 MB 内存，仅在指针指向任务栏后的一分钟内",
   "Etwa 90 MB Arbeitsspeicher beim Start, als eigener Prozess": "启动时约 90 MB 内存，作为独立进程",
-  "Mehr CPU mit jeder Stufe über 10; wie viel, ist nicht gemessen": "高于 10 后每多一级 CPU 就更多；具体多少未测量"
+  "Mehr CPU mit jeder Stufe über 10; wie viel, ist nicht gemessen": "高于 10 后每多一级 CPU 就更多；具体多少未测量",
+ "Beim Darüberfahren": "悬停时",
+ "Was die Linie zeigt, solange der Zeiger darauf ist; ein Klick öffnet die Notch, mit Öffnen: Hover auch die Hover-Verzögerung": "指针停在线条上时它显示的内容；点击会打开刘海，“打开：悬停”时悬停延迟也会打开"
 }

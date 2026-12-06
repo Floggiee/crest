@@ -353,11 +353,6 @@ pub(crate) fn slid_labels() -> Vec<String> {
     slid().clone()
 }
 
-/// Whether the bar is on (`taskbar_apply`).
-pub(crate) fn enabled() -> bool {
-    ENABLED.load(Ordering::SeqCst)
-}
-
 pub(crate) fn switch_off() {
     ENABLED.store(false, Ordering::SeqCst);
     DRAWN.store(false, Ordering::SeqCst);

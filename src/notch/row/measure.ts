@@ -100,3 +100,11 @@ export function measureText(text: string, font = ROW_FONT): number {
 export function measureTabular(text: string, font = ROW_FONT): number {
   return measure(text, font, tabularFromDom);
 }
+
+/**
+ * `.tabular` text measured in the page in both styles, for a box that holds the widest figure it can show: the canvas knows no
+ * tabular-nums, and Inter's "100%" came 2-3 px short there, so a battery's percentage was clipped at its right edge.
+ */
+export function measureTabularInPage(text: string, font = ROW_FONT): number {
+  return measure(text, font, true);
+}

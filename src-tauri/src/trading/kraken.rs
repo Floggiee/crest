@@ -194,6 +194,8 @@ pub fn asset(code: &str) -> String {
     match base {
         "XBT" => "BTC",
         "XDG" => "DOGE",
+        // Kraken's code for Nano, which CoinGecko and Binance know as XNO.
+        "NANO" => "XNO",
         "ETH2" => "ETH",
         other => other,
     }
@@ -228,6 +230,7 @@ mod tests {
         assert_eq!(asset("DOT28.S"), "DOT");
         assert_eq!(asset("KSM07.S"), "KSM");
         assert_eq!(asset("XXDG"), "DOGE");
+        assert_eq!(asset("NANO"), "XNO");
         assert_eq!(asset("XTZ"), "XTZ");
         assert_eq!(asset("ZRX"), "ZRX");
         assert_eq!(asset("USDC"), "USDC");

@@ -6,7 +6,7 @@ import { Segmented, Select } from "../../ui/controls";
 import { content, springs } from "../../design/motion";
 import { t } from "../../i18n";
 import { openBatteryReport, openIpconfig, powerPlans, revealFile, type PowerPlans, type ProcReading } from "../../platform/services";
-import { isMac } from "../../platform/native";
+import { noWinApis } from "../../platform/native";
 import { demo } from "../../dev/showcase-data";
 import { settings, updateSettings } from "../../settings/store";
 import { batteryLevel, healthLevel } from "./battery";
@@ -392,9 +392,9 @@ const Copied = ({ done }: { done: { ok: boolean } | null }) => (done ? done.ok ?
 /** This PC's address on its network. A click opens ipconfig in a Command Prompt on Windows and copies the address on a Mac. */
 export function LocalIpChip({ ip }: { ip: string }) {
   const [done, copy] = useCopy();
-  const label = `${t("Lokale IP")} ${ip} · ${isMac ? copyLabel(done) : t("Klicken für ipconfig in der Eingabeaufforderung")}`;
+  const label = `${t("Lokale IP")} ${ip} · ${noWinApis ? copyLabel(done) : t("Klicken für ipconfig in der Eingabeaufforderung")}`;
   return (
-    <button type="button" dir="ltr" className={CHIP} aria-label={label} title={label} onClick={() => (isMac ? copy("ip", ip) : void openIpconfig().catch(() => {}))}>
+    <button type="button" dir="ltr" className={CHIP} aria-label={label} title={label} onClick={() => (noWinApis ? copy("ip", ip) : void openIpconfig().catch(() => {}))}>
       {ip}
       <Copied done={done} />
     </button>
@@ -448,7 +448,7 @@ export function BatteryHealth({ health, className }: { health: { text: string; c
   const [state, setState] = useState<"idle" | "working" | "failed">("idle");
   const reset = useRef(0);
   useEffect(() => () => window.clearTimeout(reset.current), []);
-  if (isMac)
+  if (noWinApis)
     return (
       <span className={className} style={{ color: health.color }}>
         {health.text}

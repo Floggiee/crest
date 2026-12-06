@@ -246,7 +246,7 @@
  "Aufnahme-Punkte": "रिकॉर्डिंग बिंदु",
  "Aus": "बंद",
  "Fensteranimation": "विंडो एनिमेशन",
- "Fenster schrumpfen in ihr Symbol auf der Leiste und wachsen daraus. Schaltet die Windows-Animation beim Minimieren und Maximieren aus": "विंडो बार पर अपने आइकन में सिकुड़ती हैं और उसी से बड़ी होकर निकलती हैं। मिनिमाइज़ और मैक्सिमाइज़ पर Windows का एनिमेशन बंद हो जाता है",
+ "Fenster, die du über die Leiste minimierst und wiederherstellst, schrumpfen in ihr Symbol und wachsen daraus": "बार से मिनिमाइज़ और रीस्टोर की गई विंडो अपने आइकन में सिकुड़ती हैं और उसी से बड़ी होकर निकलती हैं",
  "Aus – Tool „Discord“ einschalten": "बंद: “Discord” टूल चालू करें",
  "Automatisch": "स्वचालित",
  "Automatisch per IP": "IP से स्वचालित",
@@ -423,6 +423,7 @@
  "Modell": "मॉडल",
  "Modell in den Einstellungen ändern": "सेटिंग्स में मॉडल बदलें",
  "Modell-ID von OpenAI": "OpenAI से मॉडल ID",
+ "Modell-ID von Google AI Studio": "Google AI Studio से मॉडल ID",
  "Modell-ID von openrouter.ai/models": "openrouter.ai/models से मॉडल ID",
  "Monat": "महीना",
  "Monitor": "मॉनिटर",
@@ -2469,5 +2470,7 @@
   "Etwa 1,5 % eines Prozessorkerns, solange sich hinter der Notch etwas ändert; Arbeitsspeicher nicht gemessen": "नॉच के पीछे कुछ बदलने पर एक प्रोसेसर कोर का लगभग 1.5%; मेमोरी नहीं मापी गई",
   "Etwa 20 bis 40 MB Arbeitsspeicher, nur in der Minute nach dem Zeigen auf die Leiste": "लगभग 20 से 40 MB मेमोरी, सिर्फ़ बार पर पॉइंटर ले जाने के बाद के एक मिनट में",
   "Etwa 90 MB Arbeitsspeicher beim Start, als eigener Prozess": "शुरुआत में लगभग 90 MB मेमोरी, अलग प्रोसेस के रूप में",
-  "Mehr CPU mit jeder Stufe über 10; wie viel, ist nicht gemessen": "10 से ऊपर हर स्तर पर ज़्यादा CPU; कितना, यह मापा नहीं गया"
+  "Mehr CPU mit jeder Stufe über 10; wie viel, ist nicht gemessen": "10 से ऊपर हर स्तर पर ज़्यादा CPU; कितना, यह मापा नहीं गया",
+ "Beim Darüberfahren": "होवर पर",
+ "Was die Linie zeigt, solange der Zeiger darauf ist; ein Klick öffnet die Notch, mit Öffnen: Hover auch die Hover-Verzögerung": "पॉइंटर के लाइन पर रहते हुए वह क्या दिखाती है; क्लिक नॉच खोलता है, और खोलें: होवर के साथ होवर विलंब भी"
 }

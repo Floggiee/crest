@@ -8,7 +8,7 @@ import { btLow, btShown, type BtDevice } from "../../../features/taskbar/quickPa
 import { t } from "../../../i18n";
 import { createStore } from "../../../lib/store";
 import { taskbar } from "../../../platform/services";
-import { measureTabular } from "../measure";
+import { measureTabularInPage } from "../measure";
 import { btIcon } from "../status";
 import { STATUS_ICON } from "../statusIcons";
 
@@ -59,7 +59,7 @@ export const btSpoken = (list: BtDevice[]) => list.map((d) => t("{n} · {p} %", 
 
 const ICON = 16, GAP = 4;
 /** Fixed: a battery going from 9 to 10 % moves nothing. */
-export const btLowestWidth = () => ICON + GAP + measureTabular("100%");
+export const btLowestWidth = () => ICON + GAP + measureTabularInPage("100%");
 
 /** The lowest device's icon and battery, red at 20 % or less; another device becoming the lowest fades over it in the same cell. */
 export function BtLowest({ device: d }: { device: BtDevice }) {
@@ -78,7 +78,7 @@ export function BtLowest({ device: d }: { device: BtDevice }) {
           aria-hidden
         >
           <Icon size={ICON} weight="regular" className="shrink-0" />
-          <span className="tabular text-left text-footnote font-medium" style={{ width: measureTabular("100%") }}>
+          <span className="tabular text-left text-footnote font-medium" style={{ width: measureTabularInPage("100%") }}>
             {p}%
           </span>
         </motion.span>
