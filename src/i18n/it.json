@@ -2480,5 +2480,7 @@
  "Was die Linie zeigt, solange der Zeiger darauf ist; ein Klick öffnet die Notch, mit Öffnen: Hover auch die Hover-Verzögerung": "Cosa mostra la linea mentre il puntatore ci è sopra; un clic apre la notch, e con Apri: Passaggio del mouse anche il ritardo al passaggio",
  "Beim Öffnen und beim Wechsel des Tools schwingen die Notch und die Fenster der Leiste kurz nach": "Aprendosi e cambiando strumento, la notch e i pannelli della barra oscillano un attimo prima di fermarsi",
  "Auch im Vollbild": "Anche a schermo intero",
- "Die Notch erscheint für die Pause über Vollbild-Apps; Bitte nicht stören hält sie dort nicht zurück": "La notch compare per la pausa sopra le app a schermo intero; lì Non disturbare non la blocca"
+ "Die Notch erscheint für die Pause über Vollbild-Apps; Bitte nicht stören hält sie dort nicht zurück": "La notch compare per la pausa sopra le app a schermo intero; lì Non disturbare non la blocca",
+ "Aktualisierung": "Aggiornamento",
+ "Werte in der geschlossenen Notch und auf der Leiste; automatisch alle 3 s, mit GPU alle 2 s": "Valori nella notch chiusa e sulla barra; automatico ogni 3 s, ogni 2 s con la GPU"
 }

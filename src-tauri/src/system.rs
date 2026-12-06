@@ -45,8 +45,8 @@ use windows::Win32::System::SystemInformation::GetSystemCpuSetInformation;
 /// 1.1.1.1 in network byte order.
 const PING_TARGET: u32 = u32::from_le_bytes([1, 1, 1, 1]);
 const PING_EVERY: Duration = Duration::from_secs(2);
-/// The ping thread pauses after this long without a poll.
-const PING_IDLE: Duration = Duration::from_secs(5);
+/// The ping thread pauses after this long without a poll: longer than the slowest interval (5 s, #180), so it keeps pinging between those.
+const PING_IDLE: Duration = Duration::from_secs(8);
 /// "No ping" (timeout / offline).
 const NO_PING: u64 = u64::MAX;
 /// Listing processes is the costliest read: at most this often while the tool is shown, and only while a poll wants processes.

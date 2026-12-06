@@ -8,6 +8,8 @@ import { onBarShows } from "../taskbar/barPanels";
 import { variantOf } from "../taskbar/model";
 import { systemWant } from "../taskbar/systemWidgets";
 import { fullscreen, gamingLive } from "./gaming";
+import { historySteps } from "./interval";
+import { shownLoads } from "../../notch/row/parts";
 import { buildBattery, discharge, type BatterySample } from "./battery";
 import { pickGpu } from "./levels";
 import { resolvePower, type PowerSample } from "./power";
@@ -95,6 +97,8 @@ export const holdProcesses = createStore(false);
 
 /** When the last answer came (performance.now()), so the history gains one value per second that really passed. */
 let lastAnswer: number | null = null;
+/** Milliseconds read but not yet in the history (historySteps). */
+let owed = 0;
 let lastNet: NetSample | null = null;
 let lastProcesses: number | null = null;
 const zones = new SteadyZones();
@@ -108,12 +112,14 @@ function rowWant(): SystemWant {
   return systemWant(s.closed.parts.readings && rowVisible.get(), s.closed.readings, barParts.get(), variantOf(s.taskbar.variants, "readings"));
 }
 
-function poll(ms: number, full: boolean) {
-  const gpuRhythm = ms === GPU_MS;
+function poll(ms: number, full: boolean, gpuRhythm: boolean) {
   const want = full ? { net: true, temps: true, power: true, battery: true, processes: true } : rowWant();
   void fetchSystem(full, gpuRhythm, want).then((raw) => {
     // Seconds since the last answer, at most one poll's worth: a rhythm switch right after an answer adds nothing, a long pause no more than one poll.
-    const at = performance.now(), steps = lastAnswer === null ? 1 : Math.min(ms / SECOND, Math.round((at - lastAnswer) / SECOND));
+    const at = performance.now();
+    let steps = 1;
+    if (lastAnswer === null) owed = 0;
+    else ({ steps, owed } = historySteps(owed, at - lastAnswer, ms));
     lastAnswer = at;
     const { gpu: name, gpuIndex } = settings.get().system;
     const gpu = pickGpu(raw.gpus ?? [], { name, index: gpuIndex }, system.get().gpu?.key ?? null);
@@ -204,15 +210,22 @@ function wantedBesidesTemps(): boolean {
 // system_stats has no Mac backend.
 const wanted = () => !isMac && (wantedBesidesTemps() || barParts.get().includes("temps"));
 
-/** How far apart the reads are, and whether they are full: shown, every 1 to 3 seconds as chosen on the tool's tab. */
-function rhythm(): [ms: number, full: boolean] {
+/**
+ * How far apart the reads are, whether they are full, and whether they read the GPU: shown, every half second to 5 seconds as chosen on the
+ * tool's tab; otherwise the closed row's interval when one is chosen and readings are in sight (#180), else every 3 seconds, 2 with the GPU.
+ */
+function rhythm(): [ms: number, full: boolean, gpu: boolean] {
   const s = settings.get();
-  if (shown.get() > 0) return [s.system.interval * SECOND, true];
+  if (shown.get() > 0) return [s.system.interval * SECOND, true, true];
   // Temperatures alone: one read per point of its line, a fifth of the background's reads.
-  if (!wantedBesidesTemps()) return [TEMP_STEP_MS, false];
+  if (!wantedBesidesTemps()) return [TEMP_STEP_MS, false, false];
+  const gaming = gamingLive(s.gaming.mode, fullscreen.get());
+  const inRow = rowVisible.get() && (s.closed.parts.readings || gaming), onBar = barParts.get().includes("readings");
   // Gaming puts the GPU in the row even with the readings part off.
-  const gpu = (rowVisible.get() && ((s.closed.parts.readings && s.closed.readings.gpu) || gamingLive(s.gaming.mode, fullscreen.get()))) || (barParts.get().includes("readings") && s.closed.readings.gpu);
-  return [gpu ? GPU_MS : BACKGROUND_MS, false];
+  const gpu = (rowVisible.get() && shownLoads(s.closed, gaming).includes("gpu")) || (onBar && s.closed.readings.gpu);
+  const row = s.system.rowInterval;
+  if (row !== "auto" && (inRow || onBar)) return [row * SECOND, false, gpu];
+  return [gpu ? GPU_MS : BACKGROUND_MS, false, gpu];
 }
 
 /** Rhythm and the closed row's extras: a change of either restarts polling at once. */
@@ -225,13 +238,13 @@ function apply() {
     applied = "";
     return;
   }
-  const [ms, full] = rhythm();
-  const key = `${ms}|${full}|${Object.values(rowWant()).join()}|${settings.get().system.gpu}#${settings.get().system.gpuIndex}`;
+  const [ms, full, gpu] = rhythm();
+  const key = `${ms}|${full}|${gpu}|${Object.values(rowWant()).join()}|${settings.get().system.gpu}#${settings.get().system.gpuIndex}`;
   if (timer && applied === key) return;
   if (timer) clearInterval(timer);
   // Switching rhythm: fresh values right away, not after the next tick.
-  poll(ms, full);
-  timer = setInterval(() => poll(ms, full), ms);
+  poll(ms, full, gpu);
+  timer = setInterval(() => poll(ms, full, gpu), ms);
   applied = key;
 }
 

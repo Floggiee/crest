@@ -19,8 +19,8 @@ use sysinfo::{Disks, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 use tauri::State;
 
 const NO_PING: u64 = u64::MAX;
-/// The ping thread works while the page asked for a ping this recently.
-const PING_IDLE: Duration = Duration::from_secs(6);
+/// The ping thread works while the page asked for a ping this recently: longer than the slowest interval (5 s, #180).
+const PING_IDLE: Duration = Duration::from_secs(8);
 const PING_EVERY: Duration = Duration::from_secs(2);
 /// Processes are read at most this often, and let go of this long after the tool closed.
 const PROCESSES_EVERY: Duration = Duration::from_millis(1800);

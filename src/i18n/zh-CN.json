@@ -2480,5 +2480,7 @@
  "Was die Linie zeigt, solange der Zeiger darauf ist; ein Klick öffnet die Notch, mit Öffnen: Hover auch die Hover-Verzögerung": "指针停在线条上时它显示的内容；点击会打开刘海，“打开：悬停”时悬停延迟也会打开",
  "Beim Öffnen und beim Wechsel des Tools schwingen die Notch und die Fenster der Leiste kurz nach": "打开和切换工具时，刘海和任务栏面板会轻微回弹后停下",
  "Auch im Vollbild": "全屏时也显示",
- "Die Notch erscheint für die Pause über Vollbild-Apps; Bitte nicht stören hält sie dort nicht zurück": "刘海会在全屏应用上方为休息提醒出现；在那里勿扰模式不会拦住它"
+ "Die Notch erscheint für die Pause über Vollbild-Apps; Bitte nicht stören hält sie dort nicht zurück": "刘海会在全屏应用上方为休息提醒出现；在那里勿扰模式不会拦住它",
+ "Aktualisierung": "刷新",
+ "Werte in der geschlossenen Notch und auf der Leiste; automatisch alle 3 s, mit GPU alle 2 s": "收起的刘海和任务栏上的数值；自动为每 3 秒，有 GPU 时每 2 秒"
 }

@@ -544,8 +544,9 @@ export function ProcessCard({ proc, cores, onClose }: { proc: ProcReading; cores
  * With `area` it fills its box in a w x h viewBox, with an area under each line and a scale that eases to a new `max`.
  */
 export function Trend({ values, second, max, color, secondColor = color, tick, w = 160, h = 22, area = false, className }: { values: number[]; second?: number[]; max: number; color: string; secondColor?: string; tick: number; w?: number; h?: number; area?: boolean; className?: string }) {
-  // Read every 2 or 3 seconds (the tab's interval), each read adds as many values: the line glides as many steps in as many seconds.
-  const lead = settings.use().system.interval;
+  // Read every 2 or 3 seconds (the tab's interval), each read adds as many values: the line glides as many steps in as many seconds. Reads
+  // every half second add a value a second (interval.ts historySteps), so the line still glides one step a second.
+  const lead = Math.max(1, settings.use().system.interval);
   const step = w / (HISTORY - 2);
   const glide = { ["--step" as string]: `${step * lead}px`, animationDuration: `${lead}s` };
   // In hundredths, not 1..2: springs.value rests within 0.5, which holds at the scale of the numbers it was made for.

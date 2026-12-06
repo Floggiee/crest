@@ -2480,5 +2480,7 @@
  "Was die Linie zeigt, solange der Zeiger darauf ist; ein Klick öffnet die Notch, mit Öffnen: Hover auch die Hover-Verzögerung": "ما يعرضه الخط ما دام المؤشر فوقه؛ النقر يفتح النوتش، ومع فتح: التمرير فوق يفتحه تأخير التمرير فوق أيضًا",
  "Beim Öffnen und beim Wechsel des Tools schwingen die Notch und die Fenster der Leiste kurz nach": "عند الفتح وتغيير الأداة، يرتد النوتش ولوحات الشريط قليلًا قبل أن تستقر",
  "Auch im Vollbild": "في وضع ملء الشاشة أيضًا",
- "Die Notch erscheint für die Pause über Vollbild-Apps; Bitte nicht stören hält sie dort nicht zurück": "يظهر النوتش للاستراحة فوق تطبيقات ملء الشاشة؛ ولا يمنعه وضع عدم الإزعاج هناك"
+ "Die Notch erscheint für die Pause über Vollbild-Apps; Bitte nicht stören hält sie dort nicht zurück": "يظهر النوتش للاستراحة فوق تطبيقات ملء الشاشة؛ ولا يمنعه وضع عدم الإزعاج هناك",
+ "Aktualisierung": "التحديث",
+ "Werte in der geschlossenen Notch und auf der Leiste; automatisch alle 3 s, mit GPU alle 2 s": "القيم في النوتش المغلق وعلى الشريط؛ تلقائيًا كل 3 ث، وكل 2 ث مع GPU"
 }

@@ -284,7 +284,8 @@ Lists the Claude Code sessions on this PC, off by default. Turn it on in **Setti
 ## Hardware monitor
 
 - **Hardware** shows live CPU, RAM, GPU, VRAM, network, power draw, battery, temperatures, ping, the busiest processes and your drives, with history that keeps recording while the notch is closed.
-- The choice in Hardware's header reads everything every **1 s** (the default), **2 s** or **3 s** while the tool is on screen, in the notch or in the bar's panel. Fewer reads cost less, and the history keeps one value a second either way ([#103](https://github.com/andrealo20/crest/issues/103)).
+- The choice in Hardware's header reads everything every **500 ms**, **1 s** (the default), **2 s**, **3 s** or **5 s** while the tool is on screen, in the notch or in the bar's panel. Fewer reads cost less, and the history keeps one value a second either way ([#103](https://github.com/andrealo20/crest/issues/103), [#180](https://github.com/andrealo20/crest/issues/180)).
+- **Refresh** in **Settings → Tools → Hardware** sets how often the readings in the closed notch and on the bar change, from 500 ms to 5 s. **Automatic**, the default, reads every 3 seconds, every 2 while a GPU reading shows, which costs the least ([#180](https://github.com/andrealo20/crest/issues/180)).
 - Readings your PC cannot give (a battery on a desktop, a missing sensor) are left out, except the CPU temperature (below).
 - The **Net** row shows your PC's address on its network (the one Send to phone uses), read only while Hardware is open. A click on it opens a Command Prompt window with `ipconfig`, which lists every adapter.
 - The **Ping** row has a **Public IP** button: a click asks get.geojs.io, the service the weather uses, for the address the internet sees, and shows it; a click on the address then copies it. Crest asks only on that click and keeps the address only while Hardware is open, never on disk.
