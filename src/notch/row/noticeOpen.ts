@@ -15,6 +15,12 @@ export function pointedOpen(p: Pointed, now: number, freshMs: number, hoverParts
   return hoverParts && p.tool ? { tool: p.tool } : null;
 }
 
+/** The tool a click on the closed row opens: the clicked part's while `parts` is on (Settings, "A part opens its tool"); otherwise none,
+ *  and the notch opens as Opens on says (#171). */
+export function clickedPart(part: string | null, parts: boolean): string | null {
+  return parts ? part : null;
+}
+
 /** The hover open of the notice under a point, if any. */
 export function noticeAt(x: number, y: number): (() => void) | null {
   const button = document.elementsFromPoint(x, y).map((el) => el.closest("[data-notice-open]")).find((el) => el !== null);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { pointedOpen } from "./noticeOpen.ts";
+import { clickedPart, pointedOpen } from "./noticeOpen.ts";
 
 const open = () => {};
 
@@ -15,4 +15,10 @@ test("a row part counts only with the hover-parts option, and both only while fr
   assert.equal(pointedOpen({ tool: "weather", notice: null, at: 1000 }, 1500, 1500, false), null);
   assert.equal(pointedOpen({ tool: "weather", notice: open, at: 1000 }, 2500, 1500, true), null);
   assert.equal(pointedOpen({ tool: null, notice: null, at: 0 }, 1500, 1500, true), null);
+});
+
+test("a click on a row part opens its tool only with the parts option, so Opens on decides otherwise (#171)", () => {
+  assert.equal(clickedPart("weather", true), "weather");
+  assert.equal(clickedPart("weather", false), null);
+  assert.equal(clickedPart(null, true), null);
 });

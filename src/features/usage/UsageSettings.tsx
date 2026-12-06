@@ -29,7 +29,7 @@ const hints: Record<UsageId, string> = {
 const keys: Partial<Record<UsageId, SecretName>> = { claude: "usage.claude-web", openrouter: "ai.openrouter", deepseek: "usage.deepseek", zai: "usage.zai" };
 
 const keyHints: Partial<Record<UsageId, string>> = {
-  claude: "Nur ohne Claude Code: der Cookie sessionKey von claude.ai. Er gibt Zugriff auf dein Konto und bleibt auf diesem Gerät",
+  claude: "Ohne Claude Code, oder solange dessen Anmeldung zu viele Anfragen meldet: der Cookie sessionKey von claude.ai. Er gibt Zugriff auf dein Konto und bleibt auf diesem Gerät",
   openrouter: "Derselbe Schlüssel wie im AI-Chat",
 };
 

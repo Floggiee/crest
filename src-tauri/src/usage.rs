@@ -349,21 +349,29 @@ const CLAUDE_WEB_KEY: &str = "usage.claude-web";
 /// use, then the claude.ai session key from Settings. No sign-in is ever renewed or written here: a renewal would spend a
 /// refresh token the CLI or the app still holds and sign it out.
 async fn fetch_claude() -> Result<Provider, Fail> {
-    match fetch_claude_cli().await {
-        Err(e) if matches!(e.code.as_str(), "not-found" | "not-signed-in" | "claude-expired") => {
-            if let Some((token, plan)) = claude_desktop_token() {
-                match claude_oauth_usage(&token, plan).await {
-                    Err(d) if d.code == "claude-expired" => {}
-                    other => return other,
-                }
-            }
-            match crate::secrets::read(CLAUDE_WEB_KEY) {
-                Some(key) if !key.trim().is_empty() => fetch_claude_web(key.trim()).await,
-                _ => Err(e),
+    let e = match fetch_claude_cli().await {
+        Err(e) => e,
+        ok => return ok,
+    };
+    if matches!(e.code.as_str(), "not-found" | "not-signed-in" | "claude-expired") {
+        if let Some((token, plan)) = claude_desktop_token() {
+            match claude_oauth_usage(&token, plan).await {
+                Err(d) if d.code == "claude-expired" => {}
+                other => return other,
             }
         }
-        other => other,
     }
+    let key = crate::secrets::read(CLAUDE_WEB_KEY).filter(|k| !k.trim().is_empty());
+    match key {
+        Some(key) if web_instead(&e.code, true) => fetch_claude_web(key.trim()).await,
+        _ => Err(e),
+    }
+}
+
+/// Whether Claude's reading goes on to the saved claude.ai key (`web_key`) after the CLI's answer `code`: without a usable CLI login,
+/// and on a 429 too, which that endpoint gives for every program reading the same login while claude.ai answers on its own (#170).
+fn web_instead(code: &str, web_key: bool) -> bool {
+    web_key && matches!(code, "not-found" | "not-signed-in" | "claude-expired" | "rate-limited")
 }
 
 /// The Claude desktop app's sign-in: `oauth:tokenCacheV2` in its config.json, sealed with the key in its Local State
@@ -1175,8 +1183,17 @@ fn parse_iso_ms(s: &str) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{claude_org, claude_web_plan, desktop_token, open_chromium_secret, claude_windows, csrf_token, find_jwt_after, find_jwt_in_file, logged_http_port, quota_windows, next_utc, parse_agy_usage, parse_deepseek, parse_iso_ms, parse_openrouter, parse_retry_after, parse_zai, read_tail};
+    use super::{claude_org, claude_web_plan, web_instead, desktop_token, open_chromium_secret, claude_windows, csrf_token, find_jwt_after, find_jwt_in_file, logged_http_port, quota_windows, next_utc, parse_agy_usage, parse_deepseek, parse_iso_ms, parse_openrouter, parse_retry_after, parse_zai, read_tail};
     use serde_json::json;
+
+    #[test]
+    fn claude_tries_the_session_key_when_the_cli_login_is_rate_limited_too() {
+        // #170: the CLI's usage endpoint answers 429 for every program on that login; a saved claude.ai key asks claude.ai instead.
+        assert!(web_instead("rate-limited", true));
+        assert!(web_instead("claude-expired", true) && web_instead("not-found", true) && web_instead("not-signed-in", true));
+        assert!(!web_instead("rate-limited", false));
+        assert!(!web_instead("offline", true));
+    }
 
     #[test]
     fn agy_installed_by_winget_is_found_in_its_package_folder() {

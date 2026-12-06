@@ -36,7 +36,7 @@ import { limits, sizeFor, toPageCss } from "../features/window/panelSize";
 import { HeaderButton, ToolScope, activeTool, headerSlot } from "./header";
 import { sizeExtra, sizeOverride } from "./size";
 import { NotchShape, ShapeHeight } from "./NotchShape";
-import { rideGap } from "./ride";
+import { rideGap, RIDE_START, type Ride } from "./ride";
 import type { GlassMode } from "./glass/GlassLayer";
 import { barInk, barRect, barRide, useBarDrop, usePlainDrop } from "./glass/bar";
 import { CLOSE_SETTLE_MS, HUD_LIVE_LINGER_MS, SNAPSHOT_STALE_MS, dockNeed, dropLens, glassAllowed, glassShape, liveNeed, snapshotLead } from "./glass/params";
@@ -54,7 +54,7 @@ import { pressDragged, startPress } from "../features/taskbar/window/press";
 import { DropTrash, useTrashArmed } from "../features/taskbar/window/DropTrash";
 import { useUnseen } from "../lib/changelog";
 import { nav, navigate, openOn, takeOpenTarget } from "./nav";
-import { noticeAt, pointedOpen, type Pointed } from "./row/noticeOpen";
+import { clickedPart, noticeAt, pointedOpen, type Pointed } from "./row/noticeOpen";
 import { navRoute } from "./navRoute";
 import { stepTool, toolArrow } from "./toolKeys";
 import { windowKind } from "../lib/windowKind";
@@ -429,8 +429,8 @@ export function Notch() {
     if (drag.moved() || editing) return;
     // In focus mode the closed notch takes no click, a card does: its click opens the notch, which ends focus mode.
     if (!clickOpens(status === "open", focus, noticeTime)) return;
-    // A click on a part of the closed row opens its tool (a click elsewhere, as usual).
-    const part = partTarget(e);
+    // A click on a part of the closed row opens its tool while that option is on (a click elsewhere, as usual).
+    const part = clickedPart(partTarget(e), settings.get().behavior.hoverParts);
     if (part) openOn(part);
     else open();
   };
@@ -778,13 +778,13 @@ function EdgeRider({ on, clip = false, className, children }: { on: boolean; cli
   const shape = useContext(ShapeHeight);
   const present = useIsPresent();
   const el = useRef<HTMLDivElement>(null);
-  const settled = useRef(false);
+  const ride = useRef<Ride>(RIDE_START);
   useLayoutEffect(() => {
     const node = el.current;
     if (!node || !shape || !on || !present) return;
     const run = () => {
-      const next = rideGap(shape.h.get(), shape.target, settled.current);
-      settled.current = next.settled;
+      const next = rideGap(shape.h.get(), shape.target, ride.current);
+      ride.current = next.ride;
       if (clip) node.style.clipPath = next.gap < 0 ? `inset(0 0 ${-next.gap}px 0)` : "";
       else {
         node.style.transform = next.gap ? `translateY(${next.gap}px)` : "";

@@ -1096,6 +1096,14 @@ export function OpenRows() {
           onChange={(openOn) => updateSettings((cur) => ({ behavior: { ...cur.behavior, openOn } }))}
         />
       </Row>
+      {/* A click on a part counts too, so the switch shows with Open: Click as well (#171). */}
+      <Row icon="arrow_selector_tool" label={t("Ein Teil öffnet sein Tool")} hint={t("Ein Klick auf einen Teil der geschlossenen Notch öffnet sein Tool, mit Öffnen: Hover auch das Darüberfahren. Aus öffnet sie immer wie bei Öffnet auf gewählt")}>
+        <Switch
+          label={t("Ein Teil öffnet sein Tool")}
+          checked={s.behavior.hoverParts}
+          onChange={(hoverParts) => updateSettings((cur) => ({ behavior: { ...cur.behavior, hoverParts } }))}
+        />
+      </Row>
       <AnimatePresence initial={false}>
         {s.openMode === "hover" && (
           <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={fade} className="overflow-hidden">
@@ -1111,13 +1119,6 @@ export function OpenRows() {
                   { value: "normal", label: t("Normal") },
                   { value: "patient", label: t("Geduldig") },
                 ]}
-              />
-            </Row>
-            <Row icon="arrow_selector_tool" label={t("Darüberfahren öffnet das Tool des Teils")} hint={t("Aus öffnet sich die Notch wie sonst; ein Klick auf einen Teil öffnet sein Tool immer")}>
-              <Switch
-                label={t("Darüberfahren öffnet das Tool des Teils")}
-                checked={s.behavior.hoverParts}
-                onChange={(hoverParts) => updateSettings((cur) => ({ behavior: { ...cur.behavior, hoverParts } }))}
               />
             </Row>
           </motion.div>
