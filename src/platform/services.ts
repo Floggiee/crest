@@ -2466,6 +2466,8 @@ function addSample(kind: CaptureFile["kind"], length = 0): CaptureFile {
 
 export const capture = {
   sources: (): Promise<CaptureSource[]> => (isNative ? invoke<CaptureSource[]>("capture_sources") : Promise.resolve(mockSources)),
+  /** The screenshot Windows just saved in its Screenshots folder, when an image was copied (#189); null when none, or off Windows. */
+  latestShot: (): Promise<CaptureShot | null> => (isNative ? invoke<CaptureShot | null>("capture_latest_shot").catch(() => null) : Promise.resolve(null)),
   /** null when the region pick was cancelled. */
   shot: (mode: "all" | "monitor" | "region", monitor: string | null): Promise<CaptureShot | null> => {
     if (isNative) return invoke<CaptureShot | null>("capture_shot", { mode, monitor });

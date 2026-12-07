@@ -978,6 +978,8 @@ pub fn run() {
             #[cfg(windows)]
             capture::capture_shot,
             #[cfg(windows)]
+            capture::capture_latest_shot,
+            #[cfg(windows)]
             capture::capture_state,
             #[cfg(windows)]
             capture::capture_start,

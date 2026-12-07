@@ -22,6 +22,8 @@ export interface Saved {
   cut?: boolean;
   /** Date.now() when saved, so a second save in a row shows again. */
   at: number;
+  /** Saved by Windows (Win+Shift+S, Win+PrtScn), not by the Capture tool: the card opens the picture itself (#189). */
+  external?: boolean;
 }
 /** The last saved capture, for the notice in the closed notch (SAVED.showMs). */
 export const saved = createStore<Saved | null>(null);
@@ -43,6 +45,20 @@ export function startCapture() {
   following = true;
   capture.onState(apply);
   void capture.state().then(apply);
+}
+
+/** Windows writes the picture a moment after it copies it: looked for at once and once more after this. */
+const SHOT_RETRY_MS = 600;
+
+/**
+ * An image was just copied: if Windows saved it as a screenshot (Win+Shift+S with its saving on, Win+PrtScn), the notch shows it as
+ * its own saved screenshot, whose click opens the picture (#189). Whether it did.
+ */
+export async function noticeWindowsShot(): Promise<boolean> {
+  const shot = (await capture.latestShot()) ?? (await new Promise((r) => setTimeout(r, SHOT_RETRY_MS)), await capture.latestShot());
+  if (!shot) return false;
+  saved.set({ kind: "shot", path: shot.path, thumb: shot.thumb, at: Date.now(), external: true });
+  return true;
 }
 
 export async function takeShot(mode: "all" | "monitor" | "region", monitor: string | null) {

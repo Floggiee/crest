@@ -212,8 +212,8 @@ export function NoticeLayer({ max, scale, onSize, urgentOnly, breakAnyway = fals
         hue: shot.cut ? "orange" : "cyan",
         title: label,
         text: shot.path.split(/[\\/]/).pop(),
-        // The card opens the tool that took it, its button the file itself.
-        onOpen: () => openOn(shot.kind === "audio" ? "recorder" : "capture"),
+        // The card opens the tool that took it, its button the file itself; one Windows took opens the picture (#189).
+        onOpen: () => (shot.external ? void openFile(shot.path) : openOn(shot.kind === "audio" ? "recorder" : "capture")),
         actionsWidth: REC_BUTTON,
         actions: (
           <NoticeButton label={t("Öffnen")} onClick={() => void openFile(shot.path)}>
