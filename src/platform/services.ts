@@ -1496,7 +1496,7 @@ export type RecycleBin = { items: number; bytes: number };
  * The input language as Windows' indicator by the tray writes it: "ITA" over "IT" (taskbar/input.rs), and the input method's name
  * from Windows' text services, null for a plain keyboard layout ("Microsoft Pinyin" and "微信输入法" share the zh-CN one, #99).
  */
-export type InputLang = { id: string; lang: string; region: string; method: string | null };
+export type InputLang = { lang: string; region: string; method: string | null };
 
 /**
  * The mobile hotspot (taskbar/toggles.rs): on, off, switching, or why it cannot be used (no internet, a policy, the system, this PC);

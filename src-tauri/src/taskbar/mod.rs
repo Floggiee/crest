@@ -14,6 +14,7 @@ pub(crate) mod badges;
 pub(crate) mod bar;
 pub(crate) mod bluetooth;
 pub(crate) mod disks;
+pub(crate) mod desktops;
 pub(crate) mod explorer;
 pub(crate) mod front;
 pub(crate) mod genie;
