@@ -130,6 +130,32 @@ fn held(start_open: bool, other: bool, crest: bool) -> bool {
     start_open || (other && !crest)
 }
 
+/// Whether a window in front with no button (`other`) holds the bars: not when it belongs to the app in front (`same_app`), whose
+/// context menu it then is (#187: Telegram's lifted the bar), unless it came while the pointer was on a bar (`from_bar`), as that
+/// app's tray menu does. Pure.
+fn holds_other(other: bool, same_app: bool, from_bar: bool) -> bool {
+    other && (!same_app || from_bar)
+}
+
+/// Whether the window with no button in front (`now`, None when there is none) came while the pointer was on a bar, as it was at
+/// the first poll that saw it; `first` keeps that window and the answer between polls.
+fn from_bar_at_first(first: &mut Option<(isize, bool)>, now: Option<isize>, pointer_on_bar: bool) -> bool {
+    let Some(hwnd) = now else {
+        *first = None;
+        return false;
+    };
+    match *first {
+        Some((seen, from)) if seen == hwnd => from,
+        _ => {
+            *first = Some((hwnd, pointer_on_bar));
+            pointer_on_bar
+        }
+    }
+}
+
+/// The window with no button in front, and whether the pointer was on a bar when it came (`from_bar_at_first`).
+static FIRST_OTHER: Mutex<Option<(isize, bool)>> = Mutex::new(None);
+
 /// A bar hides over a full-screen app in front of its monitor, except while Start shows on that monitor (`start_on`): Start
 /// brings Windows' taskbar up over a maximized window or a game, and the bar comes up with it. Once up it stays while it is
 /// being used (`kept`), or a click on it, which closes Start, would hide it before the click lands (#131).
@@ -233,7 +259,10 @@ pub(crate) fn poll(app: &AppHandle, raw: HWND, foreground: HWND) {
     let hold = auto_hide && {
         // A null foreground (nothing active) holds nothing, or the bars would stay up as long as it lasts; Start is heard on its own.
         let other = !raw.is_invalid() && Fg::of(raw, own) == Fg::Other && !screens::is_bar(raw.0 as isize) && !display::switcher(raw);
-        held(start::open(), other, display::window_pid(raw) == own)
+        let same_app = matches!(fg, Fg::Listed(id) if display::window_pid(HWND(id as _)) == display::window_pid(raw));
+        let pointer_on_bar = bars.iter().any(|&(_, bar, _)| pointer_on(bar));
+        let from_bar = from_bar_at_first(&mut FIRST_OTHER.lock().unwrap_or_else(|e| e.into_inner()), other.then_some(raw.0 as isize), pointer_on_bar);
+        held(start::open(), holds_other(other, same_app, from_bar), display::window_pid(raw) == own)
     };
     // Each bar on a change, before the frames, so a bar under a surface never starts to slide; false once the option is off.
     if HELD.swap(hold, Ordering::SeqCst) != hold {
@@ -446,6 +475,31 @@ mod tests {
         assert!(held(false, true, false)); // a window with no button, not Crest's
         assert!(!held(false, true, true)); // a Crest window
         assert!(!held(false, false, false)); // an app with a button, or the desktop
+    }
+
+    #[test]
+    fn an_apps_own_menu_does_not_hold_the_bar_unless_opened_from_it() {
+        // #187: Telegram's context menu, a window with no button of the app in front, is that app.
+        assert!(!holds_other(true, true, false));
+        // The same app's tray menu, opened with the pointer on a bar, holds it as Windows' menus do.
+        assert!(holds_other(true, true, true));
+        // Another process's (Win+X, the calendar, another app's tray menu) holds it, wherever the pointer was.
+        assert!(holds_other(true, false, false));
+        assert!(!holds_other(false, false, true), "no window without a button");
+    }
+
+    #[test]
+    fn a_menu_counts_as_opened_from_a_bar_by_where_the_pointer_was_when_it_came() {
+        let mut first = None;
+        assert!(from_bar_at_first(&mut first, Some(7), true));
+        // Still the same menu: the pointer has left the bar for it, and it still counts as opened from there.
+        assert!(from_bar_at_first(&mut first, Some(7), false));
+        // Another one, the pointer elsewhere.
+        assert!(!from_bar_at_first(&mut first, Some(9), false));
+        assert!(!from_bar_at_first(&mut first, Some(9), true));
+        // Gone: the next one is judged afresh.
+        assert!(!from_bar_at_first(&mut first, None, true));
+        assert!(from_bar_at_first(&mut first, Some(9), true));
     }
 
     #[test]
