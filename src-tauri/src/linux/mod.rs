@@ -3,6 +3,8 @@
 //! The monitor watcher (mirror.rs) is the Mac's copied: it only uses Tauri. The audio levels (audio.rs) are PipeWire's.
 
 pub mod audio;
+pub mod camera;
+pub mod capture;
 pub mod clipboard;
 pub mod controls;
 pub mod events;
@@ -13,6 +15,7 @@ pub mod media;
 pub mod mixer;
 pub mod pipewire;
 pub mod notices;
+pub mod portal;
 pub mod quick;
 pub mod status;
 pub mod system;
