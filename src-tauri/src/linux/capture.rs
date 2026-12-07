@@ -191,7 +191,7 @@ pub async fn capture_shot(app: AppHandle, mode: String, monitor: Option<String>)
         let path = dir.join(&name);
         picture.save(&path).map_err(|_| "save-failed".to_string())?;
         // The portal's own file is the same picture: not left behind as a second copy.
-        if Path::new(&taken) != path && taken.starts_with(&*dir.to_string_lossy()) {
+        if portal_copy(Path::new(&taken), &path, &dir) {
             let _ = fs::remove_file(&taken);
         }
         let (width, height) = picture.dimensions();
@@ -265,18 +265,28 @@ pub fn capture_list(app: AppHandle) -> Result<Vec<CaptureFile>, String> {
     Ok(list(&screenshots_dir(&app)?))
 }
 
-/// Whether `path` is a screenshot inside `dir`, by its resolved location: a link or a `..` cannot lead out of the folder.
-fn inside_library(dir: &Path, path: &str) -> bool {
-    let Ok(real) = fs::canonicalize(path) else { return false };
-    let Ok(dir) = fs::canonicalize(dir) else { return false };
-    real.parent() == Some(dir.as_path()) && is_screenshot(&real.to_string_lossy())
+/// Whether the portal's file `taken` is a second copy to remove: another file than the one saved, in the screenshots folder (by path
+/// components, so a "Screenshots-old" beside it is not). Pure.
+fn portal_copy(taken: &Path, saved: &Path, dir: &Path) -> bool {
+    taken != saved && taken.starts_with(dir)
+}
+
+/// The resolved location of `path` when it is a screenshot directly inside `dir`: a link or a `..` cannot lead out of the folder.
+/// What is then trashed or removed is this resolved path, not the one the page sent.
+fn inside_library(dir: &Path, path: &str) -> Option<PathBuf> {
+    let real = fs::canonicalize(path).ok()?;
+    let dir = fs::canonicalize(dir).ok()?;
+    (real.parent() == Some(dir.as_path()) && is_screenshot(&real.to_string_lossy())).then_some(real)
 }
 
 #[tauri::command]
 pub async fn capture_details(app: AppHandle, paths: Vec<String>) -> Result<Vec<Details>, String> {
     let dir = screenshots_dir(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
-        paths.into_iter().map(|path| Details { thumb: inside_library(&dir, &path).then(|| load_picture(&path).and_then(|i| crate::clipboard::thumbnail(&i.to_rgba8()))).flatten(), path, duration_ms: None }).collect()
+        paths
+            .into_iter()
+            .map(|path| Details { thumb: inside_library(&dir, &path).and_then(|real| load_picture(&real.to_string_lossy())).and_then(|i| crate::clipboard::thumbnail(&i.to_rgba8())), path, duration_ms: None })
+            .collect()
     })
     .await
     .map_err(|e| e.to_string())
@@ -287,12 +297,13 @@ pub async fn capture_details(app: AppHandle, paths: Vec<String>) -> Result<Vec<D
 pub async fn capture_delete(app: AppHandle, path: String) -> Result<(), String> {
     let dir = screenshots_dir(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
-        if !inside_library(&dir, &path) {
+        let Some(real) = inside_library(&dir, &path) else {
             return Err("not-capture".to_string());
-        }
-        let trashed = std::process::Command::new("gio").args(["trash", &path]).status().is_ok_and(|s| s.success());
+        };
+        // `--`: whatever the name, it is never read as an option.
+        let trashed = std::process::Command::new("gio").args(["trash", "--"]).arg(&real).status().is_ok_and(|s| s.success());
         // Without gio (or a trash) the file is removed, as the page asked.
-        if trashed || fs::remove_file(&path).is_ok() { Ok(()) } else { Err("delete-failed".to_string()) }
+        if trashed || fs::remove_file(&real).is_ok() { Ok(()) } else { Err("delete-failed".to_string()) }
     })
     .await
     .map_err(|e| e.to_string())?
@@ -368,15 +379,27 @@ mod tests {
         fs::write(dir.join("notes.txt"), b"x").unwrap();
         fs::write(dir.join("sub/b.png"), b"x").unwrap();
         fs::write(root.join("outside.png"), b"x").unwrap();
-        let inside = |p: &str| inside_library(&dir, &dir.join(p).to_string_lossy());
+        let inside = |p: &str| inside_library(&dir, &dir.join(p).to_string_lossy()).is_some();
         assert!(inside("a.png"));
+        // What gets trashed is the resolved path.
+        assert_eq!(inside_library(&dir, &dir.join("sub/../a.png").to_string_lossy()), Some(fs::canonicalize(dir.join("a.png")).unwrap()));
         assert!(!inside("notes.txt") && !inside("sub/b.png") && !inside("missing.png"));
-        assert!(!inside_library(&dir, &root.join("outside.png").to_string_lossy()));
+        assert!(inside_library(&dir, &root.join("outside.png").to_string_lossy()).is_none());
         assert!(!inside("../outside.png"), "a .. does not lead out");
         std::os::unix::fs::symlink(root.join("outside.png"), dir.join("link.png")).unwrap();
         assert!(!inside("link.png"), "a link to a file elsewhere is not the library's");
         assert_eq!(list(&dir).iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["a.png"], "never the text, the folder or a link");
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn only_the_portals_copy_in_the_folder_is_removed() {
+        let dir = Path::new("/home/me/Pictures/Screenshots");
+        let saved = dir.join("Screenshot 2026-12-07 101500.png");
+        assert!(portal_copy(&dir.join("Screenshot from 2026-12-07.png"), &saved, dir));
+        assert!(!portal_copy(&saved, &saved, dir), "the picture just saved");
+        assert!(!portal_copy(Path::new("/home/me/Pictures/Screenshots-old/x.png"), &saved, dir), "a folder whose name only starts the same");
+        assert!(!portal_copy(Path::new("/tmp/x.png"), &saved, dir));
     }
 
     #[test]

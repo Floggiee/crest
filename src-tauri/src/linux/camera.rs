@@ -6,9 +6,18 @@ use tauri::WebviewWindow;
 use webkit2gtk::glib::prelude::Cast;
 use webkit2gtk::{PermissionRequestExt, SettingsExt, UserMediaPermissionRequest, UserMediaPermissionRequestExt, WebViewExt};
 
-/// Whether `uri` is a page of Crest itself: the app's own scheme, or the dev server while developing.
+/// The origin of `uri`, "scheme://host[:port]": up to the first `/`, `?` or `#` after the scheme. A user part (`user@host`) stays in
+/// it, so it never equals an origin of Crest's.
+fn origin(uri: &str) -> Option<&str> {
+    let after = uri.find("://")? + 3;
+    let end = uri[after..].find(['/', '?', '#']).map_or(uri.len(), |i| after + i);
+    Some(&uri[..end])
+}
+
+/// Whether `uri` is a page of Crest itself, by its exact origin: the app's own, or the dev server in a debug build only. A prefix
+/// would let `http://tauri.localhost.example.com` or `http://localhost:1420@example.com` through.
 fn own_page(uri: &str) -> bool {
-    uri.starts_with("tauri://") || uri.starts_with("http://tauri.localhost") || uri.starts_with("http://localhost:1420")
+    matches!(origin(uri), Some("tauri://localhost" | "http://tauri.localhost")) || (cfg!(debug_assertions) && origin(uri) == Some("http://localhost:1420"))
 }
 
 /// Allows a video-only media request from Crest's own page; the microphone and anything from another page is refused.
@@ -43,11 +52,23 @@ mod tests {
     #[test]
     fn only_the_camera_for_crests_own_page_is_allowed() {
         assert!(allowed("tauri://localhost/index.html", true, false));
-        assert!(allowed("http://localhost:1420/", true, false));
+        assert_eq!(allowed("http://localhost:1420/", true, false), cfg!(debug_assertions), "the dev server, in a debug build only");
         assert!(!allowed("tauri://localhost/", true, true), "a microphone too");
         assert!(!allowed("tauri://localhost/", false, true), "the microphone alone");
         assert!(!allowed("https://example.com/", true, false), "another page");
         assert!(!allowed("http://localhost:8080/", true, false), "another local server");
         assert!(!allowed("", true, false));
+    }
+
+    #[test]
+    fn a_page_is_crests_by_its_exact_origin_only() {
+        assert!(own_page("tauri://localhost") && own_page("http://tauri.localhost/settings.html?x#y"));
+        assert!(!own_page("http://tauri.localhost.example.com/"), "a longer host");
+        assert!(!own_page("tauri://localhost.example.com/"));
+        assert!(!own_page("http://localhost:1420@example.com/"), "a user part before another host");
+        assert!(!own_page("http://localhost:14200/"), "another port");
+        assert!(!own_page("https://tauri.localhost/"), "another scheme");
+        // The dev server is Crest's only in a debug build.
+        assert_eq!(own_page("http://localhost:1420/"), cfg!(debug_assertions));
     }
 }
