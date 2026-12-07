@@ -270,6 +270,20 @@ fn eligible(look: &Look) -> bool {
 
 /// The app a window belongs to: the window's AppUserModelID, else its package's, else its exe, lowercased; a window with none
 /// of them is an app of its own.
+/// The app id of a window that names none and has no package, where Windows' taskbar knows it anyway: File Explorer's windows
+/// (`root`\explorer.exe) group as Microsoft.Windows.Explorer, the id of its Start entry and its pin (#190). Pure.
+fn fallback_aumid(exe: &str, root: &str) -> Option<&'static str> {
+    exe.eq_ignore_ascii_case(&format!(r"{root}\explorer.exe")).then_some("Microsoft.Windows.Explorer")
+}
+
+/// What the matching reads as a window's app id: its own, its package's, else `fallback_aumid`.
+fn app_aumid(window: Option<String>, package: Option<String>, exe: &str) -> Option<String> {
+    window.or(package.filter(|s| !s.is_empty())).or_else(|| {
+        let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        fallback_aumid(exe, &root).map(str::to_string)
+    })
+}
+
 fn group_key(window_aumid: Option<&str>, package_aumid: Option<&str>, exe: &str, id: isize) -> String {
     [window_aumid, package_aumid, Some(exe)].into_iter().flatten().find(|s| !s.is_empty()).map_or_else(|| format!("window:{id}"), str::to_lowercase)
 }
@@ -554,7 +568,7 @@ impl Track {
                 None => {
                     let relaunch = relaunch.as_ref().map(|(command, name)| (command.as_str(), name.as_str()));
                     let spawnable = ownpins::decide(window_aumid.as_deref(), relaunch, package_aumid.is_some(), &exe).is_some();
-                    let aumid = window_aumid.or(package_aumid.filter(|s| !s.is_empty()));
+                    let aumid = app_aumid(window_aumid, package_aumid, &exe);
                     // Pinnable until an entry turns up below.
                     let icon = icon_source(icon.as_deref(), &exe, |path| Path::new(path).is_file());
                     let group = Group { key, name: String::new(), pins: Vec::new(), windows: vec![win], spawnable, pinnable: spawnable && !prevent, exe, icon, app_id: None };
@@ -942,7 +956,7 @@ pub(crate) fn open_window(apps: &[launcher::App], id: &str) -> Option<HWND> {
         .filter(|&h| {
             let pid = display::app_pid(h);
             let (package, exe) = processes.entry(pid).or_insert_with(|| (package_app_id(pid), mixer::process_path(pid).unwrap_or_default())).clone();
-            let aumid = window_props(h).aumid.or(package.filter(|s| !s.is_empty()));
+            let aumid = app_aumid(window_props(h).aumid, package, &exe);
             answers_to(launcher::entries_for(apps, aumid.as_deref(), &exe), || ownpins::entries_for(aumid.as_deref(), &exe), id)
         })
         .map(|h| (h.0 as isize, unsafe { GetWindowLongPtrW(h, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST.0 != 0))
@@ -1187,6 +1201,18 @@ mod tests {
         assert!(!eligible(&Look { own: true, ..l(WS_EX_APPWINDOW.0, false) })); // Crest's own windows
         assert!(!eligible(&Look { immersive: true, ..l(0, false) })); // a shell surface without WS_EX_WINDOWEDGE
         assert!(eligible(&Look { immersive: true, ..l(WS_EX_WINDOWEDGE.0, false) })); // a UWP app frame
+    }
+
+    #[test]
+    fn a_file_explorer_window_takes_explorers_app_id() {
+        // #190: its window names no AppUserModelID, so it matched no pin and stood apart as "Windows Explorer".
+        let root = r"C:\Windows";
+        assert_eq!(fallback_aumid(r"C:\WINDOWS\explorer.exe", root), Some("Microsoft.Windows.Explorer"));
+        assert_eq!(fallback_aumid(r"c:\windows\Explorer.EXE", root), Some("Microsoft.Windows.Explorer"));
+        assert_eq!(fallback_aumid(r"D:	ools\explorer.exe", root), None, "another explorer.exe");
+        assert_eq!(fallback_aumid(r"C:\Windows
+otepad.exe", root), None);
+        assert_eq!(fallback_aumid("", root), None);
     }
 
     #[test]
