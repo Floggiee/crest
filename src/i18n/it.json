@@ -2484,5 +2484,7 @@
  "Aktualisierung": "Aggiornamento",
  "Werte in der geschlossenen Notch und auf der Leiste; automatisch alle 3 s, mit GPU alle 2 s": "Valori nella notch chiusa e sulla barra; automatico ogni 3 s, ogni 2 s con la GPU",
  "Immer ausblenden": "Nascondi sempre",
- "Auch wenn kein Fenster die Leiste berührt; sie kommt mit dem Zeiger am Rand zurück": "Anche quando nessuna finestra tocca la barra; torna col puntatore sul bordo"
+ "Auch wenn kein Fenster die Leiste berührt; sie kommt mit dem Zeiger am Rand zurück": "Anche quando nessuna finestra tocca la barra; torna col puntatore sul bordo",
+ "Restzeit zeigen": "Mostra il tempo rimanente",
+ "Gesamtdauer zeigen": "Mostra la durata totale"
 }

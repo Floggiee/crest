@@ -19,7 +19,8 @@ import { SourcePanel, SourceToggle, sourcePanelRows } from "./SourcePanel";
 import { offersSources } from "./sources";
 import { setMusic } from "./music";
 import { sinePath } from "./shapes";
-import { settings } from "../../settings/store";
+import { settings, updateSettings } from "../../settings/store";
+import { playbackTime } from "./playback";
 import { design } from "../../design/design";
 import { filledPress } from "../../ui/press";
 import { Empty as EmptyState, M3Layers } from "../../ui/controls";
@@ -304,11 +305,14 @@ function Progress({ np, wavy }: { np: NowPlaying; wavy: boolean }) {
     return () => ro.disconnect();
   }, [wavy, hasTrack]);
 
+  const total = settings.use().music.timeTotal;
   // Unknown duration (live stream): keep the row as a placeholder so nothing jumps.
   if (!hasTrack) return <div className="mt-3.5 h-[14px]" />;
 
   const pos = scrub !== null ? scrub * np.duration : livePosition(np);
   const active = scrub !== null || (hover && np.canSeek);
+  // An hour or longer reads h:mm:ss (playback.ts): wider times, fixed per song so the bar never moves.
+  const timeW = np.duration >= 3600 ? "w-14" : "w-9";
 
   const at = (clientX: number) => {
     const r = track.current!.getBoundingClientRect();
@@ -328,8 +332,8 @@ function Progress({ np, wavy }: { np: NowPlaying; wavy: boolean }) {
   return (
     // Time runs left to right on the bar in any language, as on every player.
     <div dir="ltr" className="mt-3.5 flex items-center gap-2.5">
-      <span className={`tabular w-9 text-caption font-medium transition-colors duration-150 ${scrub !== null ? "text-label" : "text-label-3"}`}>
-        {format(pos)}
+      <span className={`tabular ${timeW} text-caption font-medium transition-colors duration-150 ${scrub !== null ? "text-label" : "text-label-3"}`}>
+        {playbackTime(pos, np.duration)}
       </span>
       {/* Hit area taller than the bar so it's easy to grab. */}
       <div
@@ -371,9 +375,16 @@ function Progress({ np, wavy }: { np: NowPlaying; wavy: boolean }) {
           </div>
         )}
       </div>
-      <span className={`tabular w-9 text-end text-caption font-medium transition-colors duration-150 ${scrub !== null ? "text-label" : "text-label-3"}`}>
-        -{format(np.duration - pos)}
-      </span>
+      {/* What is left, or with a click the whole length, as players do (#192). */}
+      <button
+        type="button"
+        onClick={() => updateSettings((cur) => ({ music: { ...cur.music, timeTotal: !cur.music.timeTotal } }))}
+        aria-label={total ? t("Restzeit zeigen") : t("Gesamtdauer zeigen")}
+        title={total ? t("Restzeit zeigen") : t("Gesamtdauer zeigen")}
+        className={`tabular ${timeW} text-end text-caption font-medium transition-colors duration-150 hover:text-label ${scrub !== null ? "text-label" : "text-label-3"}`}
+      >
+        {total ? playbackTime(np.duration, np.duration) : `-${playbackTime(np.duration - pos, np.duration)}`}
+      </button>
     </div>
   );
 }
@@ -503,7 +514,3 @@ function Empty() {
   );
 }
 
-function format(seconds: number): string {
-  const s = Math.max(0, Math.floor(seconds));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-}

@@ -2484,5 +2484,7 @@
  "Aktualisierung": "Обновление",
  "Werte in der geschlossenen Notch und auf der Leiste; automatisch alle 3 s, mit GPU alle 2 s": "Значения в закрытой чёлке и на панели; автоматически каждые 3 с, с GPU каждые 2 с",
  "Immer ausblenden": "Всегда скрывать",
- "Auch wenn kein Fenster die Leiste berührt; sie kommt mit dem Zeiger am Rand zurück": "Даже когда ни одно окно не касается панели; она возвращается, когда указатель у края"
+ "Auch wenn kein Fenster die Leiste berührt; sie kommt mit dem Zeiger am Rand zurück": "Даже когда ни одно окно не касается панели; она возвращается, когда указатель у края",
+ "Restzeit zeigen": "Показать оставшееся время",
+ "Gesamtdauer zeigen": "Показать общую длительность"
 }

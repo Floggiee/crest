@@ -2484,5 +2484,7 @@
  "Aktualisierung": "रीफ़्रेश",
  "Werte in der geschlossenen Notch und auf der Leiste; automatisch alle 3 s, mit GPU alle 2 s": "बंद नॉच और बार पर मान; स्वचालित में हर 3 सेकंड, GPU के साथ हर 2 सेकंड",
  "Immer ausblenden": "हमेशा छिपाएँ",
- "Auch wenn kein Fenster die Leiste berührt; sie kommt mit dem Zeiger am Rand zurück": "तब भी जब कोई विंडो बार को न छुए; पॉइंटर किनारे पर लाने पर यह लौट आता है"
+ "Auch wenn kein Fenster die Leiste berührt; sie kommt mit dem Zeiger am Rand zurück": "तब भी जब कोई विंडो बार को न छुए; पॉइंटर किनारे पर लाने पर यह लौट आता है",
+ "Restzeit zeigen": "बचा हुआ समय दिखाएँ",
+ "Gesamtdauer zeigen": "कुल अवधि दिखाएँ"
 }

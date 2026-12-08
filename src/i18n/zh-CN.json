@@ -2484,5 +2484,7 @@
  "Aktualisierung": "刷新",
  "Werte in der geschlossenen Notch und auf der Leiste; automatisch alle 3 s, mit GPU alle 2 s": "收起的刘海和任务栏上的数值；自动为每 3 秒，有 GPU 时每 2 秒",
  "Immer ausblenden": "始终隐藏",
- "Auch wenn kein Fenster die Leiste berührt; sie kommt mit dem Zeiger am Rand zurück": "即使没有窗口碰到任务栏也隐藏；指针移到边缘时它会回来"
+ "Auch wenn kein Fenster die Leiste berührt; sie kommt mit dem Zeiger am Rand zurück": "即使没有窗口碰到任务栏也隐藏；指针移到边缘时它会回来",
+ "Restzeit zeigen": "显示剩余时间",
+ "Gesamtdauer zeigen": "显示总时长"
 }

@@ -2484,5 +2484,7 @@
  "Aktualisierung": "更新間隔",
  "Werte in der geschlossenen Notch und auf der Leiste; automatisch alle 3 s, mit GPU alle 2 s": "閉じたノッチとバーの値。自動では 3 秒ごと、GPU ありでは 2 秒ごと",
  "Immer ausblenden": "常に隠す",
- "Auch wenn kein Fenster die Leiste berührt; sie kommt mit dem Zeiger am Rand zurück": "バーに触れているウィンドウがなくても隠します。ポインターを端に動かすと戻ります"
+ "Auch wenn kein Fenster die Leiste berührt; sie kommt mit dem Zeiger am Rand zurück": "バーに触れているウィンドウがなくても隠します。ポインターを端に動かすと戻ります",
+ "Restzeit zeigen": "残り時間を表示",
+ "Gesamtdauer zeigen": "全体の長さを表示"
 }

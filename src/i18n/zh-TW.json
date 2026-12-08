@@ -2483,5 +2483,7 @@
  "Aktualisierung": "重新整理",
  "Werte in der geschlossenen Notch und auf der Leiste; automatisch alle 3 s, mit GPU alle 2 s": "收合的瀏海和工作列上的數值；自動為每 3 秒，有 GPU 時每 2 秒",
  "Immer ausblenden": "一律隱藏",
- "Auch wenn kein Fenster die Leiste berührt; sie kommt mit dem Zeiger am Rand zurück": "即使沒有視窗碰到工作列也隱藏；指標移到邊緣時它會回來"
+ "Auch wenn kein Fenster die Leiste berührt; sie kommt mit dem Zeiger am Rand zurück": "即使沒有視窗碰到工作列也隱藏；指標移到邊緣時它會回來",
+ "Restzeit zeigen": "顯示剩餘時間",
+ "Gesamtdauer zeigen": "顯示總長度"
 }

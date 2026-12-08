@@ -148,6 +148,8 @@ export interface Settings {
     closedTranslation: boolean;
     /** Lyrics translated on this computer into Crest's language, with downloaded models (offline.ts). */
     offlineTranslation: boolean;
+    /** The time right of the Music tool's progress bar: the song's whole length instead of what is left, switched by a click on it (#192). */
+    timeTotal: boolean;
     /** The language to translate into ("" = Crest's own, offline.ts `targetOf`). */
     offlineTarget: string;
     eqStyle: "bars" | "spectrum" | "wave";
@@ -260,6 +262,7 @@ const defaults: Settings = {
     coverBackground: false,
     closedTranslation: false,
     offlineTranslation: false,
+    timeTotal: false,
     offlineTarget: "",
     eqStyle: "bars",
     progressStyle: "line",

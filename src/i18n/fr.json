@@ -2484,5 +2484,7 @@
  "Aktualisierung": "Actualisation",
  "Werte in der geschlossenen Notch und auf der Leiste; automatisch alle 3 s, mit GPU alle 2 s": "Valeurs dans l'encoche fermée et sur la barre ; automatique toutes les 3 s, toutes les 2 s avec le GPU",
  "Immer ausblenden": "Toujours masquer",
- "Auch wenn kein Fenster die Leiste berührt; sie kommt mit dem Zeiger am Rand zurück": "Même quand aucune fenêtre ne touche la barre ; elle revient avec le pointeur au bord"
+ "Auch wenn kein Fenster die Leiste berührt; sie kommt mit dem Zeiger am Rand zurück": "Même quand aucune fenêtre ne touche la barre ; elle revient avec le pointeur au bord",
+ "Restzeit zeigen": "Afficher le temps restant",
+ "Gesamtdauer zeigen": "Afficher la durée totale"
 }
