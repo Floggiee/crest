@@ -161,6 +161,16 @@ test("the Start button comes first in the middle, also on a bar saved before it 
   assert.deepEqual(normalizeZones({ left: [], center: ["apps"], right: ["crest"] }).center, ["start", "apps"]); // a phase 2 save
 });
 
+test("the Start button can stay off after migration and its menu choice is independent of placement", () => {
+  const off = { ...TASKBAR_DEFAULTS, zones: { ...TASKBAR_DEFAULTS.zones, center: ["apps"] }, startMenu: "crest" };
+  const saved = normalizeTaskbar(off);
+  assert.deepEqual(normalizeTaskbar(saved).zones, off.zones);
+  assert.equal(saved.startMenu, "crest");
+  assert.equal(normalizeTaskbar({}).startMenu, "windows");
+  assert.equal(normalizeTaskbar({ startMenu: "unknown" }).startMenu, "windows");
+  assert.deepEqual(normalizeTaskbar({ ...off, startSeeded: undefined }).zones.center, ["start", "apps"]);
+});
+
 test("widgets stay where they were put, and a missing one stays off the bar", () => {
   assert.deepEqual(normalizeZones({ left: ["timer", "x"], center: ["start", "apps"], right: ["timer", "clock", "crest"] }), { left: ["timer"], center: ["start", "apps"], right: ["clock", "crest"] });
 });

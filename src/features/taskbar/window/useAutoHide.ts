@@ -39,6 +39,8 @@ export function useAutoHide({ band, open, attention }: { band: Rect | null; open
   // Rust says false once the option turns off, so it never stays held.
   const [surface, setSurface] = useState(false);
   useEffect(() => taskbar.onHold(setSurface), []);
+  const [summoned, setSummoned] = useState(false);
+  useEffect(() => taskbar.onSummon(setSummoned), []);
   // Aside only once the panel has covered the bar for ASIDE_DELAY ms; back at once.
   const [covered, setCovered] = useState(false);
   useEffect(() => taskbar.onAside(setCovered), []);
@@ -66,8 +68,8 @@ export function useAutoHide({ band, open, attention }: { band: Rect | null; open
   // While the panel's cover waits out ASIDE_DELAY the bar stays where it is: the hold Windows' surface brings would otherwise lift
   // it for those ms before it steps aside for Search.
   const was = useRef(false);
-  const now = covered && !aside ? was.current : aside || (slide && down);
+  const now = !summoned && (covered && !aside ? was.current : aside || (slide && down));
   was.current = now;
   // Up in the same render as whatever holds it.
-  return { down: now, aside };
+  return { down: now, aside: !summoned && aside };
 }

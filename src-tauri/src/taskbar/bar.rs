@@ -133,6 +133,7 @@ pub async fn taskbar_apply(enabled: bool, height: f64, docked: Option<bool>, edg
     let _applying = APPLYING.lock().unwrap_or_else(|e| e.into_inner());
     if !enabled {
         switch_off();
+        super::summon::clear(&app);
         // Windows' taskbar back before the bar goes. Explorer's lock is free again before the thread is joined below.
         explorer::set_mode(Mode::Off);
         hit_test::untrack(&app.state::<HitState>(), LABEL);
@@ -302,7 +303,8 @@ pub(crate) fn sync(app: &AppHandle) {
         follow(app);
     }
     super::screens::sync_shown(app);
-    let show = HANDLE.load(Ordering::SeqCst) != 0 && !user_hidden && !FULLSCREEN.load(Ordering::SeqCst);
+    let show = HANDLE.load(Ordering::SeqCst) != 0
+        && (super::summon::bar_active(LABEL) || !user_hidden && !FULLSCREEN.load(Ordering::SeqCst));
     if SHOWN.swap(show, Ordering::SeqCst) == show {
         return;
     }
@@ -446,6 +448,10 @@ pub fn taskbar_focus(window: WebviewWindow) -> Result<(), String> {
 /// The bar's window, 0 while there is none.
 pub(crate) fn hwnd() -> isize {
     HANDLE.load(Ordering::SeqCst)
+}
+
+pub(super) fn ready() -> bool {
+    ENABLED.load(Ordering::SeqCst) && DRAWN.load(Ordering::SeqCst) && hwnd() != 0
 }
 
 /// Whether `label`'s window shows, slid or not: the primary's as the last `sync` left it, another's as `screens::sync_shown` did.

@@ -45,7 +45,7 @@ import { RecycleRow, useRecycle } from "./RecycleRow";
  *
  * Like Control Center: an overview plus the two toggles you need all the time.
  */
-export function OverviewView() {
+export function OverviewView({ showSearch = true }: { showSearch?: boolean } = {}) {
   const presenting = usePresenting();
   // `parts`: which parts show (parts.ts, Settings > Tools); a hidden one reads nothing, and the size getter (tabs.ts) leaves out its row.
   const { quotes, search, overview: parts, overviewPowerButtons } = settings.use().productivity;
@@ -93,7 +93,7 @@ export function OverviewView() {
       {quick && <QuickControls state={quick} reload={reloadQuick} powerButtons={overviewPowerButtons} />}
       {recycleOn && <RecycleRow bin={bin} reload={reloadBin} />}
       {quotes && <QuoteLine />}
-      {search !== "off" && <SearchLine engine={search} />}
+      {showSearch && search !== "off" && <SearchLine engine={search} />}
     </div>
   );
 }

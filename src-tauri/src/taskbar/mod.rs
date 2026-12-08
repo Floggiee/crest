@@ -13,6 +13,7 @@
 pub(crate) mod badges;
 pub(crate) mod bar;
 pub(crate) mod bluetooth;
+pub(crate) mod desktops;
 pub(crate) mod disks;
 pub(crate) mod explorer;
 pub(crate) mod front;
@@ -29,6 +30,7 @@ pub(crate) mod reserve;
 pub(crate) mod screens;
 pub(crate) mod search;
 pub(crate) mod start;
+pub(crate) mod summon;
 pub(crate) mod taskband;
 pub(crate) mod tasks;
 pub(crate) mod toggles;
@@ -36,6 +38,7 @@ pub(crate) mod tray;
 pub(crate) mod traywire;
 pub(crate) mod widgets;
 pub(crate) mod wifi;
+pub(crate) mod win_tap;
 
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -85,6 +88,9 @@ const REAPPBAR: u32 = WM_APP + 3;
 const REORDER: u32 = WM_APP + 5;
 /// Posted by `start_changed`: Start showed or hid, so the bars stepped aside for SearchHost's panel come back or go (search.rs `retell`).
 const START_CHANGED: u32 = WM_APP + 6;
+const INPUT_CHANGED: u32 = WM_APP + 7;
+const SUMMON_KEY: u32 = WM_APP + 8;
+const INPUT_TIMER: usize = 6;
 /// Auto-hide a hide could not set is tried again this often while it is still to do (`try_autohide`).
 const AUTOHIDE_TIMER: usize = 3;
 const AUTOHIDE_MS: u32 = 5000;
@@ -138,6 +144,7 @@ pub(crate) fn start(app: &AppHandle) {
     drop(thread);
     start::begin();
     pins::watch(app);
+    desktops::watch(app);
     // The badges Store apps send, which Windows' taskbar draws and the bar reads from the notification database.
     badges::watch(app);
     // The tray's spy, if the tray is wanted, now that the bar is on.
@@ -175,6 +182,10 @@ pub(crate) fn start_changed() {
     post_to_thread(START_CHANGED, 0);
 }
 
+fn summon_key(close_token: usize) {
+    post_to_thread(SUMMON_KEY, close_token);
+}
+
 fn post_to_thread(msg: u32, wparam: usize) {
     // Only to the thread running now: a window handle kept from before may belong to another app by then.
     if let Some((window, _)) = THREAD.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
@@ -203,6 +214,7 @@ pub(crate) fn stop() {
     crate::notch_strip::refresh();
     start::end(true);
     pins::unwatch();
+    desktops::unwatch();
     badges::unwatch();
     tasks::clear();
 }
@@ -246,6 +258,9 @@ unsafe fn run(ready: Sender<isize>, app: AppHandle) {
             }
             listen(window);
             tasks::begin(app.clone(), window);
+            let _input_profiles = input::watch_profiles(window);
+            input::changed(&app);
+            SetTimer(Some(window), INPUT_TIMER, 50, None);
             recycle::begin(app, window);
             let _ = ready.send(window.0 as isize);
             let mut msg = MSG::default();
@@ -311,6 +326,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             let _ = KillTimer(Some(hwnd), tasks::LIST_TIMER);
             let _ = KillTimer(Some(hwnd), AUTOHIDE_TIMER);
             let _ = KillTimer(Some(hwnd), WALLPAPER_TIMER);
+            let _ = KillTimer(Some(hwnd), INPUT_TIMER);
             recycle::end(hwnd);
             let _ = DeregisterShellHookWindow(hwnd);
             PostQuitMessage(0);
@@ -323,6 +339,24 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
     }
     if msg == WM_TIMER && wparam.0 == tasks::LIST_TIMER {
         tasks::on_timer(hwnd);
+        return LRESULT(0);
+    }
+    if msg == INPUT_CHANGED || (msg == WM_TIMER && wparam.0 == INPUT_TIMER) {
+        if let Some(app) = PENDING.with_borrow(|pending| pending.app.clone()) {
+            if msg == INPUT_CHANGED {
+                input::changed(&app);
+            } else {
+                input::tick(&app);
+                summon::tick(&app);
+            }
+        }
+        return LRESULT(0);
+    }
+    if msg == SUMMON_KEY {
+        if let Some(app) = PENDING.with_borrow(|pending| pending.app.clone()) {
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || summon::win_key(&handle, wparam.0));
+        }
         return LRESULT(0);
     }
     if msg == WM_TIMER && wparam.0 == recycle::RECYCLE_TIMER {

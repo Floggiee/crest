@@ -123,7 +123,7 @@ pub(crate) fn sync_shown(app: &AppHandle) {
     let changed: Vec<(String, bool)> = bars()
         .iter_mut()
         .filter_map(|o| {
-            let show = on && !o.fullscreen;
+            let show = super::summon::bar_active(&o.label) || on && !o.fullscreen;
             (std::mem::replace(&mut o.shown, show) != show).then(|| (o.label.clone(), show))
         })
         .collect();

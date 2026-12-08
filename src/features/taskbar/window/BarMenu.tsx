@@ -332,6 +332,7 @@ export function WindowList({ b, close, onRefused }: { b: BarButton; close: () =>
 export function CrestMenu({ close }: { close: () => void }) {
   const [auto, setAuto] = useState<boolean | null>(null);
   const autoHide = settings.use().taskbar.autoHide;
+  const shellPanelEnabled = settings.use().behavior.shellPanelEnabled;
   useEffect(() => {
     autostart.get().then(setAuto, () => {});
   }, []);
@@ -359,6 +360,11 @@ export function CrestMenu({ close }: { close: () => void }) {
         label={t("Automatisch ausblenden")}
         checked={autoHide}
         onClick={() => updateSettings((s) => ({ taskbar: { ...s.taskbar, autoHide: !s.taskbar.autoHide } }))}
+      />
+      <Row
+        label={t("Tastenkürzel für Übersicht und Launcher")}
+        checked={shellPanelEnabled}
+        onClick={() => updateSettings((s) => ({ behavior: { ...s.behavior, shellPanelEnabled: !s.behavior.shellPanelEnabled } }))}
       />
       <Row label={t("Crest beenden")} onClick={run(taskbar.quit)} />
     </>

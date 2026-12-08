@@ -1496,7 +1496,19 @@ export type RecycleBin = { items: number; bytes: number };
  * The input language as Windows' indicator by the tray writes it: "ITA" over "IT" (taskbar/input.rs), and the input method's name
  * from Windows' text services, null for a plain keyboard layout ("Microsoft Pinyin" and "微信输入法" share the zh-CN one, #99).
  */
-export type InputLang = { lang: string; region: string; method: string | null };
+export type InputLang = { id: string; lang: string; region: string; method: string | null; variant: string | null };
+export type InputOption = { id: string; language: string; name: string };
+export type InputFeatureState = { id: string; state: unknown };
+export type InputOptions = {
+  token: number;
+  choices: InputOption[];
+  mode: { open: boolean | null; roman: boolean | null } | null;
+  feature: InputFeatureState | null;
+};
+export type InputModeChange =
+  | { kind: "standard"; setting: "open" | "roman"; on: boolean }
+  | { kind: "feature"; id: string; action: string };
+export type VirtualDesktops = { items: { id: string; name: string | null }[]; current: string };
 
 /**
  * The mobile hotspot (taskbar/toggles.rs): on, off, switching, or why it cannot be used (no internet, a policy, the system, this PC);
@@ -1585,14 +1597,31 @@ export const taskbar = {
   focus: (): Promise<void> => (isNative ? invoke("taskbar_focus") : Promise.resolve()),
   /** Gives the keyboard back to the app in front, or the last one if only Start came after it (none after the desktop or a Crest window), after a menu or panel closed from the bar. */
   release: (): Promise<void> => (isNative ? invoke("taskbar_release") : Promise.resolve()),
-  /** The Start button: "start" opens Windows' Start (a click that closed it leaves it closed and gives the keyboard back, as `release`), "winx" its Win+X menu, "quick" its quick settings (Win+A), "taskmgr" Task Manager; the Windows buttons: "search" Search, "taskview" Task view, "widgets" Windows' widgets, "input" Windows' input language switcher (Win+Space), "desktop" shows or hides the desktop, "keyboard" Windows' On-Screen Keyboard; the quick panel's "cast" Windows' Cast panel (Win+K). */
-  shell: (action: "start" | "winx" | "quick" | "taskmgr" | "search" | "taskview" | "widgets" | "input" | "desktop" | "keyboard" | "cast"): Promise<void> => (isNative ? invoke("taskbar_shell", { action }) : Promise.resolve()),
+  /** Explorer surfaces opened by bar buttons, plus Task Manager, Show desktop and the On-Screen Keyboard. */
+  shell: (action: "start" | "winx" | "quick" | "taskmgr" | "search" | "taskview" | "widgets" | "desktop" | "keyboard" | "cast"): Promise<void> => (isNative ? invoke("taskbar_shell", { action }) : Promise.resolve()),
   /** The keyboard language of the window in front, as Windows' indicator writes it; null with one layout installed. */
   input: (): Promise<InputLang | null> => (isNative ? invoke<InputLang | null>("taskbar_input") : Promise.resolve(null)),
+  inputOptions: (): Promise<InputOptions> => invoke("taskbar_input_options"),
+  selectInput: (token: number, id: string): Promise<void> => invoke("taskbar_input_select", { token, id }),
+  setInputMode: (token: number, change: InputModeChange): Promise<void> => invoke("taskbar_input_mode", { token, change }),
+  closeInput: (token: number): Promise<void> => invoke("taskbar_input_close", { token }),
+  onInputOutside(handler: (token: number) => void): () => void {
+    const off = getCurrentWebviewWindow().listen<number>("taskbar://input-outside", (e) => handler(e.payload));
+    return () => void off.then((f) => f()).catch(() => {});
+  },
+  desktops: (): Promise<VirtualDesktops | null> => isNative ? invoke("taskbar_desktops") : Promise.resolve(null),
+  switchDesktop: (id: string): Promise<void> => isNative ? invoke("taskbar_switch_desktop", { id }) : Promise.resolve(),
+  onDesktops(handler: (desktops: VirtualDesktops) => void, ready: () => void): () => void {
+    if (!isNative) return () => {};
+    const off = getCurrentWebviewWindow().listen<VirtualDesktops>("taskbar://desktops", (e) => handler(e.payload));
+    void off.then(ready, ready);
+    return () => void off.then((f) => f());
+  },
   /** The input language each time it changes; Rust sends it to the primary bar only. */
-  onInput(handler: (lang: InputLang | null) => void): () => void {
+  onInput(handler: (lang: InputLang | null) => void, ready: () => void): () => void {
     if (!isNative) return () => {};
     const off = getCurrentWebviewWindow().listen<InputLang | null>("taskbar://input", (e) => handler(e.payload));
+    void off.then(ready, ready);
     return () => void off.then((f) => f());
   },
   /** One wheel step on an app's button: its audio moves by `step` (-1..1); its new level in percent, null when it plays nothing. */
@@ -1640,6 +1669,18 @@ export const taskbar = {
   hitRects: (rects: { x: number; y: number; w: number; h: number }[]): Promise<void> => (isNative ? invoke("taskbar_hit_rects", { rects }) : Promise.resolve()),
   /** Tells the notch the tool the bar's panel shows, or null once it closes or shows the tray, the apps or the quick panel. */
   panel: (open: string | null): Promise<void> => (isNative ? invoke("taskbar_panel", { open }) : Promise.resolve()),
+  startPanel: (): Promise<void> => isNative ? invoke("taskbar_start_panel") : Promise.resolve(),
+  shellPanel: (token: number, open: boolean, restore = false): Promise<void> => isNative ? invoke("taskbar_shell_panel", { token, open, restore }) : Promise.resolve(),
+  onShellPanel(handler: (event: { token: number; open: boolean }) => void): () => void {
+    if (!isNative) return () => {};
+    const off = getCurrentWebviewWindow().listen<{ token: number; open: boolean }>("taskbar://shell", (e) => handler(e.payload));
+    return () => void off.then((f) => f());
+  },
+  onSummon(handler: (on: boolean) => void): () => void {
+    if (!isNative) return () => {};
+    const off = getCurrentWebviewWindow().listen<boolean>("taskbar://summon", (e) => handler(e.payload));
+    return () => void off.then((f) => f());
+  },
   /** "Hide when a window touches it" on or off; only while it is on does Rust send each bar the window in front of its monitor. The notch only. */
   autoHide: (on: boolean, activeOnly: boolean): Promise<void> => (isNative ? invoke("taskbar_auto_hide", { on, activeOnly }) : Promise.resolve()),
   /** How many bars cannot slide away: their work area ends above the monitor's bottom edge, or another monitor lies below. 0 while the bar is off. The settings only. */
@@ -2154,9 +2195,9 @@ export interface RunningApp {
   path: string;
 }
 /** in-use: another program holds the combination. */
-export type HotkeyState = "unset" | "active" | "in-use" | "invalid";
+export type HotkeyState = "unset" | "active" | "in-use" | "invalid" | "unavailable";
 /** `tools`: each tool shortcut sent, by tool id (an older backend leaves it out). */
-export type HotkeyStates = { open: HotkeyState; hide: HotkeyState; resize: HotkeyState; find: HotkeyState; mic: HotkeyState; search?: HotkeyState; todoDone?: HotkeyState; tools?: Record<string, HotkeyState> };
+export type HotkeyStates = { open: HotkeyState; hide: HotkeyState; resize: HotkeyState; find: HotkeyState; mic: HotkeyState; search?: HotkeyState; todoDone?: HotkeyState; shellPanel?: HotkeyState; revealShell?: HotkeyState; tools?: Record<string, HotkeyState> };
 export interface HotkeyConfig {
   open: string;
   hide: string;
@@ -2167,6 +2208,8 @@ export interface HotkeyConfig {
   search: string;
   /** Complete the bar's Next to-do objective: only while the bar and Next to-do widget are on. */
   todoDone: string;
+  shellPanel: string;
+  revealShell: string;
   /** The tools' own shortcuts: each opens the notch on its tool (shell.rs). */
   tools: { id: string; keys: string }[];
   openLabel: string;

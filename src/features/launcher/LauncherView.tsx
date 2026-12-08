@@ -28,7 +28,7 @@ const PICKER_LIMIT = 60;
  * detected AI apps first; a click pins or unpins. An app without one comes from its file: "Add from file", or
  * dropped on the open Launcher in the notch (`appDrop`).
  */
-export function LauncherView() {
+export function LauncherView({ onLaunch }: { onLaunch?: () => void } = {}) {
   const { launcher: l, tools } = settings.use();
   // Alt+N works only while the tool is on in the notch (store.ts syncShortcuts); the bar's panel opens the Launcher either way.
   const keys = l.hotkeys && tools.some((x) => x.id === "launcher" && x.enabled);
@@ -92,7 +92,7 @@ export function LauncherView() {
   return (
     <>
       {actions}
-      <Grid favorites={favorites} status={slotStatus(favorites, keys, shortcuts)} onAdd={() => setPicking(true)} />
+      <Grid favorites={favorites} status={slotStatus(favorites, keys, shortcuts)} onAdd={() => setPicking(true)} onLaunch={onLaunch} />
     </>
   );
 }
@@ -130,7 +130,7 @@ function Footer() {
 
 export const HOTKEY_HINT = "Solange an, fehlen diese Tasten anderen Apps wie VS Code, JetBrains oder Office.";
 
-function Grid({ favorites, status, onAdd }: { favorites: Favorite[]; status: SlotStatus[]; onAdd: () => void }) {
+function Grid({ favorites, status, onAdd, onLaunch }: { favorites: Favorite[]; status: SlotStatus[]; onAdd: () => void; onLaunch?: () => void }) {
   const icons = useIcons(favorites.map((f) => f.id));
   // The icon size and the names, from Settings, Tools, Launcher (#87).
   const { iconSize, names } = settings.use().launcher;
@@ -139,7 +139,7 @@ function Grid({ favorites, status, onAdd }: { favorites: Favorite[]; status: Slo
   /** An app already open comes forward; Shift or the middle button starts a new copy, as on Windows' taskbar (#64). */
   const start = (f: Favorite, fresh: boolean) => {
     launchError.set(null);
-    launcher.open(f.id, false, !fresh).catch((e) => showLaunchError(f.id, e));
+    void launcher.open(f.id, false, !fresh).then(onLaunch, (e) => showLaunchError(f.id, e));
   };
 
   return (

@@ -45,6 +45,8 @@ struct Bound {
     search: Option<Shortcut>,
     /// Completing the bar's Next to-do objective without opening the notch.
     todo_done: Option<Shortcut>,
+    shell_panel: Option<Shortcut>,
+    reveal_shell: Option<Shortcut>,
     /// The tools' own shortcuts and the tool id each opens.
     tools: Vec<(Shortcut, String)>,
     /// The launcher's Alt+N keys and the app id each opens.
@@ -74,6 +76,10 @@ pub struct HotkeyConfig {
     /// Optional like `mic`: complete the bar's Next to-do objective, sent only while the bar and widget are on.
     #[serde(default)]
     todo_done: String,
+    #[serde(default)]
+    shell_panel: String,
+    #[serde(default)]
+    reveal_shell: String,
     /// Optional like `mic`: the tools whose shortcut the frontend found free, in dock order.
     #[serde(default)]
     tools: Vec<ToolKey>,
@@ -97,6 +103,8 @@ pub struct HotkeyStatus {
     mic: &'static str,
     search: &'static str,
     todo_done: &'static str,
+    shell_panel: &'static str,
+    reveal_shell: &'static str,
     /// By tool id, for the tools sent.
     tools: HashMap<String, &'static str>,
 }
@@ -146,15 +154,22 @@ fn bind_arrows(app: &AppHandle, text: &str, slots: &mut Vec<(Shortcut, &'static 
 pub async fn hotkeys_apply(config: HotkeyConfig, app: AppHandle, state: State<'_, Hotkeys>) -> Result<HotkeyStatus, String> {
     // Not locked while registering: that waits for the main thread, where the shortcut handler locks too.
     // Only Crest's own keys are taken out; the launcher's stay as they are (`bind_launch`).
-    let (open, hide, resize, find, mic, search, todo_done, tools) = {
+    let (open, hide, resize, find, mic, search, todo_done, shell_panel, reveal_shell, tools) = {
         let mut b = state.0.lock().unwrap();
-        (b.open.take(), b.hide.take(), std::mem::take(&mut b.resize), b.find.take(), b.mic.take(), b.search.take(), b.todo_done.take(), std::mem::take(&mut b.tools))
+        (b.open.take(), b.hide.take(), std::mem::take(&mut b.resize), b.find.take(), b.mic.take(), b.search.take(), b.todo_done.take(),
+            b.shell_panel.take(), b.reveal_shell.take(), std::mem::take(&mut b.tools))
     };
-    let old = open.into_iter().chain(hide).chain(find).chain(mic).chain(search).chain(todo_done).chain(resize.into_iter().map(|(s, _)| s)).chain(tools.into_iter().map(|(s, _)| s));
+    let old = open.into_iter().chain(hide).chain(find).chain(mic).chain(search).chain(todo_done).chain(shell_panel).chain(reveal_shell)
+        .chain(resize.into_iter().map(|(s, _)| s)).chain(tools.into_iter().map(|(s, _)| s));
     for s in old {
         let _ = app.global_shortcut().unregister(s);
     }
     let (mut open, mut hide, mut resize, mut find, mut mic, mut search, mut todo_done) = (None, None, Vec::new(), None, None, None, None);
+    let (mut shell_panel, mut reveal_shell) = (None, None);
+    #[cfg(windows)]
+    let tap = crate::taskbar::win_tap::set(config.shell_panel == "Win");
+    #[cfg(not(windows))]
+    let tap = false;
     let mut status = HotkeyStatus {
         open: bind(&app, &config.open, &mut open),
         hide: bind(&app, &config.hide, &mut hide),
@@ -163,6 +178,12 @@ pub async fn hotkeys_apply(config: HotkeyConfig, app: AppHandle, state: State<'_
         mic: bind(&app, &config.mic, &mut mic),
         search: bind(&app, &config.search, &mut search),
         todo_done: bind(&app, &config.todo_done, &mut todo_done),
+        shell_panel: if config.shell_panel == "Win" {
+            if tap { "active" } else { "unavailable" }
+        } else {
+            bind(&app, &config.shell_panel, &mut shell_panel)
+        },
+        reveal_shell: bind(&app, &config.reveal_shell, &mut reveal_shell),
         tools: HashMap::new(),
     };
     // After Crest's own, which the frontend never lets a tool take.
@@ -180,6 +201,7 @@ pub async fn hotkeys_apply(config: HotkeyConfig, app: AppHandle, state: State<'_
         let _ = item.set_text(label_text(&b.open_text, &b.open_label));
     }
     (b.open, b.hide, b.resize, b.find, b.mic, b.search, b.todo_done, b.tools) = (open, hide, resize, find, mic, search, todo_done, tools);
+    (b.shell_panel, b.reveal_shell) = (shell_panel, reveal_shell);
     Ok(status)
 }
 
@@ -199,6 +221,8 @@ pub fn bind_launch(app: &AppHandle, keys: Vec<(Shortcut, String)>) -> Vec<bool> 
         old.extend(b.mic.take_if(taken));
         old.extend(b.search.take_if(taken));
         old.extend(b.todo_done.take_if(taken));
+        old.extend(b.shell_panel.take_if(taken));
+        old.extend(b.reveal_shell.take_if(taken));
         let (lost, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut b.tools).into_iter().partition(|(s, _)| keys.iter().any(|(k, _)| k.id() == s.id()));
         b.tools = kept;
         old.extend(lost.into_iter().map(|(s, _)| s));
@@ -244,7 +268,7 @@ pub fn on_shortcut(app: &AppHandle, shortcut: &Shortcut, event: ShortcutEvent) {
         return;
     }
     let id = shortcut.id();
-    let (open, hide, resize, find, mic, search, todo_done, tool, launch, bar_key) = {
+    let (open, hide, resize, find, mic, search, todo_done, shell_panel, reveal_shell, tool, launch, bar_key) = {
         let b = app.state::<Hotkeys>();
         let b = b.0.lock().unwrap();
         (
@@ -255,6 +279,8 @@ pub fn on_shortcut(app: &AppHandle, shortcut: &Shortcut, event: ShortcutEvent) {
             b.mic.is_some_and(|s| s.id() == id),
             b.search.is_some_and(|s| s.id() == id),
             b.todo_done.is_some_and(|s| s.id() == id),
+            b.shell_panel.is_some_and(|s| s.id() == id),
+            b.reveal_shell.is_some_and(|s| s.id() == id),
             b.tools.iter().find(|(s, _)| s.id() == id).map(|(_, tool)| tool.clone()),
             b.launch.iter().find(|(s, _)| s.id() == id).map(|(_, app_id)| app_id.clone()),
             b.taskbar.iter().find(|(s, _)| s.id() == id).map(|(_, name)| name.clone()),
@@ -297,6 +323,9 @@ pub fn on_shortcut(app: &AppHandle, shortcut: &Shortcut, event: ShortcutEvent) {
     } else if todo_done {
         // Completes the bar's current Next to-do objective in the notch window without unhiding or opening anything.
         let _ = app.emit_to("notch", "notch://todo-done", ());
+    } else if shell_panel || reveal_shell {
+        #[cfg(windows)]
+        crate::taskbar::summon::trigger(app, shell_panel);
     } else if let Some(tool) = tool {
         display::unhide(app);
         let _ = app.emit("notch://tool", tool);

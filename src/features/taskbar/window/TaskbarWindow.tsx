@@ -66,6 +66,7 @@ import { Tray, TrayDrop, trayLeave } from "./Tray";
 import { openUnread } from "./UnreadFaces";
 import { useAppFit } from "./useAppFit";
 import { useAutoHide } from "./useAutoHide";
+import { desktops, desktopWidth, startDesktops } from "../desktops";
 import { WidgetItem } from "./Widget";
 import { WidgetMenu } from "./WidgetMenu";
 
@@ -104,11 +105,14 @@ const menuKind = (b: BarButton, shift: boolean) => (shift || b.folder ? shiftMen
  */
 export function TaskbarWindow() {
   const s = settings.use();
-  const { zones: saved, height, iconSize, pinned, shape, trayShown, combine, flashing, middleClick, windowCount, wheelVolume, marks, startIcon } = s.taskbar;
+  const { zones: saved, height, iconSize, pinned, shape, trayShown, combine, flashing, middleClick, windowCount, wheelVolume, marks, startIcon, startMenu } = s.taskbar;
   // The site's demo lays the bar over its own page and keeps the bottom.
   const edge = barEdgeNow();
   // Without the buttons whose tool cannot open: the notch opens its first tool in place of one switched off there (widgets.ts toolShown).
   const zones = shownZones(saved, s.tools);
+  const hasDesktops = Object.values(zones).some((items) => items.includes("sys:desktops"));
+  const desktopCount = desktops.use()?.items.length ?? 0;
+  useEffect(() => hasDesktops ? startDesktops() : undefined, [hasDesktops]);
   const { visible: trayVisible } = splitTray(trayState.use().icons, trayShown);
   const { groups, active } = barWindows.use();
   const decor = barDecor.use();
@@ -261,6 +265,7 @@ export function TaskbarWindow() {
     primary,
     clockAll: s.taskbar.clockAll,
     glyphs,
+    desktopWidth: desktopWidth(desktopCount),
     split: combine === "always" ? null : { count: perWindow.length, titled: perWindow.filter((b) => b.title !== undefined).length, ...labelSpan(size), never: combine === "never" },
   });
   // The buttons as drawn: one per window while the fit says so.
@@ -531,6 +536,17 @@ export function TaskbarWindow() {
     keyHandler.current = onKey;
   });
   useEffect(() => taskbar.onKey((k) => void keyHandler.current(k)), []);
+  useEffect(() => taskbar.onShellPanel(({ token, open }) => {
+    if (open) {
+      setMenu(null);
+      openPanel({ kind: "shell", token }, { x: innerWidth / 2 - 1, w: 2 });
+    } else {
+      const current = panel.get()?.content;
+      if (current?.kind === "shell" && current.token === token) {
+        closePanel();
+      }
+    }
+  }), [setMenu]);
 
   /**
    * The span on the bar a panel opens over, which BarPanel reads as the item it opened from: the button's own, or for a hidden item's
@@ -673,12 +689,18 @@ export function TaskbarWindow() {
     if (id === "start")
       return (
         <Item
-          {...item("start", t("Startmenü"))}
+          {...item("start", t(startMenu === "crest" ? "Crest-Startmenü" : "Windows-Startmenü"))}
           kind="start"
           magnify={mag}
           tile={tile()}
-          // Windows' own Start and its Win+X menu, the bar held up while they come to the front; Windows may refuse, and nothing changes then.
+          expanded={startMenu === "crest" ? open?.content.kind === "shell" : undefined}
           onClick={() => {
+            if (startMenu === "crest") {
+              if (isNative) void taskbar.startPanel().catch(() => {});
+              else if (panel.get()?.content.kind === "shell") closePanel();
+              else openPanel({ kind: "shell", token: 0 }, { x: innerWidth / 2 - 1, w: 2 });
+              return;
+            }
             holdBriefly();
             void taskbar.shell("start").catch(() => {});
           }}
@@ -918,7 +940,9 @@ export function TaskbarWindow() {
                 ? openSearch
                 : sys === "recycle"
                   ? (anchor, keyboard) => togglePanel({ kind: "recycle", focus: keyboard }, spanOf(anchor))
-                  : undefined
+                  : sys === "input"
+                    ? (anchor) => togglePanel({ kind: "input" }, spanOf(anchor))
+                    : undefined
           }
           say={(text, failed) => (failed ? setError : setNote)({ key: id, text })}
         />

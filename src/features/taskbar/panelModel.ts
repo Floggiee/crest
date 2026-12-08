@@ -18,6 +18,8 @@ export type PanelContent =
   | { kind: "disks" }
   | { kind: "clock" }
   | { kind: "search" }
+  | { kind: "input" }
+  | { kind: "shell"; token: number }
   | { kind: "crypto" }
   | { kind: "recycle"; focus?: boolean }
   | { kind: "widgets" }
@@ -67,7 +69,8 @@ export const opensInBar = (c: PanelContent) => c.kind !== "tool" || PANEL_TOOLS.
  * The tool the notch is told the panel shows (`bar://panel`): a tool's id, the Calendar for the clock's panel, whose calendar and notices
  * then reach the bar with the other tools' stores (barStores.ts panelStores), null for the rest.
  */
-export const reportedTool = (c: PanelContent | undefined): string | null => (c?.kind === "tool" ? c.tool : c?.kind === "clock" ? "calendar" : null);
+export const reportedTool = (c: PanelContent | undefined): string | null =>
+  c?.kind === "tool" ? c.tool : c?.kind === "clock" ? "calendar" : c?.kind === "shell" ? "overview" : null;
 
 /**
  * The notch's record of what each bar's panel shows, by the bar window's label, after a `bar://panel` event (`taskbar_panel`,
@@ -172,7 +175,8 @@ export const CRYPTO_SIZE = { w: 320, h: 24 + 32 + 10 + 88 + 10 + 32 };
 /** The Recycle Bin's confirmation at 100 %: 24 px round its bin and title (56), its warning and the link to Explorer, and its two buttons (44 each, 8 apart). */
 export const RECYCLE_SIZE = { w: 340, h: 272 };
 /** The panel a Windows button opens over the bar (the search box its field, the Recycle Bin its confirmation), so the button reads as expanded while it shows; null for the others. */
-export const sysPanel = (id: SysId): "search" | "recycle" | null => (id === "searchbox" ? "search" : id === "recycle" ? "recycle" : null);
+export const sysPanel = (id: SysId): "search" | "recycle" | "input" | null =>
+  id === "searchbox" ? "search" : id === "recycle" || id === "input" ? id : null;
 
 /** The page the quick panel keeps: none once the page's radio is gone (adapter removed), the same while it is only off or not read yet; the mixer whatever the radios read. */
 export function pageAfter(page: QuickPage | null, quick: { wifi: boolean | null; bluetooth: boolean | null } | null): QuickPage | null {

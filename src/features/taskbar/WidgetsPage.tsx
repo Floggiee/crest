@@ -151,6 +151,7 @@ const SYS_SYMBOL: Record<SysId, RowSymbol> = {
   taskview: "content_copy",
   widgets: "grid_view",
   desktop: "desktop_windows",
+  desktops: "content_copy",
   input: "translate",
   privacy: "mic",
   recycle: "delete",

@@ -23,12 +23,13 @@ import { itemGap } from "../look";
 import type { BarEdge } from "../model";
 import type { HitRect } from "./BarMenu";
 import { useBarEdge } from "./barEdge";
-import { CLOCK_TITLE_IDS, ClockPanel, TOOL_TITLE_ID, ToolPanel, useTabs } from "./ToolPanel";
+import { CLOCK_TITLE_IDS, ClockPanel, ShellPanel, TOOL_TITLE_ID, ToolPanel, useShellPanelSections, useTabs } from "./ToolPanel";
 import { TrayPanel } from "./TrayPanel";
 import { CryptoPanel } from "./CryptoPanel";
 import { RECYCLE_WARNING_ID, RecyclePanel } from "./RecyclePanel";
 import { DisksPanel, diskScan, panelDisks } from "./DisksPanel";
 import { SearchPanel } from "./SearchPanel";
+import { InputPanel } from "./InputPanel";
 import { levelRows } from "../disks";
 
 /** The panel's corners at 100 %, CSS px: the notch's open panel where it floats, without ears. */
@@ -94,6 +95,7 @@ function usePanelSize(shows: PanelContent, apps: number, widgets: number[], fold
   const page = quickPage.use();
   const disks = panelDisks.use();
   const scan = diskScan.use();
+  const shell = useShellPanelSections(shows.kind === "shell");
   if (shows.kind === "disks") return scan ? DISKS_SIZE(levelRows(scan.levels[scan.levels.length - 1]), true) : DISKS_SIZE((disks ?? barFeed.get().disks).length);
   if (shows.kind === "tray") return TRAY_SIZE(fitIcon(height, iconSize), (folded ? icons : splitTray(icons, trayShown).hidden).length);
   if (shows.kind === "apps") return TRAY_SIZE(fitIcon(height, iconSize), apps);
@@ -104,6 +106,8 @@ function usePanelSize(shows: PanelContent, apps: number, widgets: number[], fold
   if (shows.kind === "search") return SEARCH_SIZE;
   if (shows.kind === "crypto") return CRYPTO_SIZE;
   if (shows.kind === "recycle") return RECYCLE_SIZE;
+  if (shows.kind === "input") return { w: 340, h: 285 };
+  if (shows.kind === "shell") return shell.size;
   if (!tab) return null;
   // The notch's own rule (Notch.tsx): the tool's runtime request wins over the size it was given, an extra height rides on top of
   // that size, and both are held to the monitor.
@@ -161,7 +165,8 @@ function Panel({
   // tray icon is dragged the zone is the whole window, or the window would let the pointer go as it left the panel.
   const w = size ? size.w * zoom : 0;
   const h = size ? size.h * zoom : 0;
-  const left = placeMenu(anchor.x, anchor.w, w, view.width, PANEL_EDGE);
+  const centred = open.content.kind === "shell";
+  const left = placeMenu(centred ? view.width / 2 : anchor.x, centred ? 0 : anchor.w, w, view.width, PANEL_EDGE);
   const placed = present && size !== null;
   // Only whether a drag runs: the pointer's moves would draw the whole panel again.
   const dragging = useSyncExternalStore(trayDrag.subscribe, () => trayDrag.get() !== null) || resizing;
@@ -217,7 +222,14 @@ function Panel({
     if (!present) return;
     const onKey = (e: KeyboardEvent) => {
       // An Esc that a menu inside the panel took (a tool's select menu) closes only that menu.
-      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
+      const current = panel.get()?.content;
+      if (current?.kind === "shell") {
+        void taskbar.shellPanel(current.token, false, true).catch(() => {}).then(() => {
+          if (panel.get()?.content === current) closePanel();
+        });
+        return;
+      }
       closePanel();
       void taskbar.release();
     };
@@ -258,25 +270,29 @@ function Panel({
       data-notch-hit
       role="dialog"
       aria-label={
-        open.content.kind === "tray"
-          ? t("Infobereich")
-          : open.content.kind === "apps"
-            ? t("Weitere Apps")
-            : open.content.kind === "quick"
-              ? t("Schnelleinstellungen")
-              : open.content.kind === "disks"
-                ? t("Speicherplatz")
-                : open.content.kind === "search"
-                  ? t("Suchen oder öffnen")
-                  : open.content.kind === "crypto"
-                    ? t("Krypto")
-                    : open.content.kind === "recycle"
-                      ? t("Papierkorb")
-                    : open.content.kind === "widgets"
-                      ? t("Weitere Widgets")
-                      : open.content.kind === "folder"
-                        ? folder?.name
-                        : undefined
+        open.content.kind === "shell"
+          ? t("Übersicht und Launcher öffnen")
+          : open.content.kind === "input"
+            ? t("Eingabesprache")
+            : open.content.kind === "tray"
+            ? t("Infobereich")
+            : open.content.kind === "apps"
+              ? t("Weitere Apps")
+              : open.content.kind === "quick"
+                ? t("Schnelleinstellungen")
+                : open.content.kind === "disks"
+                  ? t("Speicherplatz")
+                  : open.content.kind === "search"
+                    ? t("Suchen oder öffnen")
+                    : open.content.kind === "crypto"
+                      ? t("Krypto")
+                      : open.content.kind === "recycle"
+                        ? t("Papierkorb")
+                      : open.content.kind === "widgets"
+                        ? t("Weitere Widgets")
+                        : open.content.kind === "folder"
+                          ? folder?.name
+                          : undefined
       }
       aria-labelledby={open.content.kind === "tool" || clock?.alone ? TOOL_TITLE_ID : clock ? CLOCK_TITLE_IDS : undefined}
       aria-describedby={open.content.kind === "recycle" ? RECYCLE_WARNING_ID : undefined}
@@ -309,7 +325,11 @@ function Panel({
                   animate={{ opacity: 1, transition: content.enter }}
                   exit={{ opacity: 0, transition: content.exit }}
                 >
-                  {open.content.kind === "tray" ? (
+                  {open.content.kind === "shell" ? (
+                    <ShellPanel />
+                  ) : open.content.kind === "input" ? (
+                    <InputPanel />
+                  ) : open.content.kind === "tray" ? (
                     <TrayPanel />
                   ) : open.content.kind === "apps" ? (
                     apps.grid

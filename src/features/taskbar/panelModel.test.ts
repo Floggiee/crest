@@ -199,6 +199,7 @@ test("the main bar's clock opens a panel of its own in the bar, Crest's notices 
 
 test("the clock's panel has the notch send the calendar and the notices, as a tool's does", () => {
   assert.equal(reportedTool({ kind: "clock" }), "calendar");
+  assert.equal(reportedTool({ kind: "shell", token: 1 }), "overview");
   assert.ok(BAR_TOOLS.includes(reportedTool({ kind: "clock" })!));
   assert.equal(reportedTool(tool("media")), "media");
   for (const c of [{ kind: "tray" }, { kind: "apps" }, { kind: "quick" }, { kind: "disks" }, { kind: "search" }, { kind: "crypto" }, { kind: "recycle" }] as PanelContent[]) assert.equal(reportedTool(c), null, c.kind);
@@ -289,6 +290,7 @@ test("the bin's panel is its own content, at the size of its confirmation", () =
 test("the Windows buttons that open a panel over the bar say which, so they read as expanded and switch in place", () => {
   assert.equal(sysPanel("recycle"), "recycle");
   assert.equal(sysPanel("searchbox"), "search");
+  assert.equal(sysPanel("input"), "input");
   for (const id of ["search", "taskview", "eject", "recent", "hotspot"] as const) assert.equal(sysPanel(id), null, id);
 });
 

@@ -26,6 +26,7 @@ export interface WindowSettings {
   rules: Record<ScreenContext, Behavior> & { background: boolean };
   apps: AppRule[];
   hotkeys: Record<HotkeyKind, string>;
+  shellPanelEnabled: boolean;
   /** A shortcut per tool id that opens the notch on that tool; tools without one are not listed. */
   toolHotkeys: Record<string, string>;
   /** Open size per tool id, dragged at the panel's edges; missing = the tool's default. */
@@ -69,7 +70,8 @@ export type RulesPayload = WindowSettings["rules"] & { apps: AppRule[] };
 export const WINDOW_DEFAULTS: WindowSettings = {
   rules: { maximized: "normal", borderless: "normal", exclusive: "normal", background: true },
   apps: [],
-  hotkeys: { open: "Ctrl+Alt+Space", hide: "", resize: "", find: "Ctrl+Alt+Shift+KeyF", mic: "", search: "", todoDone: "" },
+  hotkeys: { open: "Ctrl+Alt+Space", hide: "", resize: "", find: "Ctrl+Alt+Shift+KeyF", mic: "", search: "", todoDone: "", shellPanel: "Win", revealShell: "" },
+  shellPanelEnabled: false,
   toolHotkeys: {},
   sizes: {},
   textSizes: {},
@@ -161,6 +163,7 @@ export function normalizeWindow(saved: unknown, legacyVisibility?: string): Wind
       background: bool(r.background, d.rules.background),
     },
     apps,
+    shellPanelEnabled: bool(s.shellPanelEnabled, d.shellPanelEnabled),
     hotkeys: {
       // A saved empty text is "unset" on purpose; only a missing one takes the default.
       open: typeof h.open === "string" ? normalize("open", h.open) : d.hotkeys.open,
@@ -171,6 +174,8 @@ export function normalizeWindow(saved: unknown, legacyVisibility?: string): Wind
       // Unset unless asked for: the offer in the bar's search panel sets Alt+Space, which Windows and PowerToys Run use too.
       search: normalize("search", text(h.search)),
       todoDone: normalize("todoDone", text(h.todoDone)),
+      shellPanel: typeof h.shellPanel === "string" ? normalize("shellPanel", h.shellPanel) : d.hotkeys.shellPanel,
+      revealShell: normalize("revealShell", text(h.revealShell)),
     },
     toolHotkeys: toolHotkeys(s.toolHotkeys),
     sizes: normalizeSizes(s.sizes),

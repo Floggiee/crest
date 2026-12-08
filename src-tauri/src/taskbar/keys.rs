@@ -168,7 +168,7 @@ fn classify(results: &[bool]) -> &'static str {
 }
 
 /// The bar a key goes to: the one on `monitor` (the window in front's), else the primary `taskbar`, else none.
-fn target(monitor: isize, bars: &[(String, isize)]) -> Option<String> {
+pub(super) fn target(monitor: isize, bars: &[(String, isize)]) -> Option<String> {
     bars.iter().find(|(_, m)| *m == monitor).or_else(|| bars.iter().find(|(l, _)| l == super::bar::LABEL)).map(|(l, _)| l.clone())
 }
 

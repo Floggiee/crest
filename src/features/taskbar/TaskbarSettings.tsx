@@ -226,7 +226,7 @@ export function TaskbarGeneral() {
 
 /** Taskbar → Items: what each zone of the bar holds, in order. A row's menu moves the item to the end of another zone, a widget before the Crest button. */
 export function TaskbarItems() {
-  const { zones: saved, shape } = settings.use().taskbar;
+  const { zones: saved, shape, startMenu } = settings.use().taskbar;
   // No row for a tool button the bar does not offer: another window gets the raw JSON from a storage event, without normalizeZones (storeCore.ts:51-57).
   const zones = shownZones(saved, TOOL_BUTTONS.map((id) => ({ id, enabled: true })));
   const [dragging, setDragging] = useState<BarItem | null>(null);
@@ -282,9 +282,9 @@ export function TaskbarItems() {
                 {/* From its own width, so a narrow page shrinks it along with a widget's options instead of first. */}
                 <div className="min-w-0 flex-auto select-none">
                   <div className="truncate text-body text-label">{t(isWidget(id) ? partInfo[id].label : isTool(id) ? toolInfo[toolOf(id)].label : isSys(id) ? SYS_INFO[sysOf(id)].label : ITEM_LABEL[id])}</div>
-                  {id === "start" && <div className="text-caption text-label-3">{t("Start öffnet sich dort, wo Windows es hinsetzt, je nach Ausrichtung seiner Taskleiste")}</div>}
+                  {id === "start" && startMenu === "windows" && <div className="text-caption text-label-3">{t("Start öffnet sich dort, wo Windows es hinsetzt, je nach Ausrichtung seiner Taskleiste")}</div>}
                 </div>
-                {(isWidget(id) || isTool(id) || isSys(id) || id === "tray" || id === "status" || id === "crest") && <WidgetOptions id={id} />}
+                {id !== "apps" && <WidgetOptions id={id} />}
                 <div data-steps={id} onPointerDown={(e) => e.stopPropagation()} className="flex items-center">
                   <MoveButton label={t("Nach oben")} disabled={i === 0} onClick={() => step(id, zones[zone], -1)}>
                     <CaretUp size={12} weight="bold" />

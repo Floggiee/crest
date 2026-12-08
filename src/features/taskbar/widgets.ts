@@ -8,7 +8,7 @@ import type { BarLook } from "./look.ts";
 import type { PrivacyState } from "../../platform/services.ts";
 
 /** What the settings take off the bar and put back like a widget: the widgets, the tray, Stato, the Crest button, the tool buttons and Windows' buttons. */
-export type Removable = PartId | "tray" | "status" | "crest" | ToolItem | SysItem;
+export type Removable = PartId | "start" | "tray" | "status" | "crest" | ToolItem | SysItem;
 
 export const isWidget = (id: string): id is PartId => PART_IDS.includes(id as PartId);
 export const isTool = (id: string): id is ToolItem => id.startsWith("tool:");
@@ -46,9 +46,9 @@ const METHOD_VENDOR = /^(微软|微軟|Microsoft)\s*/i;
  * shortcut: two methods of one vendor still look alike (搜狗拼音 and 搜狗五笔 are both 搜狗); the full name is in the button's label.
  */
 export function methodShort(name: string): string {
-  let s = name.trim();
-  s = s.replace(METHOD_GENERIC, "") || s;
-  s = s.replace(METHOD_VENDOR, "") || s;
+  const full = name.trim();
+  const nameWithoutVendor = full.replace(METHOD_VENDOR, "").replace(/^[\s\p{P}]+/u, "");
+  const s = nameWithoutVendor.replace(METHOD_GENERIC, "") || nameWithoutVendor || full;
   const latin = /^[A-Za-z0-9]+/.exec(s);
   return latin ? latin[0].slice(0, 3).toUpperCase() : Array.from(s.replace(/\s/g, "")).slice(0, 2).join("");
 }

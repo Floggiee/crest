@@ -11,14 +11,16 @@ export const inputLang = createStore<InputLang | null>(null);
  */
 export function startInput(): () => void {
   if (!isNative) return () => {};
+  let live = true;
   let fresh = false;
   const off = taskbar.onInput((lang) => {
+    if (!live) return;
     fresh = true;
     inputLang.set(lang);
+  }, () => {
+    if (live) void taskbar.input().then((lang) => {
+      if (live && !fresh) inputLang.set(lang);
+    }, () => {});
   });
-  // The language before this page listened; a newer one may already be here.
-  void taskbar.input().then((lang) => {
-    if (!fresh) inputLang.set(lang);
-  }, () => {});
-  return off;
+  return () => { live = false; off(); };
 }

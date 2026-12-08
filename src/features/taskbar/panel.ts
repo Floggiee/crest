@@ -84,8 +84,16 @@ export function closePanel(): void {
 /** Tells the notch which tool the panel shows each time that changes (`bar://panel`), so it runs what the tool needs from it (reportedTool). The tray, the apps behind … and the quick panel need nothing from it and report as no tool. */
 export function startPanelReport(): void {
   let last: string | null = null;
+  let token: number | null = null;
   panel.subscribe(() => {
-    const key = reportedTool(panel.get()?.content);
+    const content = panel.get()?.content;
+    const next = content?.kind === "shell" ? content.token : null;
+    if (token !== next) {
+      if (token !== null) void taskbar.shellPanel(token, false).catch(() => {});
+      if (next !== null) void taskbar.shellPanel(next, true).catch(() => {});
+      token = next;
+    }
+    const key = reportedTool(content);
     if (key === last) return;
     last = key;
     void taskbar.panel(key);

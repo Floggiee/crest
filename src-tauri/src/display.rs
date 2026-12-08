@@ -89,6 +89,8 @@ pub struct DisplayState {
     hidden: AtomicBool,
     /// Shown for an indicator while the rules or the hotkey keep it hidden (`display_alert`); `sync` drops it on any change.
     revealed: AtomicBool,
+    /// The shell panel or the reveal shortcut temporarily shows and raises the notch.
+    shell_reveal: AtomicBool,
     /// Last behaviour the rules called for (Behavior as u8), for `display_screen`.
     behavior: AtomicU8,
     /// An app covers the notch's monitor in fullscreen right now, for `display_fullscreen`.
@@ -112,7 +114,11 @@ impl DisplayState {
     /// Hidden by the hotkey, or by a rule or the notch off, either only while the notch was not opened over it.
     fn hides(&self) -> bool {
         let read = |a: &AtomicBool| a.load(Ordering::Relaxed);
-        hidden_now(read(&self.user_hidden), read(&self.rule_hide), read(&self.island_off), read(&self.opened))
+        !read(&self.shell_reveal) && hidden_now(read(&self.user_hidden), read(&self.rule_hide), read(&self.island_off), read(&self.opened))
+    }
+
+    fn screen_behavior(&self) -> Behavior {
+        if self.shell_reveal.load(Ordering::Relaxed) { Behavior::Normal } else { behavior_from(self.behavior.load(Ordering::Relaxed)) }
     }
 }
 
@@ -376,7 +382,7 @@ fn follow(line: &mut f64, y: &mut f64, k: f64) {
 /// What the rules call for right now ("normal" | "line" | "hide"), for the frontend's start.
 #[tauri::command]
 pub fn display_screen(state: State<'_, DisplayState>) -> &'static str {
-    behavior_from(state.behavior.load(Ordering::Relaxed)).as_str()
+    state.screen_behavior().as_str()
 }
 
 /// Whether an app covers the notch's monitor in fullscreen right now, for the frontend's start (the event may have come before it listened).
@@ -468,6 +474,20 @@ pub fn display_raise(app: AppHandle) {
     restack(&app);
 }
 
+#[cfg(windows)]
+pub(crate) fn shell_reveal(app: &AppHandle, on: bool) {
+    let state = app.state::<DisplayState>();
+    let changed = state.shell_reveal.swap(on, Ordering::SeqCst) != on;
+    sync(app);
+    if on {
+        crate::taskbar::bar::raise(app);
+    }
+    restack(app);
+    if changed {
+        let _ = app.emit("notch://screen", state.screen_behavior().as_str());
+    }
+}
+
 /// Puts the window on top of the other topmost windows. `set_always_on_top(true)` does nothing on a window that is already topmost.
 #[cfg(windows)]
 pub(crate) fn raise_topmost(window: &WebviewWindow) {
@@ -494,7 +514,7 @@ pub(crate) fn restack(app: &AppHandle) {
     let state = app.state::<DisplayState>();
     let behind = state.config.lock().unwrap().behind;
     let revealed = state.revealed.load(Ordering::Relaxed);
-    let below = rests_below(behind, state.opened.load(Ordering::Relaxed), app.state::<HitState>().kept_open(), revealed);
+    let below = rests_below(behind, state.opened.load(Ordering::Relaxed), app.state::<HitState>().kept_open(), revealed || state.shell_reveal.load(Ordering::Relaxed));
     BEHIND.store(behind, Ordering::Relaxed);
     BOTTOM.store(below, Ordering::Relaxed);
     if let Some(window) = app.get_webview_window("notch") {
@@ -934,7 +954,7 @@ pub fn spawn(app: AppHandle, window: WebviewWindow) {
                 last_behavior = Some(behavior);
                 state.behavior.store(behavior as u8, Ordering::Relaxed);
                 state.rule_hide.store(behavior == Behavior::Hide, Ordering::Relaxed);
-                let _ = app.emit("notch://screen", behavior.as_str());
+                let _ = app.emit("notch://screen", state.screen_behavior().as_str());
                 sync(&app);
             }
             // With mirrors, the windows on another monitor answer for the mirror there, read like the notch's own screen.

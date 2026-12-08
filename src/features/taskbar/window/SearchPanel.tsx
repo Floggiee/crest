@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Calculator, Check, Clock, File, Folder, FolderOpen, GearSix, Globe, SlidersHorizontal, Sparkle, X, type Icon } from "../../../ui/iconset";
 import { Button, TextField } from "../../../ui/controls";
 import { english, locale, namesInEveryLanguage, t } from "../../../i18n";
@@ -64,7 +64,7 @@ function loadRecent(): Recent[] {
  * the selected one (search/run.ts), Ctrl+Enter its second action. Fixed in size, so it never jumps while the text changes; with no
  * text, what was run lately and examples to try, as lumabar's. What a setting changed shows under the field, with Rückgängig.
  */
-export function SearchPanel() {
+export function SearchPanel({ home }: { home?: { before: ReactNode; after: ReactNode } } = {}) {
   const s = settings.use();
   const engine = barEngine(s.productivity.search);
   const [query, setQuery] = useState("");
@@ -248,6 +248,7 @@ export function SearchPanel() {
 
   // The keys the field does not use itself: the list's, and Enter for the selected row.
   const onKey = (e: KeyboardEvent) => {
+    if (e.nativeEvent.isComposing) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       if (!hits.length) return;
@@ -263,9 +264,45 @@ export function SearchPanel() {
   };
 
   const tries = ["12*8.5", "100 usd to eur", "time in tokyo", t("Wetter"), `${t("Lautstärke")} 30`, `${t("Höhe")} 44`];
+  const searching = Boolean(query.trim());
+  const searchField = (
+    <div className="relative flex shrink-0 flex-col gap-2 overflow-clip rounded-[14px] bg-fill-2 p-2.5">
+      {s.taskbar.searchGlow && <SearchGlow />}
+      <div className="relative flex items-center gap-2" onKeyDown={onKey}>
+        <Sparkle size={14} weight="fill" className="shrink-0 text-accent material:text-primary" />
+        <TextField
+          value={query}
+          onChange={(v) => {
+            setQuery(v);
+            setOutcome(null);
+            chosen.current = null;
+            asking.current?.abort();
+            setThinking(false);
+          }}
+          placeholder={home ? t("Suchen oder öffnen") : t("Apps, Dateien, Widgets, Rechnungen, oder sag Crest, was es tun soll")}
+          width="flex-1"
+          autoFocus
+          invalid={!!outcome?.error}
+          list={(!home || searching) ? { id: "bar-search-results", active: sel >= 0 ? `bar-search-row-${sel}` : undefined } : undefined}
+        />
+      </div>
+      {(!home || searching) && (
+        <div className="relative flex items-center gap-2 ps-[22px]">
+          <span className="min-w-0 flex-1 truncate text-caption text-label-3">{t("In jeder Sprache schreiben")}</span>
+          <span onMouseDown={(e) => e.preventDefault()}>
+            <Button primary disabled={sel < 0} onClick={() => void run(sel)}>
+              {t("Ausführen")}
+            </Button>
+          </span>
+        </div>
+      )}
+    </div>
+  );
   return (
-    <div className="relative flex h-full flex-col gap-2 p-3" onKeyDownCapture={onKey}>
-      <button
+    <div className="relative flex h-full flex-col gap-2 p-3">
+      {home && !searching && home.before}
+      {home && searchField}
+      {!home && <button
         type="button"
         aria-label={t("Schließen")}
         className="pressable absolute top-2.5 right-2.5 z-10 flex h-7 w-7 items-center justify-center rounded-full text-label-3 hover:bg-fill-2 hover:text-label"
@@ -273,7 +310,8 @@ export function SearchPanel() {
         onClick={closePanel}
       >
         <X size={14} weight="bold" />
-      </button>
+      </button>}
+      {home && !searching ? home.after : (
       <div ref={list} id="bar-search-results" role="listbox" aria-label={t("Suchergebnisse")} className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
         {query.trim() ? (
           <>
@@ -347,39 +385,9 @@ export function SearchPanel() {
           </div>
         )}
       </div>
-      <div className="relative flex flex-col gap-2 overflow-clip rounded-[14px] bg-fill-2 p-2.5">
-        {/* Under the field and the footer, which come after it and so draw above it. */}
-        {s.taskbar.searchGlow && <SearchGlow />}
-        <div className="relative flex items-center gap-2">
-          <Sparkle size={14} weight="fill" className="shrink-0 text-accent material:text-primary" />
-          <TextField
-          value={query}
-          onChange={(v) => {
-            setQuery(v);
-            setOutcome(null);
-            chosen.current = null;
-            // New text: a question still out to Ask no longer fits it.
-            asking.current?.abort();
-            setThinking(false);
-          }}
-          placeholder={t("Apps, Dateien, Widgets, Rechnungen, oder sag Crest, was es tun soll")}
-          width="flex-1"
-          autoFocus
-          invalid={!!outcome?.error}
-          list={{ id: "bar-search-results", active: sel >= 0 ? `bar-search-row-${sel}` : undefined }}
-        />
-        </div>
-        <div className="relative flex items-center gap-2 ps-[22px]">
-          <span className="min-w-0 flex-1 truncate text-caption text-label-3">{t("In jeder Sprache schreiben")}</span>
-          {/* The field keeps the keyboard when Run is clicked. */}
-          <span onMouseDown={(e) => e.preventDefault()}>
-            <Button primary disabled={sel < 0} onClick={() => void run(sel)}>
-              {t("Ausführen")}
-            </Button>
-          </span>
-        </div>
-      </div>
-      <p role="status" className={`flex h-4 min-w-0 items-center gap-1.5 text-caption ${outcome?.error ? "text-red" : "text-label-3"}`}>
+      )}
+      {!home && searchField}
+      {(!home || searching) && <p role="status" className={`flex h-4 min-w-0 items-center gap-1.5 text-caption ${outcome?.error ? "text-red" : "text-label-3"}`}>
         {outcome?.done && <Check size={12} weight="bold" className="shrink-0" />}
         {thinking && <Sparkle size={12} weight="bold" className="shrink-0" />}
         <span className="truncate">{thinking ? t("Ask denkt nach…") : (outcome?.error ?? outcome?.done ?? "")}</span>
@@ -388,7 +396,7 @@ export function SearchPanel() {
             {t("Rückgängig")}
           </button>
         )}
-      </p>
+      </p>}
     </div>
   );
 }

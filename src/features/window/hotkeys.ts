@@ -3,8 +3,8 @@
 // ("KeyK", "Digit1", "F9", "Space"), joined by "+". The resize shortcut is its modifiers and "Arrows": the four arrow keys.
 // Pure (no DOM): parsing, recording from a key event, labels and conflicts. src-tauri/src/shell.rs registers them.
 
-export type HotkeyKind = "open" | "hide" | "resize" | "find" | "mic" | "search" | "todoDone";
-export const HOTKEY_KINDS: HotkeyKind[] = ["open", "hide", "resize", "find", "mic", "search", "todoDone"];
+export type HotkeyKind = "open" | "hide" | "resize" | "find" | "mic" | "search" | "todoDone" | "shellPanel" | "revealShell";
+export const HOTKEY_KINDS: HotkeyKind[] = ["open", "hide", "resize", "find", "mic", "search", "todoDone", "shellPanel", "revealShell"];
 
 const MODS = ["Ctrl", "Alt", "Shift", "Win"] as const;
 export type Mod = (typeof MODS)[number];
@@ -78,6 +78,7 @@ export function arrowModsAllowed(mods: Mod[]): boolean {
 
 /** The canonical text, or "" when unset or not allowed for this kind. */
 export function normalize(kind: HotkeyKind, text: string | null | undefined): string {
+  if (kind === "shellPanel" && text?.trim().toLowerCase() === "win") return "Win";
   const p = parse(text);
   if (!p) return "";
   if (kind === "resize") return p.key === ARROWS && arrowModsAllowed(p.mods) ? format(p) : "";
@@ -197,6 +198,7 @@ export function keyLabel(key: string, arrowsLabel = "Arrow keys"): string {
 
 /** The parts to show as keycaps, e.g. ["Ctrl", "Alt", "K"]; [] when unset. */
 export function keycaps(text: string, arrowsLabel?: string): string[] {
+  if (text === "Win") return ["Win"];
   const p = parse(text);
   return p ? [...p.mods, keyLabel(p.key, arrowsLabel)] : [];
 }

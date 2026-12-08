@@ -19,7 +19,7 @@ const same = (a: BarFit, b: BarFit) =>
  */
 export function useAppFit(
   bar: RefObject<HTMLElement | null>,
-  i: { zones: Record<Zone, BarItem[]>; shape: BarShape; size: number; scale: number; count: number; trayCount: number; primary: boolean; clockAll: boolean; glyphs: number; split: FitMeasure["split"] },
+  i: { zones: Record<Zone, BarItem[]>; shape: BarShape; size: number; scale: number; count: number; trayCount: number; primary: boolean; clockAll: boolean; glyphs: number; desktopWidth: number; split: FitMeasure["split"] },
 ): BarFit {
   const widths = useRef(new Map<string, number>());
   const scaled = useRef(i.scale);
@@ -39,6 +39,7 @@ export function useAppFit(
     const entries = (id: BarItem): FitEntry[] => {
       if (id === "apps") return [];
       if (id === "tray") return [...Array.from({ length: trayCount }, () => ({ id: "tray", w: slot, gives: "tray" as const })), { id: "tray-more", w: slot }];
+      if (id === "sys:desktops") return now.current.desktopWidth ? [{ id, w: now.current.desktopWidth, gives: "widget" }] : [];
       // A bar on another monitor draws neither widgets nor tool buttons, nor Windows widgets; the clock with clockAll.
       if ((isWidget(id) || isTool(id) || (isSys(id) && sysPrimaryOnly(id))) && !primary && !(id === "clock" && clockAll)) return [];
       const found = el.querySelectorAll<HTMLElement>(`[data-kind="${id}"]`);
@@ -65,7 +66,7 @@ export function useAppFit(
     const both = { ...next, hideW: next.hide.map((id) => widths.current.get(id) ?? 0) };
     setFit((f) => (same(f, both) ? f : both));
   }, [bar]);
-  const key = `${JSON.stringify(i.zones)}|${i.shape}|${i.size}|${i.scale}|${i.count}|${i.trayCount}|${i.primary}|${i.clockAll}|${i.glyphs}|${JSON.stringify(i.split)}`;
+  const key = `${JSON.stringify(i.zones)}|${i.shape}|${i.size}|${i.scale}|${i.count}|${i.trayCount}|${i.primary}|${i.clockAll}|${i.glyphs}|${i.desktopWidth}|${JSON.stringify(i.split)}`;
   useLayoutEffect(() => {
     now.current = i;
     measure();

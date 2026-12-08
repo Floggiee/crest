@@ -103,18 +103,18 @@ test("the tray can be added back like a widget", () => {
   assert.equal(addWidget(TASKBAR_DEFAULTS.zones, "tray", "left"), TASKBAR_DEFAULTS.zones);
 });
 
-test("Windows' buttons are the sixteen the bar knows, Windows widgets, the input language, privacy, the Recycle Bin, Eject and the hotspot on the main bar only, offered while off the bar", () => {
+test("Windows buttons are offered while off the bar, with some on the main bar only", () => {
   assert.equal(isSys("sys:search"), true);
   assert.equal(isSys("sys:nope"), false);
   assert.equal(isSys("search"), false);
   assert.equal(isSys("tool:notes"), false);
   assert.deepEqual((["sys:search", "sys:taskview", "sys:widgets", "sys:desktop", "sys:input", "sys:privacy"] as const).filter(sysPrimaryOnly), ["sys:widgets", "sys:input", "sys:privacy"]);
   const zones: Record<Zone, BarItem[]> = { left: ["sys:taskview"], center: ["start", "apps"], right: ["crest"] };
-  assert.deepEqual(addableSys(zones), ["sys:search", "sys:widgets", "sys:desktop", "sys:input", "sys:privacy", "sys:recycle", "sys:theme", "sys:keyboard", "sys:notifications", "sys:dnd", "sys:recent", "sys:searchbox", "sys:deskicons", "sys:eject", "sys:hotspot"]);
+  assert.deepEqual(addableSys(zones), ["sys:search", "sys:widgets", "sys:desktop", "sys:desktops", "sys:input", "sys:privacy", "sys:recycle", "sys:theme", "sys:keyboard", "sys:notifications", "sys:dnd", "sys:recent", "sys:searchbox", "sys:deskicons", "sys:eject", "sys:hotspot"]);
   for (const id of ["sys:recycle", "sys:eject", "sys:hotspot"] as const) assert.equal(sysPrimaryOnly(id), true, id);
   for (const id of ["sys:theme", "sys:keyboard", "sys:notifications", "sys:dnd", "sys:recent", "sys:searchbox", "sys:deskicons"] as const) assert.equal(sysPrimaryOnly(id), false, id);
   assert.deepEqual(addWidget(zones, "sys:desktop", "right").right, ["sys:desktop", "crest"]);
-  assert.deepEqual(addableSys({ left: ["sys:search", "sys:taskview", "sys:widgets"], center: ["sys:desktop"], right: ["sys:input", "sys:privacy", "sys:recycle", "sys:theme", "sys:keyboard", "sys:notifications", "sys:dnd", "sys:recent", "sys:searchbox", "sys:deskicons", "sys:eject", "sys:hotspot"] }), []);
+  assert.deepEqual(addableSys({ left: ["sys:search", "sys:taskview", "sys:widgets"], center: ["sys:desktop", "sys:desktops"], right: ["sys:input", "sys:privacy", "sys:recycle", "sys:theme", "sys:keyboard", "sys:notifications", "sys:dnd", "sys:recent", "sys:searchbox", "sys:deskicons", "sys:eject", "sys:hotspot"] }), []);
 });
 
 test("the privacy button polls only while on the bar, and shows the microphone, the camera and the location in that order", () => {
@@ -140,8 +140,9 @@ test("an input method's short name tells apart the ones that share a language (#
   // Latin names by their first word's first three letters, upper case as the language over it.
   assert.equal(methodShort("Microsoft Pinyin"), "PIN");
   assert.equal(methodShort("WeChat Input"), "WEC");
-  assert.equal(methodShort("Microsoft IME"), "MIC");
-  assert.equal(methodShort("Microsoft 입력기"), "MIC");
+  assert.equal(methodShort("Microsoft IME"), "IME");
+  assert.equal(methodShort("Microsoft -IME"), "IME");
+  assert.equal(methodShort("Microsoft 입력기"), "입력");
   assert.equal(methodShort(" Rime "), "RIM");
   assert.equal(methodShort(""), "");
 });

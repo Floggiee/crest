@@ -1,14 +1,17 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { content } from "../../../design/motion";
 import { t } from "../../../i18n";
 import { createStore } from "../../../lib/store";
 import { HEADER_HEIGHT } from "../../../notch/geometry";
 import { SlotScope, ToolScope, activeTool, headerSlot } from "../../../notch/header";
-import { sizeOverride } from "../../../notch/size";
+import { sizeExtra, sizeOverride } from "../../../notch/size";
 import { settings } from "../../../settings/store";
 import { ResizeHandles, useToolSize } from "../../window/panel";
-import { CLOCK_CALENDAR, TOOL_FALLBACK } from "../panelModel";
+import { CLOCK_CALENDAR, TOOL_FALLBACK, toolPanelSize } from "../panelModel";
+import { closePanel } from "../panel";
+import { LauncherView } from "../../launcher/LauncherView";
+import { SearchPanel } from "./SearchPanel";
 import { useBarEdge } from "./barEdge";
 import { CoverBackdrop, coverBackdrop } from "../../now-playing/CoverBackdrop";
 import { inkTheme } from "../../themes/store";
@@ -104,6 +107,44 @@ export function ToolPanel({ tool, resizable }: { tool: string; resizable?: boole
 
 /** The ids of the clock panel's two titles, which name it for screen readers. */
 export const CLOCK_TITLE_IDS = "bar-panel-notices-title bar-panel-calendar-title";
+const SHELL_SEARCH_HEIGHT = 96;
+const ShellOverview = lazy(() => import("../../overview/OverviewView").then(({ OverviewView }) => ({ default: OverviewView })));
+
+export function useShellPanelSections(load: boolean) {
+  const tabs = useTabs(load);
+  const overview = tabs?.findTab("overview");
+  const launcher = tabs?.findTab("launcher");
+  const override = sizeOverride.use();
+  const extra = sizeExtra.use();
+  // The tabs' default sizes are derived from settings and can change while the panel is open.
+  settings.use();
+  const overviewSize = useToolSize("overview", overview?.size ?? TOOL_FALLBACK);
+  const launcherSize = useToolSize("launcher", launcher?.size ?? { w: 520, h: 210 });
+  const overviewHeight = toolPanelSize(override?.tabId === "overview" ? override : {
+    ...overviewSize, h: overviewSize.h + (extra?.tabId === "overview" ? extra.h : 0),
+  }).h;
+  const launcherHeight = toolPanelSize(override?.tabId === "launcher" ? override : launcherSize).h;
+  return { overview, launcher, overviewHeight, launcherHeight,
+    size: { w: Math.max(overviewSize.w, launcherSize.w), h: overviewHeight + launcherHeight + SHELL_SEARCH_HEIGHT } };
+}
+
+export function ShellPanel() {
+  const { overview, launcher, overviewHeight, launcherHeight } = useShellPanelSections(true);
+  return (
+    <SearchPanel home={{
+      before: overview && (
+        <Half tab={overview} id="bar-panel-overview-title" height={overviewHeight} className="min-h-0 shrink">
+          <Suspense fallback={null}><ShellOverview showSearch={false} /></Suspense>
+        </Half>
+      ),
+      after: launcher && (
+        <Half tab={launcher} id="bar-panel-launcher-title" height={launcherHeight} className="min-h-0 shrink">
+          <LauncherView onLaunch={closePanel} />
+        </Half>
+      ),
+    }} />
+  );
+}
 
 /**
  * The main bar's clock's panel: Crest's Notices over its Calendar, the order Windows 11 has, each with its own title and header
@@ -126,7 +167,7 @@ export function ClockPanel() {
  * One half of the clock's panel: ToolPanel's header and body, with a header slot of its own. A half that `scrolls` can get shorter
  * than its view's empty state (CLOCK_NOTICES_MIN), which then scrolls instead of losing its top and its button.
  */
-function Half({ tab, id, className, height, scrolls }: { tab: NotchTab; id: string; className: string; height?: number; scrolls?: boolean }) {
+function Half({ tab, id, className, height, scrolls, children }: { tab: NotchTab; id: string; className: string; height?: number; scrolls?: boolean; children?: ReactNode }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   return (
     <div className={`flex flex-col ${className}`} style={{ height }}>
@@ -139,7 +180,9 @@ function Half({ tab, id, className, height, scrolls }: { tab: NotchTab; id: stri
       <div className={`relative min-h-0 flex-1 ${scrolls ? "overflow-y-auto [scrollbar-width:none]" : "overflow-clip"}`}>
         <div className="absolute inset-0">
           <SlotScope.Provider value={slot}>
-            <tab.View />
+            <ToolScope.Provider value={tab.id}>
+              {children ?? <tab.View />}
+            </ToolScope.Provider>
           </SlotScope.Provider>
         </div>
       </div>

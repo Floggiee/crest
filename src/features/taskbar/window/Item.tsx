@@ -240,7 +240,7 @@ const ProgressLine = memo(function ProgressLine({ p, at, side, width }: { p: Pro
 });
 
 /** A button's name on the screen's side of it, or what went wrong; never takes the pointer. */
-const Label = memo(function Label({ text, failed, rise, edge }: { text: string | null; failed: boolean; rise: number; edge: BarEdge }) {
+export const Label = memo(function Label({ text, failed, rise, edge }: { text: string | null; failed: boolean; rise: number; edge: BarEdge }) {
   return <AnimatePresence>{text !== null && <Bubble key={text} text={text} failed={failed} rise={rise} edge={edge} />}</AnimatePresence>;
 });
 

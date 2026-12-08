@@ -183,7 +183,9 @@ const SETTINGS_DENIED: &[&str] = &[
     "taskbar_auto_hide", "taskbar_slid", "taskbar_shell", "taskbar_windows_pins", "taskbar_tray_on", "taskbar_tray_click",
     "taskbar_settings", "taskbar_wifi_scan", "taskbar_wifi_allow", "taskbar_wifi_focus", "taskbar_wifi_connect", "taskbar_wifi_disconnect",
     "taskbar_bt_devices", "taskbar_preview", "taskbar_buttons", "taskbar_pin_window", "taskbar_launch_window", "taskbar_reveal", "taskbar_own_pins_keep",
-    "display_rescale", "taskbar_input", "taskbar_app_volume", "taskbar_spread", "taskbar_jump_list", "taskbar_jump_open", "taskbar_recent",
+    "display_rescale", "taskbar_input", "taskbar_input_options", "taskbar_input_select", "taskbar_input_mode", "taskbar_input_close",
+    "taskbar_desktops", "taskbar_switch_desktop", "taskbar_shell_panel", "taskbar_start_panel",
+    "taskbar_app_volume", "taskbar_spread", "taskbar_jump_list", "taskbar_jump_open", "taskbar_recent",
     "taskbar_keys", "taskbar_focus", "taskbar_recycle", "taskbar_recycle_do", "taskbar_all_desktops", "taskbar_window_menu", "taskbar_arrange",
     "taskbar_window_order", "taskbar_end_task", "taskbar_decor", "taskbar_decor_images", "taskbar_badges", "taskbar_disks", "taskbar_disk_open",
     "taskbar_disk_scan", "taskbar_disk_scan_stop", "screentime_set", "wallpaper_set", "wallpaper_step", "wallpaper_fit", "wallpaper_folder",
@@ -196,7 +198,7 @@ const SETTINGS_DENIED: &[&str] = &[
 /// glass with the power state that stops it in Energy saver (`status_seed`, read-only), its
 /// two ways to reach the notch (taskbar/panel.rs), its widgets' hello and calendar (taskbar/widgets.rs), its slide off the screen
 /// (`taskbar_slid`), Windows' Start, its Win+X menu, its quick settings, Task Manager, Search, Task view, its widgets, its
-/// input language switcher, Show desktop and the On-Screen Keyboard (`taskbar_shell`), the input language it shows (taskbar/input.rs), an app's volume from its button, some of its
+/// Show desktop and the On-Screen Keyboard (`taskbar_shell`), input layout selection and virtual desktops, an app's volume from its button, some of its
 /// settings pages (`taskbar_settings`), the tray's icons with their pictures and clicks, the badges and progress apps report
 /// (taskbar/taskband.rs) and the badges Store apps send (taskbar/badges.rs), the quick panel's Wi-Fi page (taskbar/wifi.rs) and its
 /// Bluetooth page (taskbar/bluetooth.rs), the window previews over an app's button (taskbar/preview.rs), the jump list of an
@@ -213,7 +215,7 @@ const TASKBAR_ALLOWED: &[&str] = &[
     "taskbar_tray", "taskbar_tray_images", "taskbar_tray_click", "taskbar_decor", "taskbar_decor_images", "taskbar_badges",
     "notch_open", "settings_window_open", "autostart_get", "autostart_set", "app_quit", "build_info", "crash_log", "taskbar_front",
     "taskbar_slid", "memory_low", "glass_live_supported", "glass_live_exclude", "glass_live_start", "glass_live_stop", "status_seed",
-    "taskbar_panel", "taskbar_ask", "taskbar_hello", "taskbar_calendar", "translate_status", "taskbar_shell", "taskbar_settings",
+    "taskbar_panel", "taskbar_shell_panel", "taskbar_start_panel", "taskbar_ask", "taskbar_hello", "taskbar_calendar", "translate_status", "taskbar_shell", "taskbar_settings",
     "calendar_open_link", "github_open_profile", "leetcode_open_profile", "discord_action", "usage_tokens",
     "stripe_open_dashboard", "cloudflare_open_dashboard", "map_tile",
     "notices_open_app", "notices_copy_code", "notices_icon",
@@ -226,7 +228,7 @@ const TASKBAR_ALLOWED: &[&str] = &[
     "audio_outputs", "audio_set_output", "brightness_get", "brightness_set", "focus_get", "focus_set", "quick_get", "quick_radio",
     "quick_dark", "quick_night_light", "mic_mute", "quick_power", "web_search", "web_search_browser",
     "taskbar_wifi_scan", "taskbar_wifi_allow", "taskbar_wifi_focus", "taskbar_wifi_connect", "taskbar_wifi_disconnect", "taskbar_bt_devices",
-    "taskbar_preview", "taskbar_buttons", "taskbar_pin_window", "taskbar_launch_window", "taskbar_reveal", "taskbar_input", "taskbar_app_volume",
+    "taskbar_preview", "taskbar_buttons", "taskbar_pin_window", "taskbar_launch_window", "taskbar_reveal", "taskbar_input", "taskbar_input_options", "taskbar_input_select", "taskbar_input_mode", "taskbar_input_close", "taskbar_desktops", "taskbar_switch_desktop", "taskbar_app_volume",
     "taskbar_jump_list", "taskbar_jump_open", "taskbar_recent", "taskbar_focus", "taskbar_recycle", "taskbar_recycle_do", "taskbar_window_menu", "taskbar_arrange",
     "taskbar_window_order", "taskbar_disks", "taskbar_disk_open", "taskbar_disk_scan", "taskbar_disk_scan_stop", "taskbar_eject",
     "taskbar_desktop_icons", "taskbar_desktop_icons_set", "taskbar_hotspot", "taskbar_hotspot_set", "taskbar_toggles", "taskbar_airplane_set", "taskbar_night_set", "taskbar_dnd_set",
@@ -380,6 +382,9 @@ pub fn run() {
     let builder = builder.manage(linux::system::SystemState::default());
     #[cfg(windows)]
     let builder = builder
+        // Tao's focused raw-input registration can keep WH_KEYBOARD_LL callbacks from
+        // reaching Crest while a WebView has focus (tauri-apps/wry#1761).
+        .device_event_filter(tauri::DeviceEventFilter::Always)
         .manage(mixer::MixerState::default())
         .manage(system::SystemState::default())
         .manage(resources::ResourcesState::default())
@@ -824,6 +829,9 @@ pub fn run() {
             #[cfg(windows)]
             taskbar::panel::taskbar_panel,
             #[cfg(windows)]
+            taskbar::summon::taskbar_shell_panel,
+            taskbar::summon::taskbar_start_panel,
+            #[cfg(windows)]
             taskbar::panel::taskbar_ask,
             #[cfg(windows)]
             taskbar::widgets::taskbar_hello,
@@ -881,6 +889,18 @@ pub fn run() {
             taskbar::badges::taskbar_badges,
             #[cfg(windows)]
             taskbar::input::taskbar_input,
+            #[cfg(windows)]
+            taskbar::input::taskbar_input_options,
+            #[cfg(windows)]
+            taskbar::input::taskbar_input_select,
+            #[cfg(windows)]
+            taskbar::input::taskbar_input_mode,
+            #[cfg(windows)]
+            taskbar::input::taskbar_input_close,
+            #[cfg(windows)]
+            taskbar::desktops::taskbar_desktops,
+            #[cfg(windows)]
+            taskbar::desktops::taskbar_switch_desktop,
             #[cfg(windows)]
             taskbar::tasks::taskbar_app_volume,
             #[cfg(windows)]
@@ -1116,6 +1136,7 @@ pub fn run() {
 /// the exit with it. A second run finds nothing left to do.
 #[cfg(windows)]
 fn on_exit(app: &AppHandle) {
+    taskbar::win_tap::set(false);
     // First, before a recording's finish can wait 5 s.
     taskbar::shutdown();
     notch_strip::shutdown();
@@ -1656,6 +1677,9 @@ mod tests {
         assert!(ok("notch", "taskbar_end_task") && !ok("taskbar", "taskbar_end_task") && !ok("settings", "taskbar_end_task"));
         // The input language is the bars' own: drawn by the main one, read by any as it starts.
         assert!(ok("taskbar-1", "taskbar_input") && ok("taskbar", "taskbar_input") && !ok("settings", "taskbar_input"));
+        for command in ["taskbar_input_options", "taskbar_input_select", "taskbar_input_mode", "taskbar_input_close", "taskbar_desktops", "taskbar_switch_desktop", "taskbar_shell_panel", "taskbar_start_panel"] {
+            assert!(ok("taskbar", command) && ok("taskbar-1", command) && !ok("settings", command) && !ok("timer", command), "{command}");
+        }
         // A wheel step on an app's button: the bars' own.
         assert!(ok("taskbar", "taskbar_app_volume") && ok("taskbar-1", "taskbar_app_volume") && !ok("settings", "taskbar_app_volume"));
         // Which monitors get a bar and which windows each lists: a setting, so the notch's alone.

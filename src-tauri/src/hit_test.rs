@@ -331,7 +331,7 @@ fn set_click_through(hwnd: isize, on: bool) {
 /// WebView inside the notch, the timer or a copy of the notch is another process's window. While Crest lets the pointer
 /// through, WindowFromPoint skips its click-through window and answers with the one below.
 #[cfg(windows)]
-fn under_pointer() -> Option<(isize, bool)> {
+pub(crate) fn under_pointer() -> Option<(isize, bool)> {
     use windows::Win32::Foundation::POINT;
     use windows::Win32::UI::WindowsAndMessaging::{GetAncestor, GetCursorPos, GetWindowThreadProcessId, WindowFromPoint, GA_ROOT};
     let (mut cursor, mut pid) = (POINT::default(), 0);
@@ -345,7 +345,7 @@ fn under_pointer() -> Option<(isize, bool)> {
 
 /// Whether any mouse button is held: the app under the pointer may be following a drag with any of them.
 #[cfg(windows)]
-fn button_down() -> bool {
+pub(crate) fn button_down() -> bool {
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON};
     [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON].iter().any(|key| unsafe { GetAsyncKeyState(key.0 as i32) } as u16 & 0x8000 != 0)
 }
@@ -485,9 +485,13 @@ pub fn spawn(app: AppHandle, window: WebviewWindow) {
             let zoned_near = poll_zoned(&app, &state, &mut zoned_inside);
             #[cfg(not(windows))]
             let zoned_near = f64::INFINITY;
+            #[cfg(windows)]
+            let input_open = crate::taskbar::input::menu_pointer(&app);
+            #[cfg(not(windows))]
+            let input_open = false;
             // Hidden by a rule or the hotkey: no notch to hit; show() sets `refresh` again.
             if crate::display::is_hidden(&app) {
-                far = zoned_near > FAR;
+                far = !input_open && zoned_near > FAR;
                 continue;
             }
             #[cfg(windows)]
@@ -512,7 +516,7 @@ pub fn spawn(app: AppHandle, window: WebviewWindow) {
             // triple click in focus mode).
             let pet = *state.pet.lock().unwrap();
             let near = rect.distance(x, y).min(pet.map_or(f64::INFINITY, |p| p.distance(x, y))).min(zoned_near);
-            far = !dragging && !was_down && near > FAR;
+            far = !input_open && !dragging && !was_down && near > FAR;
 
             if passthrough {
                 // Only count clicks (button edges), never swallow them.

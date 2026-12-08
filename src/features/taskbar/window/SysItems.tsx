@@ -12,6 +12,7 @@ import { recycleName, type SysId } from "../model";
 import { barShown, recycleBin } from "../store";
 import { HOTSPOT_EVERY, HOVER_GAP, deskIconsName, deskIconsNote, ejectName, hotspotName, hotspotNote, hotspotOpens } from "../toggles";
 import { DndButton } from "./DndButton";
+import { DesktopDots } from "./DesktopDots";
 import { readRemovables, removables } from "./EjectMenu";
 import { holdBriefly } from "./hold";
 import { Item, type ItemProps } from "./Item";
@@ -23,6 +24,7 @@ export const SYS_INFO: Record<SysId, { label: string; icon: Icon }> = {
   taskview: { label: "Aufgabenansicht", icon: Copy },
   widgets: { label: "Windows-Widgets", icon: SquaresFour },
   desktop: { label: "Desktop anzeigen", icon: Monitor },
+  desktops: { label: "Virtuelle Desktops", icon: Copy },
   input: { label: "Eingabesprache", icon: Translate },
   privacy: { label: "Datenschutzanzeigen", icon: Microphone },
   recycle: { label: "Papierkorb", icon: Trash },
@@ -63,7 +65,8 @@ export function SysButton({ id, item, dragged, onOpen, say }: {
   onOpen?: (anchor: HTMLElement, keyboard?: boolean) => void;
   say: (text: string, failed: boolean) => void;
 }) {
-  if (id === "input") return <InputButton item={item} dragged={dragged} />;
+  if (id === "input") return <InputButton item={item} dragged={dragged} onOpen={onOpen} />;
+  if (id === "desktops") return <DesktopDots item={item} dragged={dragged} say={say} />;
   if (id === "privacy") return <PrivacyButton item={item} dragged={dragged} />;
   if (id === "recycle") return <RecycleButton item={item} dragged={dragged} onOpen={onOpen} />;
   if (id === "theme") return <ThemeButton item={item} dragged={dragged} />;
@@ -164,28 +167,33 @@ export function SearchBoxFace({ k }: { k: number }) {
  * The input language, as Windows' indicator by the tray: the language over the region ("ITA" over "IT"), nothing while Windows has
  * one keyboard layout and it is not Chinese, Japanese or Korean. An input method other than a plain layout takes the region's place
  * by its short name ("ZHO" over "微信"), and its full name goes in the button's name and label: Microsoft Pinyin, WeChat Input, Rime
- * and Sogou share one layout (#99). It follows the window in front (taskbar/input.rs); a click opens Windows' switcher, as Win+Space.
+ * and Sogou share one layout (#99). It follows the window in front (taskbar/input.rs); a click opens Crest's keyboard selector.
  */
-function InputButton({ item, dragged }: { item: Omit<ItemProps, "onClick" | "children">; dragged: (e: { detail: number }) => boolean }) {
+function InputButton({ item, dragged, onOpen }: {
+  item: Omit<ItemProps, "onClick" | "children">;
+  dragged: (e: { detail: number }) => boolean;
+  onOpen?: (anchor: HTMLElement) => void;
+}) {
   useEffect(() => startInput(), []);
   const lang = inputLang.use();
   if (!lang) return null;
-  const name = lang.method ? t("Eingabesprache: {lang}, {method}", { lang: lang.lang, method: lang.method }) : t("Eingabesprache: {lang}", { lang: lang.lang });
+  const layout = lang.method ?? lang.variant;
+  const name = layout ? t("Eingabesprache: {lang}, {method}", { lang: lang.lang, method: layout }) : t("Eingabesprache: {lang}", { lang: lang.lang });
+  const variant = lang.variant?.split(/[(–-]/).at(-1)?.trim().replace(/\)$/, "");
   return (
     <Item
       {...item}
       name={name}
-      {...(lang.method && { hoverLabel: name })}
+      {...(layout && { hoverLabel: name })}
       magnify={undefined}
       onClick={(e) => {
         if (dragged(e)) return;
-        holdBriefly();
-        void taskbar.shell("input").catch(() => {});
+        onOpen?.(e.currentTarget);
       }}
     >
       <span aria-hidden className="block">
         <span className={LINE}>{lang.lang}</span>
-        <span className={LINE}>{lang.method ? methodShort(lang.method) : lang.region}</span>
+        <span className={LINE}>{lang.method ? methodShort(lang.method) : variant ? methodShort(variant) : lang.region}</span>
       </span>
     </Item>
   );

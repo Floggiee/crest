@@ -9,7 +9,7 @@ import { isZone } from "../clocks/zones";
 import { Select, SubSwitch, TextField } from "../../ui/controls";
 import { setMusic } from "../now-playing/music";
 import { shownIds } from "../usage/cards";
-import { CRYPTO_COINS, TOOL_BUTTONS, stockSymbol, variantOf, type SysItem, type ToolItem, type Zone } from "./model";
+import { CRYPTO_COINS, TOOL_BUTTONS, stockSymbol, variantOf, type StartMenu, type SysItem, type ToolItem, type Zone } from "./model";
 import { setTaskbar } from "./store";
 import { toolInfo } from "./toolInfo";
 import { addableSys, addableTools, addWidget, barWidgets, clockHasSeconds, isSys, isTool, isWidget, removeWidget, sysOf, toolOf, toolShown, type Removable } from "./widgets";
@@ -49,7 +49,17 @@ export function WidgetOptions({ id }: { id: Removable }) {
   const needs = widgetNeeds(s, zoned);
   const crypto = variantOf(s.taskbar.variants, "crypto");
   const switches =
-    id === "clock" ? (
+    id === "start" ? (
+      <Select<StartMenu>
+        value={s.taskbar.startMenu}
+        options={[
+          { value: "windows", label: t("Windows-Startmenü") },
+          { value: "crest", label: t("Crest-Startmenü") },
+        ]}
+        onChange={(startMenu) => setTaskbar({ startMenu })}
+        width="w-40"
+      />
+    ) : id === "clock" ? (
       clockHasSeconds(s.taskbar.variants, zoned) && <SubSwitch label={t("Sekunden")} checked={s.taskbar.clock.seconds} onChange={(seconds) => setTaskbar((cur) => ({ clock: { ...cur.clock, seconds } }))} />
     ) : id === "readings" ? (
       MAIN_READINGS.map((k) => (
@@ -122,7 +132,7 @@ export function StockField({ value }: { value: string }) {
 export function AddWidget({ zone }: { zone: Zone }) {
   const zones = settings.use().taskbar.zones;
   const on = barWidgets(zones);
-  const off: Exclude<Removable, ToolItem | SysItem>[] = PART_IDS.filter((id) => !on.includes(id));
+  const off: Exclude<Removable, "start" | ToolItem | SysItem>[] = PART_IDS.filter((id) => !on.includes(id));
   for (const id of ["tray", "status", "crest"] as const) if (!Object.values(zones).some((items) => items.includes(id))) off.push(id);
   if (!off.length) return null;
   return (
@@ -176,15 +186,19 @@ export function AddTool({ zone }: { zone: Zone }) {
 
 /** A zone's Add Windows button: Search, Task view, Windows widgets and Show desktop, those not on the bar (widgets.ts addableSys); the one picked goes where Add widget puts a widget. */
 export function AddSys({ zone }: { zone: Zone }) {
-  const offered = addableSys(settings.use().taskbar.zones);
+  const zones = settings.use().taskbar.zones;
+  const offered: { value: string; label: string }[] = addableSys(zones).map((id) => ({ value: id, label: t(SYS_INFO[sysOf(id)].label) }));
+  if (!Object.values(zones).some((items) => items.includes("start"))) {
+    offered.unshift({ value: "start", label: t("Startmenü") });
+  }
   if (!offered.length) return null;
   return (
     <Select<string>
       width="shrink-0"
       value=""
       menuMax={480}
-      options={offered.map((id) => ({ value: id, label: t(SYS_INFO[sysOf(id)].label) }))}
-      onChange={(id) => isSys(id) && setTaskbar((cur) => ({ zones: addWidget(cur.zones, id, zone) }))}
+      options={offered}
+      onChange={(id) => (id === "start" || isSys(id)) && setTaskbar((cur) => ({ zones: addWidget(cur.zones, id, zone) }))}
       trigger={{
         label: t("Windows-Schaltfläche hinzufügen"),
         menuWidth: 220,

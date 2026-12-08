@@ -198,6 +198,8 @@ const hotkeyLabel: Record<HotkeyKind, string> = {
   mic: "Mikrofon stummschalten",
   search: "Suche der Leiste öffnen",
   todoDone: "Nächstes To-do abhaken",
+  shellPanel: "Übersicht und Launcher öffnen",
+  revealShell: "Taskleiste und Notch einblenden",
 };
 const hotkeyHint: Record<HotkeyKind, string> = {
   open: "Öffnet und schließt die Notch von überall",
@@ -209,6 +211,8 @@ const hotkeyHint: Record<HotkeyKind, string> = {
   mic: "Schaltet das Standard-Mikrofon stumm und wieder ein, von überall",
   search: "Öffnet die Suche von Crests Leiste aus jeder App; ruht, solange eine App im Vollbild läuft",
   todoDone: "Hakt das nächste offene To-do im Widget „Nächstes To-do“ der Leiste als erledigt ab",
+  shellPanel: "Öffnet Übersicht und Launcher über der Taskleiste",
+  revealShell: "Holt Taskleiste und Notch kurz nach vorne",
 };
 const recordErrors: Record<RecordError, string> = {
   "need-modifier": isMac ? "Buchstaben und Ziffern brauchen Ctrl, Option oder Cmd; F1 bis F24 gehen allein" : isLinux ? "Buchstaben und Ziffern brauchen Strg, Alt oder Super; F1 bis F24 gehen allein" : "Buchstaben und Ziffern brauchen Strg, Alt oder Win; F1 bis F24 gehen allein",
@@ -218,6 +222,7 @@ const recordErrors: Record<RecordError, string> = {
 };
 
 function Shortcuts() {
+  const { shellPanelEnabled } = settings.use().behavior;
   return (
     <Group title={t("Tastenkürzel")}>
       <HotkeyRow kind="open" icon="keyboard" />
@@ -227,6 +232,15 @@ function Shortcuts() {
       <HotkeyRow kind="mic" icon="mic_off" />
       {!noWinApis && <HotkeyRow kind="search" icon="search" />}
       {!noWinApis && <HotkeyRow kind="todoDone" icon="check_circle" />}
+      {!noWinApis && (
+        <>
+          <Row icon="keyboard" label={t("Tastenkürzel für Übersicht und Launcher")}>
+            <Switch label={t("Tastenkürzel für Übersicht und Launcher")} checked={shellPanelEnabled} onChange={(on) => updateBehavior({ shellPanelEnabled: on })} />
+          </Row>
+          <HotkeyRow kind="shellPanel" icon="keyboard" />
+          <HotkeyRow kind="revealShell" icon="flip_to_front" />
+        </>
+      )}
       <ToolHotkeys />
     </Group>
   );
@@ -296,12 +310,14 @@ function shortcutHint(r: { error: RecordError | null; clash: Holder | null; stat
           : t("Das Tool ist aus; das Tastenkürzel wirkt, sobald du es einschaltest")
         : r.status === "in-use"
           ? t("Ein anderes Programm nutzt diese Kombination, sie ist nicht aktiv")
-          : r.status === "invalid"
+          : r.status === "unavailable"
+            ? t("Windows-Taste konnte nicht übernommen werden")
+            : r.status === "invalid"
             ? t("Nicht erkannt, bitte neu aufnehmen")
             : r.altGr
               ? t(isLinux ? "Strg+Alt ist auf vielen Tastaturen AltGr und tippt dann z. B. @ oder €; besser Umschalt oder Super dazunehmen" : "Strg+Alt ist auf vielen Tastaturen AltGr und tippt dann z. B. @ oder €; besser Umschalt oder Win dazunehmen")
               : fallback;
-  const warn = !!r.error || !!r.clash || !!r.off || r.status === "in-use" || r.status === "invalid" || r.altGr;
+  const warn = !!r.error || !!r.clash || !!r.off || r.status === "in-use" || r.status === "invalid" || r.status === "unavailable" || r.altGr;
   return <span className={warn ? "text-orange" : undefined}>{text}</span>;
 }
 
@@ -354,7 +370,9 @@ function HotkeyRow({ kind, icon }: { kind: HotkeyKind; icon: RowSymbol }) {
   // AltGr is a Windows and Linux key; a Mac types its characters with Option alone.
   const altGr = !isMac && altGrRisk(kind, value);
   const off =
-    kind === "todoDone" && value
+    (kind === "shellPanel" || kind === "revealShell") && !s.taskbar.enabled
+      ? t("Die Taskleiste ist aus; das Tastenkürzel wirkt, sobald du sie einschaltest")
+      : kind === "todoDone" && value
       ? !s.taskbar.enabled
         ? t("Die Taskleiste ist aus; das Tastenkürzel wirkt, sobald du sie einschaltest")
         : !barWidgets(s.taskbar.zones).includes("todo")
@@ -364,6 +382,11 @@ function HotkeyRow({ kind, icon }: { kind: HotkeyKind; icon: RowSymbol }) {
   return (
     <Row icon={icon} label={t(hotkeyLabel[kind])} hint={shortcutHint({ error: rec.error, clash, status, altGr, off }, t(hotkeyHint[kind]))}>
       <ShortcutBox rec={rec} value={value} name={t(hotkeyLabel[kind])} onClear={() => save("")} />
+      {kind === "shellPanel" && value !== "Win" && (
+        <button type="button" className="pressable rounded-lg bg-fill-2 px-2 py-1 text-caption text-label-2" onClick={() => save("Win")}>
+          {t("Windows-Taste verwenden")}
+        </button>
+      )}
     </Row>
   );
 }
