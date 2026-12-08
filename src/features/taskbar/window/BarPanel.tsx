@@ -95,7 +95,6 @@ function usePanelSize(shows: PanelContent, apps: number, widgets: number[], fold
   const page = quickPage.use();
   const disks = panelDisks.use();
   const scan = diskScan.use();
-  const shell = useShellPanelSections(shows.kind === "shell");
   if (shows.kind === "disks") return scan ? DISKS_SIZE(levelRows(scan.levels[scan.levels.length - 1]), true) : DISKS_SIZE((disks ?? barFeed.get().disks).length);
   if (shows.kind === "tray") return TRAY_SIZE(fitIcon(height, iconSize), (folded ? icons : splitTray(icons, trayShown).hidden).length);
   if (shows.kind === "apps") return TRAY_SIZE(fitIcon(height, iconSize), apps);
@@ -107,7 +106,6 @@ function usePanelSize(shows: PanelContent, apps: number, widgets: number[], fold
   if (shows.kind === "crypto") return CRYPTO_SIZE;
   if (shows.kind === "recycle") return RECYCLE_SIZE;
   if (shows.kind === "input") return { w: 340, h: 285 };
-  if (shows.kind === "shell") return shell.size;
   if (!tab) return null;
   // The notch's own rule (Notch.tsx): the tool's runtime request wins over the size it was given, an extra height rides on top of
   // that size, and both are held to the monitor.
@@ -153,13 +151,15 @@ function Panel({
   }, [bar, edge]);
 
   // A content whose size is not known yet keeps the size the panel had before it.
-  const asked = usePanelSize(open.content, apps.count, widgets.widths, folder?.count ?? 1);
+  const room = { w: view.width - 2 * PANEL_EDGE, h: view.height - view.off - PANEL_GAP - PANEL_EDGE };
+  const shell = useShellPanelSections(open.content.kind === "shell", room, zoom);
+  const toolSize = usePanelSize(open.content, apps.count, widgets.widths, folder?.count ?? 1);
+  const asked = shell?.size ?? toolSize;
   const kept = useRef(asked);
   if (asked) kept.current = asked;
   const natural = asked ?? kept.current;
-  const room = { w: view.width - 2 * PANEL_EDGE, h: view.height - view.off - PANEL_GAP - PANEL_EDGE };
   const clock = open.content.kind === "clock" ? fitClock(room, zoom) : null;
-  const size = clock ? clock.size : natural && fitPanel(natural, room, zoom);
+  const size = clock?.size ?? shell?.size ?? (natural && fitPanel(natural, room, zoom));
 
   // Its final box on screen, which the hit zone takes in full as soon as it opens and gives up as soon as it starts closing. While a
   // tray icon is dragged the zone is the whole window, or the window would let the pointer go as it left the panel.
@@ -325,8 +325,8 @@ function Panel({
                   animate={{ opacity: 1, transition: content.enter }}
                   exit={{ opacity: 0, transition: content.exit }}
                 >
-                  {open.content.kind === "shell" ? (
-                    <ShellPanel />
+                  {shell ? (
+                    <ShellPanel sections={shell} />
                   ) : open.content.kind === "input" ? (
                     <InputPanel />
                   ) : open.content.kind === "tray" ? (

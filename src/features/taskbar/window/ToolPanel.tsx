@@ -8,7 +8,8 @@ import { SlotScope, ToolScope, activeTool, headerSlot } from "../../../notch/hea
 import { sizeExtra, sizeOverride } from "../../../notch/size";
 import { settings } from "../../../settings/store";
 import { ResizeHandles, useToolSize } from "../../window/panel";
-import { CLOCK_CALENDAR, TOOL_FALLBACK, toolPanelSize } from "../panelModel";
+import { CLOCK_CALENDAR, fitShellPanel, TOOL_FALLBACK, toolPanelSize } from "../panelModel";
+import type { Size } from "../../window/panelSize";
 import { closePanel } from "../panel";
 import { LauncherView } from "../../launcher/LauncherView";
 import { SearchPanel } from "./SearchPanel";
@@ -107,29 +108,31 @@ export function ToolPanel({ tool, resizable }: { tool: string; resizable?: boole
 
 /** The ids of the clock panel's two titles, which name it for screen readers. */
 export const CLOCK_TITLE_IDS = "bar-panel-notices-title bar-panel-calendar-title";
-const SHELL_SEARCH_HEIGHT = 96;
 const ShellOverview = lazy(() => import("../../overview/OverviewView").then(({ OverviewView }) => ({ default: OverviewView })));
 
-export function useShellPanelSections(load: boolean) {
+export function useShellPanelSections(load: boolean, room: Size, zoom: number) {
   const tabs = useTabs(load);
   const overview = tabs?.findTab("overview");
   const launcher = tabs?.findTab("launcher");
   const override = sizeOverride.use();
   const extra = sizeExtra.use();
   // The tabs' default sizes are derived from settings and can change while the panel is open.
-  settings.use();
+  const { favorites, iconSize, names, hotkeys, hotkeyOffer } = settings.use().launcher;
   const overviewSize = useToolSize("overview", overview?.size ?? TOOL_FALLBACK);
   const launcherSize = useToolSize("launcher", launcher?.size ?? { w: 520, h: 210 });
+  if (!load) return null;
   const overviewHeight = toolPanelSize(override?.tabId === "overview" ? override : {
     ...overviewSize, h: overviewSize.h + (extra?.tabId === "overview" ? extra.h : 0),
   }).h;
-  const launcherHeight = toolPanelSize(override?.tabId === "launcher" ? override : launcherSize).h;
-  return { overview, launcher, overviewHeight, launcherHeight,
-    size: { w: Math.max(overviewSize.w, launcherSize.w), h: overviewHeight + launcherHeight + SHELL_SEARCH_HEIGHT } };
+  const picking = override?.tabId === "launcher";
+  const launcherPanel = toolPanelSize(picking ? { ...launcherSize, h: override.h } : launcherSize);
+  const grid = picking ? null : { count: favorites?.length ?? 0, iconSize, names, footer: !hotkeys && hotkeyOffer ? 32 : 18 };
+  const layout = fitShellPanel({ w: overviewSize.w, h: overviewHeight }, launcherPanel, grid, room, zoom);
+  return { overview, launcher, overviewHeight, ...layout };
 }
 
-export function ShellPanel() {
-  const { overview, launcher, overviewHeight, launcherHeight } = useShellPanelSections(true);
+export function ShellPanel({ sections }: { sections: NonNullable<ReturnType<typeof useShellPanelSections>> }) {
+  const { overview, launcher, overviewHeight, launcherHeight } = sections;
   return (
     <SearchPanel home={{
       before: overview && (

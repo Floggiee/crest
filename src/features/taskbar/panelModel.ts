@@ -1,7 +1,9 @@
 // The rules of the panel above Crest's bar: what it shows, which tools open in it, how big it is, and where an icon dragged onto
 // the bar lands. Pure, so they can be tested without the app around them.
 
-import { DOCK_HEIGHT } from "../../notch/geometry.ts";
+import { DOCK_HEIGHT, HEADER_HEIGHT } from "../../notch/geometry.ts";
+import { launcherCell, type LauncherIconSize } from "../launcher/apps.ts";
+import type { Size } from "../window/panelSize.ts";
 import type { SysId } from "./model.ts";
 
 /**
@@ -195,6 +197,31 @@ export const fitPanel = (size: { w: number; h: number }, room: { w: number; h: n
   w: Math.floor(Math.min(size.w, room.w / zoom)),
   h: Math.floor(Math.min(size.h, room.h / zoom)),
 });
+
+const SHELL_SEARCH_HEIGHT = 96;
+
+/** Grow Start for Launcher rows only from space left after its usual layout fits. */
+export function fitShellPanel(
+  overview: Size,
+  launcher: Size,
+  grid: { count: number; iconSize: LauncherIconSize; names: boolean; footer: number } | null,
+  room: Size,
+  zoom: number,
+): { size: Size; launcherHeight: number } {
+  const base = { w: Math.max(overview.w, launcher.w), h: overview.h + launcher.h + SHELL_SEARCH_HEIGHT };
+  const size = fitPanel(base, room, zoom);
+  if (!grid?.count || size.h < base.h) return { size, launcherHeight: launcher.h };
+
+  const cell = launcherCell(grid.iconSize, grid.names);
+  // LauncherView uses 16 px on either side and gaps of 4 px. The last tile adds apps.
+  const columns = Math.max(1, Math.floor((size.w - 32 + 4) / (cell.width + 4)));
+  const rows = Math.min(4, Math.ceil((grid.count + 1) / columns));
+  // A row has 14 px of padding, two 4 px gaps, a 16 px shortcut badge, and an optional 14 px name.
+  const tileHeight = cell.icon + 38 + (grid.names ? 14 : 0);
+  const preferred = HEADER_HEIGHT + 4 + 12 + grid.footer + rows * tileHeight + (rows - 1) * 4;
+  const extra = Math.max(0, Math.min(preferred - launcher.h, Math.floor(room.h / zoom) - base.h));
+  return { size: { w: size.w, h: size.h + extra }, launcherHeight: launcher.h + extra };
+}
 
 /** The clock's Calendar half at 100 %: the Calendar's own panel (its notch size, 560 x 340, less the tool bar), as the month needs all of it. */
 export const CLOCK_CALENDAR = { w: 560, h: 294 };

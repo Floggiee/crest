@@ -1,8 +1,33 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BAR_TOOLS, PANEL_TOOLS, PASSWORD_ROW, QUICK_PAGE_SIZE, QUICK_SIZE, quickChips, TRASH_ARM_MS, TRAY_SIZE, FOLDER_SIZE, folderCols, WIDGETS_SIZE, dragThreshold, dropSlot, fitPanel, gridSlot, opensInBar, pageAfter, panelKey, sameAnchor, sameContent, toolPanelSize, trashArmed, trashRest, withPanel, type PanelContent, CRYPTO_SIZE, DISKS_SIZE, CLOCK_CALENDAR, SEARCH_SIZE, fitClock, reportedTool, RECYCLE_SIZE, sysPanel, closes } from "./panelModel.ts";
+import { BAR_TOOLS, PANEL_TOOLS, PASSWORD_ROW, QUICK_PAGE_SIZE, QUICK_SIZE, quickChips, TRASH_ARM_MS, TRAY_SIZE, FOLDER_SIZE, folderCols, WIDGETS_SIZE, dragThreshold, dropSlot, fitPanel, fitShellPanel, gridSlot, opensInBar, pageAfter, panelKey, sameAnchor, sameContent, toolPanelSize, trashArmed, trashRest, withPanel, type PanelContent, CRYPTO_SIZE, DISKS_SIZE, CLOCK_CALENDAR, SEARCH_SIZE, fitClock, reportedTool, RECYCLE_SIZE, sysPanel, closes } from "./panelModel.ts";
 
 const tool = (id: string): PanelContent => ({ kind: "tool", tool: id });
+
+test("Start fits six launcher columns at the usual width and grows for the rows at its fitted width", () => {
+  const overview = { w: 520, h: 230 }, launcher = { w: 520, h: 164 };
+  const grid = { count: 11, iconSize: "medium", names: true, footer: 32 } as const;
+  assert.deepEqual(fitShellPanel(overview, launcher, grid, { w: 800, h: 800 }, 1), {
+    size: { w: 520, h: 578 }, launcherHeight: 252,
+  });
+  assert.deepEqual(fitShellPanel(overview, launcher, grid, { w: 496, h: 800 }, 1), {
+    size: { w: 496, h: 666 }, launcherHeight: 340,
+  });
+});
+
+test("Start grows Launcher only into spare height after fitting at the current scale", () => {
+  const overview = { w: 520, h: 230 }, launcher = { w: 520, h: 164 };
+  const grid = { count: 19, iconSize: "medium", names: true, footer: 32 } as const;
+  assert.deepEqual(fitShellPanel(overview, launcher, grid, { w: 650, h: 650 }, 1.25), {
+    size: { w: 520, h: 520 }, launcherHeight: 194,
+  });
+  assert.deepEqual(fitShellPanel(overview, launcher, grid, { w: 650, h: 500 }, 1.25), {
+    size: { w: 520, h: 400 }, launcherHeight: 164,
+  });
+  assert.deepEqual(fitShellPanel(overview, launcher, null, { w: 800, h: 800 }, 1), {
+    size: { w: 520, h: 490 }, launcherHeight: 164,
+  });
+});
 
 test("the thirteen widget tools open in the bar, and Wallpapers with the tools that run whole there", () => {
   for (const id of BAR_TOOLS) assert.equal(opensInBar(tool(id)), true, id);
