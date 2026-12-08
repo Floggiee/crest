@@ -2482,5 +2482,7 @@
  "Auch im Vollbild": "全画面でも",
  "Die Notch erscheint für die Pause über Vollbild-Apps; Bitte nicht stören hält sie dort nicht zurück": "全画面アプリの上にもノッチが休憩のために現れます。そこでは応答不可でも止まりません",
  "Aktualisierung": "更新間隔",
- "Werte in der geschlossenen Notch und auf der Leiste; automatisch alle 3 s, mit GPU alle 2 s": "閉じたノッチとバーの値。自動では 3 秒ごと、GPU ありでは 2 秒ごと"
+ "Werte in der geschlossenen Notch und auf der Leiste; automatisch alle 3 s, mit GPU alle 2 s": "閉じたノッチとバーの値。自動では 3 秒ごと、GPU ありでは 2 秒ごと",
+ "Immer ausblenden": "常に隠す",
+ "Auch wenn kein Fenster die Leiste berührt; sie kommt mit dem Zeiger am Rand zurück": "バーに触れているウィンドウがなくても隠します。ポインターを端に動かすと戻ります"
 }

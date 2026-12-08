@@ -1641,7 +1641,7 @@ export const taskbar = {
   /** Tells the notch the tool the bar's panel shows, or null once it closes or shows the tray, the apps or the quick panel. */
   panel: (open: string | null): Promise<void> => (isNative ? invoke("taskbar_panel", { open }) : Promise.resolve()),
   /** "Hide when a window touches it" on or off; only while it is on does Rust send each bar the window in front of its monitor. The notch only. */
-  autoHide: (on: boolean, activeOnly: boolean): Promise<void> => (isNative ? invoke("taskbar_auto_hide", { on, activeOnly }) : Promise.resolve()),
+  autoHide: (on: boolean, activeOnly: boolean, always: boolean): Promise<void> => (isNative ? invoke("taskbar_auto_hide", { on, activeOnly, always }) : Promise.resolve()),
   /** How many bars cannot slide away: their work area ends above the monitor's bottom edge, or another monitor lies below. 0 while the bar is off. The settings only. */
   slideBlocked: (): Promise<number> => (isNative ? invoke<number>("taskbar_slide_blocked") : Promise.resolve(0)),
   /** Whether a docked bar with auto-hide off can reserve its strip: false while another program stands in for Windows' taskbar. The settings only. */

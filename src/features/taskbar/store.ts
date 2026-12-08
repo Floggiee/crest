@@ -74,12 +74,12 @@ export function startTaskbar() {
       });
   };
   const sync = () => {
-    const { enabled, height, shape, pinned, autoHide, activeScreenOnly, allScreens, appsOn, position, allDesktops, endTask, keepClear } = settings.get().taskbar;
+    const { enabled, height, shape, pinned, autoHide, activeScreenOnly, hideAlways, allScreens, appsOn, position, allDesktops, endTask, keepClear } = settings.get().taskbar;
     const wantTray = trayOnBar(settings.get().taskbar.zones);
     // Outside the queue: a flag the display poll reads, which never waits for a bar to be built or taken down.
-    if (`${autoHide}|${activeScreenOnly}` !== hides) {
-      hides = `${autoHide}|${activeScreenOnly}`;
-      void taskbar.autoHide(autoHide, activeScreenOnly);
+    if (`${autoHide}|${activeScreenOnly}|${hideAlways}` !== hides) {
+      hides = `${autoHide}|${activeScreenOnly}|${hideAlways}`;
+      void taskbar.autoHide(autoHide, activeScreenOnly, hideAlways);
     }
     // Likewise, the other monitors' bars and which windows each lists: Rust takes the bars down or builds them and lists again.
     if (`${allScreens}|${appsOn}` !== spread) {

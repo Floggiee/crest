@@ -2482,5 +2482,7 @@
  "Auch im Vollbild": "في وضع ملء الشاشة أيضًا",
  "Die Notch erscheint für die Pause über Vollbild-Apps; Bitte nicht stören hält sie dort nicht zurück": "يظهر النوتش للاستراحة فوق تطبيقات ملء الشاشة؛ ولا يمنعه وضع عدم الإزعاج هناك",
  "Aktualisierung": "التحديث",
- "Werte in der geschlossenen Notch und auf der Leiste; automatisch alle 3 s, mit GPU alle 2 s": "القيم في النوتش المغلق وعلى الشريط؛ تلقائيًا كل 3 ث، وكل 2 ث مع GPU"
+ "Werte in der geschlossenen Notch und auf der Leiste; automatisch alle 3 s, mit GPU alle 2 s": "القيم في النوتش المغلق وعلى الشريط؛ تلقائيًا كل 3 ث، وكل 2 ث مع GPU",
+ "Immer ausblenden": "إخفاء دائمًا",
+ "Auch wenn kein Fenster die Leiste berührt; sie kommt mit dem Zeiger am Rand zurück": "حتى عندما لا تلمس أي نافذة الشريط؛ يعود عند وضع المؤشر على الحافة"
 }

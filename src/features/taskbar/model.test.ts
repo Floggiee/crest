@@ -79,6 +79,10 @@ test("any saved value becomes valid bar settings", () => {
   assert.equal(normalizeTaskbar({ enabled: true }).enabled, true);
   assert.equal(normalizeTaskbar({ autoHide: true }).autoHide, true);
   assert.equal(normalizeTaskbar({ autoHide: "yes" }).autoHide, false);
+  // Hidden only when a window touches it unless always is chosen (#185).
+  assert.equal(normalizeTaskbar({}).hideAlways, false);
+  assert.equal(normalizeTaskbar({ hideAlways: true }).hideAlways, true);
+  assert.equal(normalizeTaskbar({ hideAlways: "yes" }).hideAlways, false);
   // On unless switched off: settings saved before the switch keep the percentage they had.
   assert.equal(normalizeTaskbar({}).batteryPercent, true);
   assert.equal(normalizeTaskbar({ batteryPercent: false }).batteryPercent, false);

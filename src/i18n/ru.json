@@ -2482,5 +2482,7 @@
  "Auch im Vollbild": "И в полноэкранном режиме",
  "Die Notch erscheint für die Pause über Vollbild-Apps; Bitte nicht stören hält sie dort nicht zurück": "Чёлка появляется для перерыва поверх полноэкранных приложений; режим «Не беспокоить» там его не задерживает",
  "Aktualisierung": "Обновление",
- "Werte in der geschlossenen Notch und auf der Leiste; automatisch alle 3 s, mit GPU alle 2 s": "Значения в закрытой чёлке и на панели; автоматически каждые 3 с, с GPU каждые 2 с"
+ "Werte in der geschlossenen Notch und auf der Leiste; automatisch alle 3 s, mit GPU alle 2 s": "Значения в закрытой чёлке и на панели; автоматически каждые 3 с, с GPU каждые 2 с",
+ "Immer ausblenden": "Всегда скрывать",
+ "Auch wenn kein Fenster die Leiste berührt; sie kommt mit dem Zeiger am Rand zurück": "Даже когда ни одно окно не касается панели; она возвращается, когда указатель у края"
 }

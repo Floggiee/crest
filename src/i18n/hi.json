@@ -2482,5 +2482,7 @@
  "Auch im Vollbild": "फ़ुल स्क्रीन में भी",
  "Die Notch erscheint für die Pause über Vollbild-Apps; Bitte nicht stören hält sie dort nicht zurück": "ब्रेक के लिए नॉच फ़ुल स्क्रीन ऐप्स के ऊपर दिखता है; वहाँ परेशान न करें उसे नहीं रोकता",
  "Aktualisierung": "रीफ़्रेश",
- "Werte in der geschlossenen Notch und auf der Leiste; automatisch alle 3 s, mit GPU alle 2 s": "बंद नॉच और बार पर मान; स्वचालित में हर 3 सेकंड, GPU के साथ हर 2 सेकंड"
+ "Werte in der geschlossenen Notch und auf der Leiste; automatisch alle 3 s, mit GPU alle 2 s": "बंद नॉच और बार पर मान; स्वचालित में हर 3 सेकंड, GPU के साथ हर 2 सेकंड",
+ "Immer ausblenden": "हमेशा छिपाएँ",
+ "Auch wenn kein Fenster die Leiste berührt; sie kommt mit dem Zeiger am Rand zurück": "तब भी जब कोई विंडो बार को न छुए; पॉइंटर किनारे पर लाने पर यह लौट आता है"
 }

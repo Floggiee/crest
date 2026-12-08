@@ -2482,5 +2482,7 @@
  "Auch im Vollbild": "In full screen too",
  "Die Notch erscheint für die Pause über Vollbild-Apps; Bitte nicht stören hält sie dort nicht zurück": "The notch comes out for the break over fullscreen apps; Do not disturb doesn't hold it back there",
  "Aktualisierung": "Refresh",
- "Werte in der geschlossenen Notch und auf der Leiste; automatisch alle 3 s, mit GPU alle 2 s": "Readings in the closed notch and on the bar; automatic is every 3 s, every 2 s with the GPU"
+ "Werte in der geschlossenen Notch und auf der Leiste; automatisch alle 3 s, mit GPU alle 2 s": "Readings in the closed notch and on the bar; automatic is every 3 s, every 2 s with the GPU",
+ "Immer ausblenden": "Always hide",
+ "Auch wenn kein Fenster die Leiste berührt; sie kommt mit dem Zeiger am Rand zurück": "Even when no window touches the bar; it comes back with the pointer at the edge"
 }

@@ -40,6 +40,8 @@ use crate::display;
 static AUTO_HIDE: AtomicBool = AtomicBool::new(false);
 /// With it, "only on the screen in use": the other monitors' bars stay up (`may_slide`, #97).
 static ACTIVE_ONLY: AtomicBool = AtomicBool::new(false);
+/// Hidden whatever window is in front, while AUTO_HIDE is on (`slide_frame`, #185).
+static ALWAYS: AtomicBool = AtomicBool::new(false);
 /// What each bar was last sent, by label (`taskbar_front`). Held only to read or write it, never across an emit.
 static SENT: LazyLock<Mutex<HashMap<String, Option<Rect>>>> = LazyLock::new(Mutex::default);
 /// What the bars were last sent as `taskbar://hold`; false again once the option is off.
@@ -300,12 +302,18 @@ pub(crate) fn poll(app: &AppHandle, raw: HWND, foreground: HWND) {
     }
 }
 
-/// What a bar is sent while the option is on: the frame of the window in front of its monitor, in the bar's CSS px. None
-/// without one, and where the bar stays up (`stays_up`). The bar's place and scale are read as the pointer poll reads them
+/// The frame a bar slides away from: the window in front (`window`), or with "always" on the monitor itself, which touches the bar
+/// whatever is in front (#185). Pure.
+fn slide_frame(always: bool, monitor: RECT, window: Option<RECT>) -> Option<RECT> {
+    if always { Some(monitor) } else { window }
+}
+
+/// What a bar is sent while the option is on: the frame of the window in front of its monitor (or the monitor, `slide_frame`), in
+/// the bar's CSS px. None without one, and where the bar stays up (`stays_up`). The bar's place and scale are read as the pointer poll reads them
 /// (hit_test.rs `geometry`), never from the main thread.
 fn rect_for(ahead: Option<isize>, bar: HWND, monitor: isize, monitors: &[(isize, RECT, RECT)]) -> Option<Rect> {
-    let ahead = HWND(ahead? as _);
     let &(_, here, work) = monitors.iter().find(|&&(m, _, _)| m == monitor)?;
+    let frame = slide_frame(ALWAYS.load(Ordering::SeqCst), here, ahead.map(|w| display::frame_rect(HWND(w as _))))?;
     let f = |r| flip(super::bar::top(), r);
     let work = own_band_off(f(work), &reserve::strips().into_iter().map(f).collect::<Vec<_>>());
     if stays_up(f(here), work, &monitors.iter().map(|&(_, rect, _)| f(rect)).collect::<Vec<_>>()) {
@@ -315,7 +323,7 @@ fn rect_for(ahead: Option<isize>, bar: HWND, monitor: isize, monitors: &[(isize,
     unsafe { GetWindowRect(bar, &mut origin) }.ok()?;
     let dpi = unsafe { GetDpiForWindow(bar) };
     // The bar's px are its DPI times Windows' Text size (text_scale.rs).
-    (dpi > 0).then(|| in_bar(display::frame_rect(ahead), (origin.left, origin.top), f64::from(dpi) / 96.0 * crate::text_scale::get()))
+    (dpi > 0).then(|| in_bar(frame, (origin.left, origin.top), f64::from(dpi) / 96.0 * crate::text_scale::get()))
 }
 
 /// Sends each bar its rect when it differs from what it was last sent; the record keeps only the bars there are now. Nothing
@@ -368,11 +376,13 @@ fn sent() -> MutexGuard<'static, HashMap<String, Option<Rect>>> {
 /// Turns "hide when a window touches it" on or off, and with it "only on the screen in use" (`active_only`): the notch only, as
 /// it applies the bar's other settings. On a change of `on` the record is cleared, so the next poll sends every bar its rect
 /// again; a change of `active_only` changes the rects themselves, which the next poll sends.
+/// `always`: hidden whatever window is in front (`slide_frame`, #185); absent from an older page, off.
 #[tauri::command]
-pub fn taskbar_auto_hide(on: bool, active_only: bool) {
+pub fn taskbar_auto_hide(on: bool, active_only: bool, always: Option<bool>) {
     // Under the record's lock, so a poll that read the option before this never fills the record again after it.
     let mut sent = sent();
     ACTIVE_ONLY.store(active_only, Ordering::SeqCst);
+    ALWAYS.store(always.unwrap_or(false), Ordering::SeqCst);
     if AUTO_HIDE.swap(on, Ordering::SeqCst) != on {
         sent.clear();
         // Only posts to the taskbar thread, so the record's lock is fine.
@@ -475,6 +485,18 @@ mod tests {
         assert!(held(false, true, false)); // a window with no button, not Crest's
         assert!(!held(false, true, true)); // a Crest window
         assert!(!held(false, false, false)); // an app with a button, or the desktop
+    }
+
+    #[test]
+    fn always_hidden_a_bar_slides_away_with_or_without_a_window_in_front() {
+        let monitor = RECT { left: 0, top: 0, right: 1920, bottom: 1080 };
+        let window = RECT { left: 400, top: 200, right: 1200, bottom: 700 };
+        // #185: the monitor itself stands in for the window in front, so it always touches the bar.
+        assert_eq!(slide_frame(true, monitor, Some(window)), Some(monitor));
+        assert_eq!(slide_frame(true, monitor, None), Some(monitor));
+        // As today: the window in front, or nothing.
+        assert_eq!(slide_frame(false, monitor, Some(window)), Some(window));
+        assert_eq!(slide_frame(false, monitor, None), None);
     }
 
     #[test]

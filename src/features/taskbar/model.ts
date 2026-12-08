@@ -61,6 +61,8 @@ export interface TaskbarSettings {
   autoHide: boolean;
   /** With autoHide, only the bar of the screen where the app in front is slides away; the others stay (Rust front.rs `may_slide`, #97). */
   activeScreenOnly: boolean;
+  /** With autoHide: hidden whatever window is in front, up only for the pointer and what holds it (#185); off, only while a window touches it. */
+  hideAlways: boolean;
   /** How the auto-hidden bar goes and comes back: it slides, or it slides and fades (#110). */
   hideMotion: "slide" | "fade";
   /** Windows minimized and restored from the bar go into their button and come out of it with macOS's Genie (src-tauri taskbar/genie); Windows' own animation stays on for the rest (#146). */
@@ -165,6 +167,7 @@ export const TASKBAR_DEFAULTS: TaskbarSettings = {
   enabled: false,
   autoHide: false,
   activeScreenOnly: false,
+  hideAlways: false,
   hideMotion: "slide",
   windowAnimation: "off",
   magnify: true,
@@ -327,6 +330,7 @@ export function normalizeTaskbar(v: unknown): TaskbarSettings {
     enabled: s.enabled === true,
     autoHide: s.autoHide === true,
     activeScreenOnly: s.activeScreenOnly === true,
+    hideAlways: s.hideAlways === true,
     hideMotion: s.hideMotion === "fade" ? "fade" : "slide",
     // Scale was tried and dropped (1/12): a saved Scale is Genie.
     windowAnimation: s.windowAnimation === "genie" || s.windowAnimation === "scale" ? "genie" : "off",

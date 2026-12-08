@@ -72,7 +72,7 @@ export function TaskbarSwitch() {
 
 /** Taskbar → General: the bar on or off, whether it slides away when a window touches it, what a double click beside its buttons does, and where the system icons it leaves out are. */
 export function TaskbarGeneral() {
-  const { enabled, autoHide, activeScreenOnly, hideMotion, windowAnimation, shape, emptyDouble, flashing, wheelVolume, batteryPercent, statusIcons, allScreens, appsOn, clockAll, winKeys } = settings.use().taskbar;
+  const { enabled, autoHide, activeScreenOnly, hideAlways, hideMotion, windowAnimation, shape, emptyDouble, flashing, wheelVolume, batteryPercent, statusIcons, allScreens, appsOn, clockAll, winKeys } = settings.use().taskbar;
   // Bars that stay up with auto-hide on (Rust front.rs `stays_up`), read as the page opens and when the switch changes.
   const [blocked, setBlocked] = useState(0);
   useEffect(() => void taskbar.slideBlocked().then(setBlocked, () => {}), [autoHide]);
@@ -123,6 +123,11 @@ export function TaskbarGeneral() {
       >
         <Switch label={t("Automatisch ausblenden")} checked={autoHide} onChange={(on) => setTaskbar({ autoHide: on })} />
       </Row>
+      {autoHide && (
+        <Row icon="visibility_off" label={t("Immer ausblenden")} hint={t("Auch wenn kein Fenster die Leiste berührt; sie kommt mit dem Zeiger am Rand zurück")}>
+          <Switch label={t("Immer ausblenden")} checked={hideAlways} onChange={(on) => setTaskbar({ hideAlways: on })} />
+        </Row>
+      )}
       {autoHide && allScreens && (
         <Row
           icon="desktop_windows"

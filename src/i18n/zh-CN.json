@@ -2482,5 +2482,7 @@
  "Auch im Vollbild": "全屏时也显示",
  "Die Notch erscheint für die Pause über Vollbild-Apps; Bitte nicht stören hält sie dort nicht zurück": "刘海会在全屏应用上方为休息提醒出现；在那里勿扰模式不会拦住它",
  "Aktualisierung": "刷新",
- "Werte in der geschlossenen Notch und auf der Leiste; automatisch alle 3 s, mit GPU alle 2 s": "收起的刘海和任务栏上的数值；自动为每 3 秒，有 GPU 时每 2 秒"
+ "Werte in der geschlossenen Notch und auf der Leiste; automatisch alle 3 s, mit GPU alle 2 s": "收起的刘海和任务栏上的数值；自动为每 3 秒，有 GPU 时每 2 秒",
+ "Immer ausblenden": "始终隐藏",
+ "Auch wenn kein Fenster die Leiste berührt; sie kommt mit dem Zeiger am Rand zurück": "即使没有窗口碰到任务栏也隐藏；指针移到边缘时它会回来"
 }

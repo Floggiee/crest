@@ -2482,5 +2482,7 @@
  "Auch im Vollbild": "Anche a schermo intero",
  "Die Notch erscheint für die Pause über Vollbild-Apps; Bitte nicht stören hält sie dort nicht zurück": "La notch compare per la pausa sopra le app a schermo intero; lì Non disturbare non la blocca",
  "Aktualisierung": "Aggiornamento",
- "Werte in der geschlossenen Notch und auf der Leiste; automatisch alle 3 s, mit GPU alle 2 s": "Valori nella notch chiusa e sulla barra; automatico ogni 3 s, ogni 2 s con la GPU"
+ "Werte in der geschlossenen Notch und auf der Leiste; automatisch alle 3 s, mit GPU alle 2 s": "Valori nella notch chiusa e sulla barra; automatico ogni 3 s, ogni 2 s con la GPU",
+ "Immer ausblenden": "Nascondi sempre",
+ "Auch wenn kein Fenster die Leiste berührt; sie kommt mit dem Zeiger am Rand zurück": "Anche quando nessuna finestra tocca la barra; torna col puntatore sul bordo"
 }
