@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { compactRate, compactWatts, driveSizes, duration, ghz, processMemory, processShare, publicIpOf, rate as formatRate, watts } from "./format.ts";
-import { netRates, rate } from "./rates.ts";
+import { firstSample, netRates, rate } from "./rates.ts";
 import { SteadyRanking } from "./ranking.ts";
 import { SteadyZones, diskLevel, fromKelvin, pickZone, plausible, tempLevel } from "./temps.ts";
 import { memoryLevel, nextGpu, ofRate, otherGpus, ofShare, pickGpu, schemeColor } from "./levels.ts";
@@ -20,6 +20,13 @@ test("rates from cumulative counters", () => {
   assert.equal(netRates(null, { at: 1, net: [1, 1] }), null);
   assert.equal(netRates({ at: 0, net: [5, 5] }, { at: 1000, net: [1, 9] }), null);
   assert.equal(netRates({ at: 0, net: null }, { at: 1000, net: [1, 9] }), null);
+});
+
+test("the first sample after a pause asks for a second read soon, so the rate is not missing for a whole rhythm (#194)", () => {
+  assert.equal(firstSample(null, { at: 0, net: [1, 1] }), true);
+  assert.equal(firstSample({ at: 0, net: null }, { at: 500, net: [1, 1] }), true);
+  assert.equal(firstSample({ at: 0, net: [0, 0] }, { at: 500, net: [1, 1] }), false, "a second sample already gives the rate");
+  assert.equal(firstSample(null, { at: 0, net: null }), false, "no counters, nothing to wait for");
 });
 
 test("formatting", () => {

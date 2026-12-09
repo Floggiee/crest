@@ -8,13 +8,13 @@ import { onBarShows } from "../taskbar/barPanels";
 import { variantOf } from "../taskbar/model";
 import { systemWant } from "../taskbar/systemWidgets";
 import { fullscreen, gamingLive } from "./gaming";
-import { historySteps } from "./interval";
+import { addGpuLines, filled, historySteps } from "./interval";
 import { shownLoads } from "../../notch/row/parts";
 import { buildBattery, discharge, type BatterySample } from "./battery";
 import { pickGpu } from "./levels";
 import { resolvePower, type PowerSample } from "./power";
 import { SteadyRanking } from "./ranking";
-import { netRates, type NetSample } from "./rates";
+import { FIRST_RATE_MS, firstSample, netRates, type NetSample } from "./rates";
 import { groupDrives, type Drive } from "./storage";
 import { plausible, SteadyZones } from "./temps";
 import { addTemps, fansOf, NO_FANS, NO_TEMPS, TEMP_STEP_MS, type Fans, type TempLine } from "./thermals";
@@ -27,6 +27,8 @@ export type SystemKey = "cpu" | "mem" | "gpu" | "ping" | "down" | "up" | "power"
 export interface SystemState {
   stats: SystemStats | null;
   history: Record<SystemKey, number[]>;
+  /** Every adapter's minute by key, for the GPUs shown besides the picked one, whose line is `history.gpu` (#194). */
+  gpuLines: Record<string, number[]>;
   /** Counts polls (restarts the history's glide animation). */
   tick: number;
   /** The adapter shown (settings.system.gpu, else the one with most VRAM). */
@@ -69,6 +71,7 @@ const emptyHistory = (): Record<SystemKey, number[]> => ({ cpu: [], mem: [], gpu
 export const system = createStore<SystemState>({
   stats: null,
   history: emptyHistory(),
+  gpuLines: {},
   tick: 0,
   gpu: null,
   net: null,
@@ -90,6 +93,8 @@ const GPU_MS = 2000;
 const BACKGROUND_MS = 3000;
 
 let timer: ReturnType<typeof setInterval> | null = null;
+/** The second read soon after the first one after a pause, for the network rate (rates.ts firstSample). */
+let quick: ReturnType<typeof setTimeout> | null = null;
 /** Mounted views that show the values (see `useSystemShown`), plus one while a bar's panel shows Hardware (startSystemPolling). */
 const shown = createStore(0);
 /** The pointer is over the process list: rows keep their rank. */
@@ -129,6 +134,7 @@ function poll(ms: number, full: boolean, gpuRhythm: boolean) {
 
     const netSample: NetSample = { at: raw.at, net: raw.net };
     const net = want.net ? netRates(lastNet, netSample) : null;
+    if (want.net && firstSample(lastNet, netSample) && !quick) quick = setTimeout(() => ((quick = null), poll(ms, full, gpuRhythm)), FIRST_RATE_MS);
     lastNet = want.net ? netSample : null;
     const zone = want.temps ? (zones.choose(raw.zones, raw.at / 1000)?.celsius ?? null) : null;
     const same = (n: { name: string }) => gpu != null && n.name !== "" && (n.name.includes(gpu.name) || gpu.name.includes(n.name));
@@ -154,11 +160,7 @@ function poll(ms: number, full: boolean, gpuRhythm: boolean) {
       const { stats, history: h, tick } = cur;
       const mem = (next.memUsed / next.memTotal) * 100;
       // Linear from the previous value, so a slow poll still adds one value per second.
-      const fill = (prev: number[], v: number) => {
-        const from = prev.at(-1);
-        if (steps === 1 || from === undefined || Number.isNaN(from)) return Array<number>(steps).fill(v);
-        return Array.from({ length: steps }, (_, i) => from + ((v - from) * (i + 1)) / steps);
-      };
+      const fill = (prev: number[], v: number) => filled(prev, v, steps);
       const push = (prev: number[], values: number[]) => [...prev, ...values].slice(-HISTORY);
       const gaps = Array<number>(steps).fill(Number.NaN);
       const add = (prev: number[], v: number | null | undefined, read: boolean) => push(prev, read ? fill(prev, v ?? Number.NaN) : gaps);
@@ -182,6 +184,7 @@ function poll(ms: number, full: boolean, gpuRhythm: boolean) {
         // Without a read the line stays, and the next read fills the buckets passed with gaps.
         tempLine: want.temps ? addTemps(gpuMoved ? { ...cur.tempLine, gpu: cur.tempLine.gpu.map(() => null) } : cur.tempLine, raw.at, cpuTemp, gpuTemp) : cur.tempLine,
         fans,
+        gpuLines: addGpuLines(cur.gpuLines, counted ? (raw.gpus ?? []) : [], steps, HISTORY),
         history: {
           cpu: push(h.cpu, fill(h.cpu, next.cpu)),
           mem: push(h.mem, fill(h.mem, mem)),
@@ -234,7 +237,8 @@ let applied = "";
 function apply() {
   if (!wanted()) {
     if (timer) clearInterval(timer);
-    timer = null;
+    if (quick) clearTimeout(quick);
+    timer = quick = null;
     applied = "";
     return;
   }
@@ -242,6 +246,8 @@ function apply() {
   const key = `${ms}|${full}|${gpu}|${Object.values(rowWant()).join()}|${settings.get().system.gpu}#${settings.get().system.gpuIndex}`;
   if (timer && applied === key) return;
   if (timer) clearInterval(timer);
+  if (quick) clearTimeout(quick);
+  quick = null;
   // Switching rhythm: fresh values right away, not after the next tick.
   poll(ms, full, gpu);
   timer = setInterval(() => poll(ms, full, gpu), ms);
