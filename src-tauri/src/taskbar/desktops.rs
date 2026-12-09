@@ -4,6 +4,7 @@
 use std::ffi::c_void;
 use std::mem::size_of;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -28,6 +29,11 @@ const EXPLORER: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Explorer
 const DESKTOPS: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops");
 static WATCH: Mutex<Option<(isize, JoinHandle<()>)>> = Mutex::new(None);
 static SWITCHING: Mutex<()> = Mutex::new(());
+static ANIMATE: AtomicBool = AtomicBool::new(true);
+
+pub(super) fn set_animation(on: bool) {
+    ANIMATE.store(on, Ordering::Relaxed);
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Desktop {
@@ -171,11 +177,11 @@ fn manager(api: &DesktopApi) -> Option<IUnknown> {
 }
 
 /// Returns None before a switch can be attempted, so only that case can use a shortcut fallback.
-fn switch_direct(target: GUID) -> Option<Result<(), String>> {
+fn switch_direct(target: GUID, animated: bool) -> Option<Result<(), String>> {
     let api = desktop_api(crate::terminal::windows_build())?;
     let manager = manager(&api)?;
     let desktop = desktop_object(&manager, &api, target)?;
-    let slot = if api.animated && animation_enabled() { 22 } else { 9 };
+    let slot = if api.animated && animated { 22 } else { 9 };
     let raw = manager.as_raw();
     let result = unsafe {
         let address = vtable_slot(&manager, slot);
@@ -230,9 +236,14 @@ fn switch_to(target: String) -> Result<(), String> {
     if target == current {
         return Ok(());
     }
-    if let Some(result) = crate::launcher::on_sta(move || switch_direct(target)).flatten() {
+    let animated = ANIMATE.load(Ordering::Relaxed);
+    let system_animates = animation_enabled();
+    if let Some(result) = crate::launcher::on_sta(move || switch_direct(target, animated && system_animates)).flatten() {
         result?;
     } else {
+        if !animated && system_animates {
+            return Err("unavailable".into());
+        }
         let (latest, active) = read_ids().ok_or("unavailable")?;
         if active == target {
             return Ok(());
@@ -263,6 +274,28 @@ fn switch_to(target: String) -> Result<(), String> {
         thread::sleep(Duration::from_millis(32));
     }
     Err("refused".into())
+}
+
+/// Windows can foreground a window on another desktop by itself. Use the same
+/// animated switch as the widget first, on builds with that COM entry point.
+pub(super) fn animate_to_window(hwnd: HWND) {
+    if !ANIMATE.load(Ordering::Relaxed) || !animation_enabled()
+        || !desktop_api(crate::terminal::windows_build()).is_some_and(|api| api.animated)
+    {
+        return;
+    }
+    let hwnd = hwnd.0 as isize;
+    let target = crate::launcher::on_sta(move || {
+        let manager: IVirtualDesktopManager = unsafe { CoCreateInstance(&VirtualDesktopManager, None, CLSCTX_ALL) }.ok()?;
+        let hwnd = HWND(hwnd as _);
+        if unsafe { manager.IsWindowOnCurrentVirtualDesktop(hwnd) }.ok()?.as_bool() {
+            return None;
+        }
+        unsafe { manager.GetWindowDesktopId(hwnd) }.ok()
+    }).flatten();
+    if let Some(target) = target {
+        let _ = switch_to(id(&target));
+    }
 }
 
 #[tauri::command]

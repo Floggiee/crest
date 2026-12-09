@@ -5,7 +5,17 @@ import { PART_IDS, partTool, type PartId } from "../../notch/row/parts.ts";
 import { ICON, SYS_IDS, TASKBAR_DEFAULTS, TOOL_BUTTONS, WIDGET_VARIANTS, fitIcon, isObj, variantOf, type BarItem, type SysId, type SysItem, type TaskbarSettings, type ToolItem, type WidgetVariants, type Zone } from "./model.ts";
 import { opensInBar } from "./panelModel.ts";
 import type { BarLook } from "./look.ts";
-import type { PrivacyState } from "../../platform/services.ts";
+import type { InputOption, PrivacyState } from "../../platform/services.ts";
+
+/** Win+Space goes both ways. A legacy layout-only shortcut stays within the current language. */
+export function nextInput(choices: readonly InputOption[], id: string, step: number): string {
+  const language = (profile: string) => parseInt(profile.split(":")[0].slice(-4), 16) & 0x3ff;
+  const offered = step === 2 ? choices.filter((choice) => language(choice.id) === language(id)) : choices;
+  if (!offered.length) return id;
+  const index = offered.findIndex((choice) => choice.id === id);
+  if (index < 0) return (step < 0 ? offered.at(-1) : offered[0])?.id ?? id;
+  return offered[(index + Math.sign(step) + offered.length) % offered.length]?.id ?? id;
+}
 
 /** What the settings take off the bar and put back like a widget: the widgets, the tray, Stato, the Crest button, the tool buttons and Windows' buttons. */
 export type Removable = PartId | "start" | "tray" | "status" | "crest" | ToolItem | SysItem;

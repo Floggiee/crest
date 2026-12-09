@@ -1501,6 +1501,7 @@ export type InputOption = { id: string; language: string; name: string };
 export type InputFeatureState = { id: string; state: unknown };
 export type InputOptions = {
   token: number;
+  current: string;
   choices: InputOption[];
   mode: { open: boolean | null; roman: boolean | null } | null;
   feature: InputFeatureState | null;
@@ -1607,6 +1608,10 @@ export const taskbar = {
   closeInput: (token: number): Promise<void> => invoke("taskbar_input_close", { token }),
   onInputOutside(handler: (token: number) => void): () => void {
     const off = getCurrentWebviewWindow().listen<number>("taskbar://input-outside", (e) => handler(e.payload));
+    return () => void off.then((f) => f()).catch(() => {});
+  },
+  onInputCycle(handler: (step: number) => void): () => void {
+    const off = getCurrentWebviewWindow().listen<number>("taskbar://input-cycle", (e) => handler(e.payload));
     return () => void off.then((f) => f()).catch(() => {});
   },
   desktops: (): Promise<VirtualDesktops | null> => isNative ? invoke("taskbar_desktops") : Promise.resolve(null),
@@ -1738,7 +1743,7 @@ export const taskbar = {
     return () => void off.then((f) => f());
   },
   /** Whether the bars list the windows of every virtual desktop. The notch only. */
-  allDesktops: (on: boolean): Promise<void> => (isNative ? invoke("taskbar_all_desktops", { on }) : Promise.resolve()),
+  allDesktops: (on: boolean, animated: boolean): Promise<void> => (isNative ? invoke("taskbar_all_desktops", { on, animated }) : Promise.resolve()),
   /** Whether Rust lets a bar end an app (End task in the app menu). The notch only. */
   endTask: (on: boolean): Promise<void> => (isNative ? invoke("taskbar_end_task", { on }) : Promise.resolve()),
   /** The Recycle Bin's count, null when Windows could not say; `fresh` reads the bin again first (recycle.rs). A sample in the dev server. */
@@ -2209,6 +2214,7 @@ export interface HotkeyConfig {
   /** Complete the bar's Next to-do objective: only while the bar and Next to-do widget are on. */
   todoDone: string;
   shellPanel: string;
+  inputSwitcher: boolean;
   revealShell: string;
   /** The tools' own shortcuts: each opens the notch on its tool (shell.rs). */
   tools: { id: string; keys: string }[];

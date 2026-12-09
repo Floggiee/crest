@@ -94,6 +94,20 @@ fn foreground() -> Option<Target> {
     last.filter(|target| target.valid())
 }
 
+pub(super) fn cycle_picker(app: &AppHandle, step: i32) {
+    if !bar::ready() {
+        return;
+    }
+    let foreground = unsafe { GetForegroundWindow() };
+    let bars: Vec<_> = super::screens::all().into_iter()
+        .map(|(label, hwnd)| (label, super::tasks::monitor_of(HWND(hwnd as _)))).collect();
+    let Some(label) = super::keys::target(super::tasks::monitor_of(foreground), &bars) else { return };
+    if !bar::shown(&label) {
+        super::summon::trigger(app, false);
+    }
+    let _ = app.emit_to(label.as_str(), "taskbar://input-cycle", step);
+}
+
 fn layout_id(hkl: HKL) -> String {
     format!("{:08X}", hkl.0 as usize as u32)
 }
@@ -488,6 +502,7 @@ pub struct InputOption {
 #[derive(Serialize)]
 pub struct InputOptions {
     token: u64,
+    current: String,
     choices: Vec<InputOption>,
     mode: Option<ImeMode>,
     feature: Option<InputFeatureState>,
@@ -618,7 +633,8 @@ pub async fn taskbar_input_options(window: WebviewWindow) -> Result<InputOptions
         }).collect();
         let feature = input_feature(target).map(|feature| InputFeatureState { id: feature.id, state: (feature.read)(target) });
         let mode = if feature.is_none() { ime_context(target).and_then(|context| context.mode()) } else { None };
-        InputOptions { token, choices, mode, feature }
+        let current = active_id(unsafe { GetKeyboardLayout(target.thread) });
+        InputOptions { token, current, choices, mode, feature }
     }).ok_or_else(|| "failed".into())).await.unwrap_or_else(|_| Err("failed".into()));
     if options.is_err() {
         taskbar_input_close(window, token)?;

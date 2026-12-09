@@ -3,15 +3,19 @@ import { t } from "../../../i18n";
 import { isNative } from "../../../platform/native";
 import { taskbar, type InputOptions } from "../../../platform/services";
 import { Check } from "../../../ui/iconset";
-import { inputLang } from "../input";
+import { inputCycles, inputLang } from "../input";
 import { closePanel, panel } from "../panel";
+import { nextInput } from "../widgets";
 import { inputMethodControls } from "./inputMethods";
 
-export function InputPanel() {
+export function InputPanel({ keyboard = false }: { keyboard?: boolean }) {
   const active = inputLang.use();
   const [options, setOptions] = useState<InputOptions | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [picked, setPicked] = useState<string | null>(null);
+  const steps = inputCycles.use();
+  const selected = picked ?? options?.current ?? active?.id;
   const buttons = useRef<HTMLDivElement>(null);
   const current = useRef(true);
 
@@ -28,6 +32,7 @@ export function InputPanel() {
     }) : undefined;
     const request = isNative ? taskbar.inputOptions() : Promise.resolve({
       token: 0,
+      current: inputLang.get()?.id ?? "",
       mode: null,
       feature: null,
       choices: [
@@ -41,7 +46,7 @@ export function InputPanel() {
       if (outsideToken === result.token) return closePanel();
       token = result.token;
       setOptions(result);
-      void taskbar.focus().catch(() => {});
+      if (!keyboard) void taskbar.focus().catch(() => {});
     }, () => live && setFailed(true));
     return () => {
       live = false;
@@ -49,13 +54,38 @@ export function InputPanel() {
       off?.();
       if (token !== null) release(token);
     };
-  }, []);
+  }, [keyboard]);
 
   useEffect(() => {
-    if (!options) return;
+    if (!options || keyboard) return;
     const list = buttons.current;
     (list?.querySelector<HTMLButtonElement>('[aria-pressed="true"]') ?? list?.querySelector<HTMLButtonElement>("button"))?.focus();
-  }, [options]);
+  }, [options, keyboard]);
+
+  useEffect(() => {
+    if (keyboard) buttons.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [keyboard, selected]);
+
+  useEffect(() => {
+    if (!keyboard || !options || busy || !steps.length) return;
+    const currentId = selected ?? "";
+    const id = steps.reduce((id, step) => nextInput(options.choices, id, step), currentId);
+    inputCycles.set((pending) => pending.slice(steps.length));
+    if (!id || id === currentId) return;
+    setBusy(true);
+    setFailed(false);
+    void taskbar.selectInput(options.token, id).then(
+      () => { if (current.current) setPicked(id); },
+      () => { if (current.current) setFailed(true); },
+    ).finally(() => { if (current.current) setBusy(false); });
+  }, [keyboard, options, steps, selected, busy]);
+
+  useEffect(() => {
+    if (!keyboard || busy || steps.length && !failed) return;
+    const initial = panel.get();
+    const timer = window.setTimeout(() => { if (panel.get() === initial) closePanel(); }, failed ? 1800 : 1000);
+    return () => window.clearTimeout(timer);
+  }, [keyboard, options, steps, busy, failed]);
 
   const apply = async (action: () => void | Promise<void>) => {
     if (busy) return;
@@ -81,7 +111,7 @@ export function InputPanel() {
     });
   };
 
-  const controls = options && inputMethodControls({
+  const controls = !keyboard && options && inputMethodControls({
     active,
     mode: options.mode,
     feature: options.feature,
@@ -111,7 +141,7 @@ export function InputPanel() {
           <button
             key={choice.id}
             type="button"
-            aria-pressed={choice.id === active?.id}
+            aria-pressed={choice.id === (keyboard ? selected : active?.id)}
             aria-disabled={busy || undefined}
             className="pressable flex min-h-9 w-full items-center gap-2 rounded-xl bg-fill-2 px-3 py-1 text-start hover:bg-fill-3 focus-visible:outline-2 focus-visible:outline-accent"
             onClick={() => select(choice.id)}
@@ -120,7 +150,7 @@ export function InputPanel() {
               <span className="block truncate text-body text-label">{choice.name}</span>
               {choice.language && choice.language !== choice.name && <span className="block truncate text-footnote text-label-2">{choice.language}</span>}
             </span>
-            {choice.id === active?.id && <Check size={16} className="shrink-0 text-accent material:text-primary" aria-hidden />}
+            {choice.id === (keyboard ? selected : active?.id) && <Check size={16} className="shrink-0 text-accent material:text-primary" aria-hidden />}
           </button>
         ))}
       </div>

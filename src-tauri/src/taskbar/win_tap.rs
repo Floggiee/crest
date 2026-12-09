@@ -2,16 +2,19 @@
 
 use std::cell::RefCell;
 use std::mem::size_of;
-use std::sync::{mpsc, Mutex};
+use std::sync::{mpsc, Mutex, atomic::{AtomicBool, AtomicU8, Ordering}};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY,
-    VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
+    GetAsyncKeyState, GetKeyboardLayoutList, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY,
+    KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CONTROL, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_RCONTROL, VK_RMENU,
+    VK_RSHIFT, VK_RWIN, VK_SHIFT, VK_SPACE,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, GetMessageW, PeekMessageW, PostThreadMessageW, SetWindowsHookExW, UnhookWindowsHookEx,
@@ -22,6 +25,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
 const WIN_KEYS: [VIRTUAL_KEY; 2] = [VK_LWIN, VK_RWIN];
 const REPLAY: usize = 0x4352_5354;
 static HOOK: Mutex<Option<(u32, JoinHandle<()>)>> = Mutex::new(None);
+static SHELL_TAP: AtomicBool = AtomicBool::new(false);
+static INPUT_SWITCHER: AtomicBool = AtomicBool::new(false);
+static LANGUAGE_COMBO: AtomicU8 = AtomicU8::new(0);
+static LAYOUT_COMBO: AtomicU8 = AtomicU8::new(0);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct Key {
@@ -42,6 +49,11 @@ enum Win {
 struct Tap {
     pending: Option<Pending>,
     held: [Win; 2],
+    input_win: bool,
+    space: bool,
+    legacy: Option<(Key, i32)>,
+    legacy_up: Option<u32>,
+    mask_alt_up: bool,
 }
 
 struct Pending {
@@ -59,6 +71,48 @@ enum Action {
 }
 
 impl Tap {
+    fn input(&mut self, key: Key, down: bool, enabled: bool, step: Option<i32>) -> InputAction {
+        let win = WIN_KEYS.iter().any(|win| u32::from(win.0) == key.vk);
+        if win && !down {
+            self.input_win = false;
+        }
+        if self.legacy_up == Some(key.vk) {
+            if !down { self.legacy_up = None; }
+            return InputAction::Suppress;
+        }
+        if let Some((held, step)) = self.legacy {
+            if key.vk == held.vk {
+                if down { return InputAction::Suppress; }
+                self.legacy = None;
+                return if enabled { InputAction::Cycle(step) } else { InputAction::Suppress };
+            }
+            if down {
+                self.legacy = None;
+                return InputAction::Chord(held);
+            }
+        }
+        if key.vk == u32::from(VK_SPACE.0) {
+            if !down && std::mem::take(&mut self.space) {
+                return InputAction::Suppress;
+            }
+            if let Some(step) = step.filter(|_| self.held != [Win::Up; 2]) {
+                if self.pending.is_none() && !self.input_win {
+                    return InputAction::MaskCycle(step);
+                }
+                self.pending = None;
+                self.input_win = true;
+                self.space = true;
+                return InputAction::Cycle(step);
+            }
+            if self.space { return InputAction::Suppress; }
+        }
+        if let Some(step) = step.filter(|_| is_legacy_modifier(key.vk) && self.held == [Win::Up; 2]) {
+            self.legacy = Some((key, step));
+            return InputAction::Suppress;
+        }
+        InputAction::Pass
+    }
+
     fn event(&mut self, key: Key, down: bool, ready: bool, close_token: usize, modified: bool) -> Action {
         let win = WIN_KEYS.iter().position(|vk| u32::from(vk.0) == key.vk);
         if down {
@@ -99,6 +153,74 @@ impl Tap {
                 self.held[i] = Win::Forwarded;
             }
         }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum InputAction {
+    Pass,
+    Suppress,
+    Cycle(i32),
+    MaskCycle(i32),
+    Chord(Key),
+}
+
+fn pressed(key: VIRTUAL_KEY) -> bool {
+    unsafe { GetAsyncKeyState(i32::from(key.0)) < 0 }
+}
+
+fn is_ctrl(key: u32) -> bool {
+    [VK_CONTROL, VK_LCONTROL, VK_RCONTROL].iter().any(|vk| key == u32::from(vk.0))
+}
+
+fn is_shift(key: u32) -> bool {
+    [VK_SHIFT, VK_LSHIFT, VK_RSHIFT].iter().any(|vk| key == u32::from(vk.0))
+}
+
+fn is_legacy_modifier(key: u32) -> bool {
+    key == u32::from(VK_LMENU.0) || is_shift(key) || is_ctrl(key)
+}
+
+fn legacy_step(key: Key) -> Option<i32> {
+    let (shift, alt, control) = (pressed(VK_SHIFT), pressed(VK_LMENU), pressed(VK_CONTROL));
+    if pressed(VK_RMENU) || pressed(VK_LWIN) || pressed(VK_RWIN) {
+        return None;
+    }
+    let combo = if !control && (is_shift(key.vk) && !shift && alt || key.vk == u32::from(VK_LMENU.0) && !alt && shift) {
+        1
+    } else if !alt && (is_shift(key.vk) && !shift && control || is_ctrl(key.vk) && !control && shift) {
+        2
+    } else {
+        return None;
+    };
+    if combo == LANGUAGE_COMBO.load(Ordering::Relaxed) {
+        Some(1)
+    } else if combo == LAYOUT_COMBO.load(Ordering::Relaxed) {
+        Some(2)
+    } else {
+        None
+    }
+}
+
+fn legacy_setting(name: PCWSTR) -> Option<u8> {
+    let mut value = [0u16; 4];
+    let mut size = size_of_val(&value) as u32;
+    unsafe { RegGetValueW(HKEY_CURRENT_USER, w!(r"Keyboard Layout\Toggle"), name, RRF_RT_REG_SZ,
+        None, Some(value.as_mut_ptr().cast()), Some(&mut size)) }.ok().ok()?;
+    u8::try_from(value[0]).ok()?.checked_sub(b'0')
+}
+
+pub(crate) fn configure(shell: bool, input: bool) -> bool {
+    SHELL_TAP.store(shell, Ordering::Relaxed);
+    INPUT_SWITCHER.store(input, Ordering::Relaxed);
+    refresh_input_shortcuts();
+    set(shell || input)
+}
+
+pub(super) fn refresh_input_shortcuts() {
+    if INPUT_SWITCHER.load(Ordering::Relaxed) {
+        LANGUAGE_COMBO.store(legacy_setting(w!("Language Hotkey")).or_else(|| legacy_setting(w!("Hotkey"))).unwrap_or(1), Ordering::Relaxed);
+        LAYOUT_COMBO.store(legacy_setting(w!("Layout Hotkey")).unwrap_or(3), Ordering::Relaxed);
     }
 }
 
@@ -158,8 +280,63 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
             // modifier across a foreground change or a missed key-up.
             let modified = win && down && [VK_SHIFT, VK_CONTROL, VK_MENU].iter()
                 .any(|key| unsafe { GetAsyncKeyState(i32::from(key.0)) } < 0);
-            let close_token = if win && down { super::summon::panel_token() } else { 0 };
-            let action = TAP.with_borrow_mut(|tap| tap.event(key, down, super::bar::ready(), close_token, modified));
+            let shell = SHELL_TAP.load(Ordering::Relaxed);
+            let close_token = if shell && win && down { super::summon::panel_token() } else { 0 };
+            let ready = super::bar::ready();
+            // Read the layout count only for keys that can begin a switch.
+            let input = ready && INPUT_SWITCHER.load(Ordering::Relaxed)
+                && (win || key.vk == u32::from(VK_SPACE.0) || is_legacy_modifier(key.vk))
+                && unsafe { GetKeyboardLayoutList(None) } > 1;
+            if !injected {
+                if !down && key.vk == u32::from(VK_LMENU.0) {
+                    let mask = TAP.with_borrow_mut(|tap| {
+                        let due = std::mem::take(&mut tap.mask_alt_up);
+                        due || tap.legacy.is_some_and(|(key, _)| is_shift(key.vk))
+                    });
+                    if mask { mask_menu(); }
+                }
+                let step = if !input || !down {
+                    None
+                } else if key.vk == u32::from(VK_SPACE.0) {
+                    (!pressed(VK_CONTROL) && !pressed(VK_MENU)).then(|| if pressed(VK_SHIFT) { -1 } else { 1 })
+                } else if is_legacy_modifier(key.vk) {
+                    legacy_step(key)
+                } else {
+                    None
+                };
+                let action = TAP.with_borrow_mut(|tap| tap.input(key, down, input, step));
+                match action {
+                    InputAction::Suppress => return LRESULT(1),
+                    InputAction::Cycle(step) => {
+                        // Alt may already have reached the app on its own. Keep its menu bar
+                        // from activating when Alt is released after the withheld Shift.
+                        if is_shift(key.vk) && pressed(VK_LMENU) {
+                            TAP.with_borrow_mut(|tap| tap.mask_alt_up = true);
+                        }
+                        super::input_cycle(step);
+                        return LRESULT(1);
+                    }
+                    InputAction::MaskCycle(step) => {
+                        // Win already reached Windows. Neutralize the lone Win tap, or let
+                        // the original shortcut through if the focused app rejects SendInput.
+                        if mask_menu() {
+                            TAP.with_borrow_mut(|tap| {
+                                tap.input_win = true;
+                                tap.space = true;
+                            });
+                            super::input_cycle(step);
+                            return LRESULT(1);
+                        }
+                    }
+                    InputAction::Chord(first) => {
+                        let sent = send(&[key_down(first), key_down(key)]);
+                        if sent == 0 { TAP.with_borrow_mut(|tap| tap.legacy_up = Some(first.vk)); }
+                        if sent == 2 { return LRESULT(1); }
+                    }
+                    InputAction::Pass => {}
+                }
+            }
+            let action = TAP.with_borrow_mut(|tap| tap.event(key, down, ready && shell, close_token, modified));
             match action {
                 Action::Suppress => return LRESULT(1),
                 Action::Summon(token) => {
@@ -170,7 +347,7 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
                     // Send the pair together, ahead of any subsequent physical key-up. If Windows refuses
                     // injection, pass the other key and swallow the matching release of the unseen Win key.
                     let inputs = [key_down(first), key_down(key)];
-                    let sent = unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) };
+                    let sent = send(&inputs);
                     if sent > 0 {
                         TAP.with_borrow_mut(|tap| tap.held[i] = Win::Forwarded);
                     }
@@ -186,7 +363,20 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
 }
 
 fn key_down(key: Key) -> INPUT {
-    let flags = if key.extended { KEYEVENTF_EXTENDEDKEY } else { KEYBD_EVENT_FLAGS(0) };
+    key_input(key, KEYBD_EVENT_FLAGS(0))
+}
+
+fn send(inputs: &[INPUT]) -> u32 {
+    unsafe { SendInput(inputs, size_of::<INPUT>() as i32) }
+}
+
+fn mask_menu() -> bool {
+    let neutral = Key { vk: 0xff, scan: 0, extended: false };
+    send(&[key_down(neutral), key_input(neutral, KEYEVENTF_KEYUP)]) == 2
+}
+
+fn key_input(key: Key, flags: KEYBD_EVENT_FLAGS) -> INPUT {
+    let flags = if key.extended { flags | KEYEVENTF_EXTENDEDKEY } else { flags };
     INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT {
         wVk: VIRTUAL_KEY(key.vk as u16), wScan: key.scan as u16, dwFlags: flags, dwExtraInfo: REPLAY,
         ..Default::default()
@@ -201,6 +391,29 @@ mod tests {
     const RIGHT: Key = Key { vk: VK_RWIN.0 as u32, scan: 0x5c, extended: true };
     const SPACE: Key = Key { vk: 0x20, scan: 0x39, extended: false };
     const ALT: Key = Key { vk: 0xa4, scan: 0x38, extended: false };
+    const SHIFT: Key = Key { vk: 0xa0, scan: 0x2a, extended: false };
+
+    #[test]
+    fn win_space_cycles_without_leaking_a_lone_win_tap() {
+        let mut tap = Tap::default();
+        assert_eq!(tap.event(LEFT, true, true, 0, false), Action::Suppress);
+        assert_eq!(tap.input(SPACE, true, true, Some(1)), InputAction::Cycle(1));
+        assert_eq!(tap.input(SPACE, false, true, None), InputAction::Suppress);
+        assert_eq!(tap.input(SPACE, true, true, Some(-1)), InputAction::Cycle(-1));
+        assert_eq!(tap.input(LEFT, false, true, None), InputAction::Pass);
+        assert_eq!(tap.event(LEFT, false, true, 0, false), Action::Suppress);
+        assert_eq!(tap.input(SPACE, false, true, None), InputAction::Suppress);
+    }
+
+    #[test]
+    fn legacy_combo_cycles_on_release_and_replays_if_another_key_is_pressed() {
+        let mut tap = Tap::default();
+        assert_eq!(tap.input(SHIFT, true, true, Some(2)), InputAction::Suppress);
+        assert_eq!(tap.input(SHIFT, false, true, None), InputAction::Cycle(2));
+        assert_eq!(tap.input(SHIFT, true, true, Some(1)), InputAction::Suppress);
+        assert_eq!(tap.input(SPACE, true, true, None), InputAction::Chord(SHIFT));
+        assert_eq!(tap.input(SHIFT, false, true, None), InputAction::Pass);
+    }
 
     #[test]
     fn neither_half_of_a_windows_tap_reaches_start() {

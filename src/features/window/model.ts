@@ -71,7 +71,7 @@ export const WINDOW_DEFAULTS: WindowSettings = {
   rules: { maximized: "normal", borderless: "normal", exclusive: "normal", background: true },
   apps: [],
   hotkeys: { open: "Ctrl+Alt+Space", hide: "", resize: "", find: "Ctrl+Alt+Shift+KeyF", mic: "", search: "", todoDone: "", shellPanel: "Win", revealShell: "" },
-  shellPanelEnabled: false,
+  shellPanelEnabled: true,
   toolHotkeys: {},
   sizes: {},
   textSizes: {},

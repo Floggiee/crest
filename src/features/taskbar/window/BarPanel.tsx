@@ -250,7 +250,11 @@ function Panel({
     addEventListener("pointerdown", onDown);
     // Windows' location prompt takes the focus while the Wi-Fi page waits for it (WifiPage.tsx), and a tool's picker while it holds the
     // notch open (holdOpen): Colour's eyedropper, the Launcher's file dialog.
-    const offBlur = onNativeBlur(() => panelHeld.get() || held() || closePanel());
+    const offBlur = onNativeBlur(() => {
+      const current = panel.get()?.content;
+      if (current?.kind === "input" && current.keyboard) return;
+      if (!panelHeld.get() && !held()) closePanel();
+    });
     // The bar hides with the hide hotkey or over a full-screen app, and its panel with it. On this window only: with a bar on each
     // monitor, another bar hiding must not close this one's panel.
     const offShown = isNative ? getCurrentWebviewWindow().listen<boolean>("taskbar://shown", (e) => !e.payload && closePanel()) : null;
@@ -328,7 +332,7 @@ function Panel({
                   {shell ? (
                     <ShellPanel sections={shell} />
                   ) : open.content.kind === "input" ? (
-                    <InputPanel />
+                    <InputPanel key={open.content.keyboard ? "keyboard-input" : "input"} keyboard={open.content.keyboard} />
                   ) : open.content.kind === "tray" ? (
                     <TrayPanel />
                   ) : open.content.kind === "apps" ? (

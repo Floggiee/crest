@@ -20,7 +20,7 @@ export type PanelContent =
   | { kind: "disks" }
   | { kind: "clock" }
   | { kind: "search" }
-  | { kind: "input" }
+  | { kind: "input"; keyboard?: boolean }
   | { kind: "shell"; token: number }
   | { kind: "crypto" }
   | { kind: "recycle"; focus?: boolean }

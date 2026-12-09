@@ -130,6 +130,8 @@ export interface TaskbarSettings {
   startSeeded: boolean;
   /** The bar lists the windows of every virtual desktop, as Windows' "Show taskbar apps on all desktops". */
   allDesktops: boolean;
+  desktopAnimation: boolean;
+  inputShortcuts: boolean;
   /** The crypto widget's coin, priced in the Depot's base currency. */
   coin: CryptoCoin;
   /** Its stock in its Stock version, by its Yahoo Finance symbol (stockSymbol), priced in its own currency. */
@@ -211,6 +213,8 @@ export const TASKBAR_DEFAULTS: TaskbarSettings = {
   startMenu: "windows",
   startSeeded: true,
   allDesktops: false,
+  desktopAnimation: true,
+  inputShortcuts: true,
   coin: "BTC",
   stock: "AAPL",
   marketRange: "1d",
@@ -378,6 +382,8 @@ export function normalizeTaskbar(v: unknown): TaskbarSettings {
     startIcon: START_ICONS.includes(s.startIcon as StartIcon) ? (s.startIcon as StartIcon) : d.startIcon,
     startMenu: s.startMenu === "crest" ? "crest" : d.startMenu,
     startSeeded: true,
+    desktopAnimation: s.desktopAnimation !== false,
+    inputShortcuts: s.inputShortcuts !== false,
     allDesktops: s.allDesktops === true,
     coin: CRYPTO_COINS.includes(s.coin as CryptoCoin) ? (s.coin as CryptoCoin) : d.coin,
     stock: stockSymbol(s.stock) ?? d.stock,

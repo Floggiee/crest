@@ -185,7 +185,8 @@ static ALL_DESKTOPS: AtomicBool = AtomicBool::new(false);
 
 /// From the notch; a change lists again at once.
 #[tauri::command]
-pub fn taskbar_all_desktops(on: bool) {
+pub fn taskbar_all_desktops(on: bool, animated: Option<bool>) {
+    super::desktops::set_animation(animated.unwrap_or(true));
     if ALL_DESKTOPS.swap(on, Ordering::SeqCst) != on {
         super::relist();
     }
@@ -1004,6 +1005,9 @@ unsafe fn attached(window: HWND) {
 /// thread attached to the input of the window in front (`attached`). Still "refused" when it is not in front after that. Not for
 /// a hung app, which those would wait on, and only off the main thread (`taskbar_window`), as it may wait a moment on the app.
 fn bring(hwnd: HWND) -> Result<(), String> {
+    if ALL_DESKTOPS.load(Ordering::Relaxed) {
+        super::desktops::animate_to_window(hwnd);
+    }
     activate(hwnd).or_else(|refused| unsafe {
         if IsHungAppWindow(hwnd).as_bool() {
             return Err(refused);

@@ -80,6 +80,8 @@ pub struct HotkeyConfig {
     shell_panel: String,
     #[serde(default)]
     reveal_shell: String,
+    #[serde(default)]
+    input_switcher: bool,
     /// Optional like `mic`: the tools whose shortcut the frontend found free, in dock order.
     #[serde(default)]
     tools: Vec<ToolKey>,
@@ -167,7 +169,7 @@ pub async fn hotkeys_apply(config: HotkeyConfig, app: AppHandle, state: State<'_
     let (mut open, mut hide, mut resize, mut find, mut mic, mut search, mut todo_done) = (None, None, Vec::new(), None, None, None, None);
     let (mut shell_panel, mut reveal_shell) = (None, None);
     #[cfg(windows)]
-    let tap = crate::taskbar::win_tap::set(config.shell_panel == "Win");
+    let tap = crate::taskbar::win_tap::configure(config.shell_panel == "Win", config.input_switcher);
     #[cfg(not(windows))]
     let tap = false;
     let mut status = HotkeyStatus {

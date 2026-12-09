@@ -41,7 +41,7 @@ export function startTaskbar() {
   let micOn: boolean | null = null;
   let spread: string | null = null;
   let keys: boolean | null = null;
-  let desktops: boolean | null = null;
+  let desktops: string | null = null;
   let ends: boolean | null = null;
   let keysQueue = Promise.resolve();
   let queue = Promise.resolve();
@@ -74,7 +74,7 @@ export function startTaskbar() {
       });
   };
   const sync = () => {
-    const { enabled, height, shape, pinned, autoHide, activeScreenOnly, allScreens, appsOn, position, allDesktops, endTask, keepClear } = settings.get().taskbar;
+    const { enabled, height, shape, pinned, autoHide, activeScreenOnly, allScreens, appsOn, position, allDesktops, desktopAnimation, endTask, keepClear } = settings.get().taskbar;
     const wantTray = trayOnBar(settings.get().taskbar.zones);
     // Outside the queue: a flag the display poll reads, which never waits for a bar to be built or taken down.
     if (`${autoHide}|${activeScreenOnly}` !== hides) {
@@ -87,9 +87,9 @@ export function startTaskbar() {
       void taskbar.spread(allScreens, appsOn).catch(() => {});
     }
     // Likewise, whether the list takes the windows of the other virtual desktops.
-    if (allDesktops !== desktops) {
-      desktops = allDesktops;
-      void taskbar.allDesktops(allDesktops).catch(() => {});
+    if (`${allDesktops}|${desktopAnimation}` !== desktops) {
+      desktops = `${allDesktops}|${desktopAnimation}`;
+      void taskbar.allDesktops(allDesktops, desktopAnimation).catch(() => {});
     }
     // Likewise, whether Rust lets a bar end an app.
     if (endTask !== ends) {

@@ -90,6 +90,7 @@ const REORDER: u32 = WM_APP + 5;
 const START_CHANGED: u32 = WM_APP + 6;
 const INPUT_CHANGED: u32 = WM_APP + 7;
 const SUMMON_KEY: u32 = WM_APP + 8;
+const INPUT_CYCLE: u32 = WM_APP + 9;
 const INPUT_TIMER: usize = 6;
 /// Auto-hide a hide could not set is tried again this often while it is still to do (`try_autohide`).
 const AUTOHIDE_TIMER: usize = 3;
@@ -184,6 +185,10 @@ pub(crate) fn start_changed() {
 
 fn summon_key(close_token: usize) {
     post_to_thread(SUMMON_KEY, close_token);
+}
+
+fn input_cycle(step: i32) {
+    post_to_thread(INPUT_CYCLE, step as usize);
 }
 
 fn post_to_thread(msg: u32, wparam: usize) {
@@ -359,6 +364,14 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         }
         return LRESULT(0);
     }
+    if msg == INPUT_CYCLE {
+        if let Some(app) = PENDING.with_borrow(|pending| pending.app.clone()) {
+            let handle = app.clone();
+            let step = wparam.0 as i32;
+            let _ = app.run_on_main_thread(move || input::cycle_picker(&handle, step));
+        }
+        return LRESULT(0);
+    }
     if msg == WM_TIMER && wparam.0 == recycle::RECYCLE_TIMER {
         recycle::on_timer(hwnd);
         return LRESULT(0);
@@ -404,6 +417,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         return LRESULT(0);
     }
     // Auto-hide turned on or off, an appbar came or went: the bar moves with the work area now, not at the mirror's next check.
+    if msg == WM_SETTINGCHANGE {
+        win_tap::refresh_input_shortcuts();
+    }
     if msg == WM_SETTINGCHANGE && wparam.0 == SPI_SETWORKAREA.0 as usize {
         if let Some(app) = PENDING.with_borrow(|pending| pending.app.clone()) {
             bar::work_area_changed(&app);

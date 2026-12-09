@@ -1,4 +1,6 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
+import { springs } from "../../../design/motion";
 import { t } from "../../../i18n";
 import { isNative } from "../../../platform/native";
 import { taskbar } from "../../../platform/services";
@@ -12,6 +14,8 @@ export function DesktopDots({ item, dragged, say }: {
   say: (text: string, failed: boolean) => void;
 }) {
   const state = desktops.use();
+  const pillId = useId();
+  const reduced = useReducedMotion();
   const [pending, setPending] = useState(false);
   const strip = useRef<HTMLDivElement>(null);
   const [hovered, setHovered] = useState<string | null>(null);
@@ -60,8 +64,9 @@ export function DesktopDots({ item, dragged, say }: {
       className="relative flex shrink-0 items-center justify-center px-2"
       style={{ width: desktopWidth(state.items.length), background: item.tile?.background, borderRadius: item.tile?.radius }}
     >
-      <div
+      <motion.div
         ref={strip}
+        layoutScroll={!reduced}
         role="group"
         aria-label={t("Virtuelle Desktops")}
         aria-busy={pending}
@@ -72,8 +77,11 @@ export function DesktopDots({ item, dragged, say }: {
           const current = desktop.id === state.current;
           const name = desktop.name ?? t("Desktop {n}", { n: index + 1 });
           return (
-            <button
+            <motion.button
               key={desktop.id}
+              layout={reduced ? false : "position"}
+              layoutDependency={state}
+              transition={{ layout: springs.snappy }}
               type="button"
               aria-current={current || undefined}
               aria-label={name}
@@ -93,13 +101,21 @@ export function DesktopDots({ item, dragged, say }: {
               onPointerDown={item.onPointerDown}
               onContextMenu={item.onContextMenu}
               onClick={(e) => { if (!dragged(e)) void select(desktop.id); }}
-              className="grid size-7 shrink-0 place-items-center rounded-full hover:bg-fill-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+              className={`grid h-7 shrink-0 place-items-center rounded-full hover:bg-fill-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${current ? "w-[42px]" : "w-7"}`}
             >
-              <span aria-hidden className={`h-1.5 rounded-full transition-[width] motion-reduce:transition-none ${current ? "w-5 bg-accent material:bg-primary" : "w-1.5 bg-label-3"}`} />
-            </button>
+              {current ? (
+                <motion.span
+                  aria-hidden
+                  layoutId={reduced ? undefined : pillId}
+                  layoutDependency={state}
+                  transition={{ layout: springs.glide }}
+                  className="h-1.5 w-5 rounded-full bg-accent material:bg-primary"
+                />
+              ) : <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-label-3" />}
+            </motion.button>
           );
         })}
-      </div>
+      </motion.div>
       <span aria-hidden className="pointer-events-none absolute inset-y-0 w-0" style={{ left: labelX ?? "50%" }}>
         <Label text={item.label === undefined && labelX !== null ? label : item.label ?? null} failed={item.failed} edge={edge} rise={0} />
       </span>

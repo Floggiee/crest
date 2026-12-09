@@ -71,7 +71,8 @@ function applyHotkeys() {
   // The bar's search only with the bar on, and resting over a full-screen app or in gaming mode as Alt+1..6 do: those keep Alt+Space.
   const barSearch = !noWinApis && s.taskbar.enabled && !hotkeysPaused(s.gaming.mode, fullscreen.get());
   const barTodo = !noWinApis && todoOnBar(s.taskbar);
-  const key = `${paused}|${h.open}|${h.hide}|${h.resize}|${h.find}|${h.mic}|${barSearch ? h.search : ""}|${barTodo ? h.todoDone : ""}|${h.shellPanel}|${h.revealShell}|${launcher.join()}|${JSON.stringify(tools)}`;
+  const inputSwitcher = !paused && !noWinApis && s.taskbar.enabled && s.taskbar.inputShortcuts;
+  const key = `${paused}|${h.open}|${h.hide}|${h.resize}|${h.find}|${h.mic}|${barSearch ? h.search : ""}|${barTodo ? h.todoDone : ""}|${h.shellPanel}|${h.revealShell}|${inputSwitcher}|${launcher.join()}|${JSON.stringify(tools)}`;
   if (key === lastHotkeys) return;
   lastHotkeys = key;
   const clash = conflicts(h, launcher);
@@ -86,6 +87,7 @@ function applyHotkeys() {
     search: barSearch ? send("search") : "",
     todoDone: barTodo ? send("todoDone") : "",
     shellPanel: send("shellPanel"),
+    inputSwitcher,
     revealShell: send("revealShell"),
     tools: paused ? [] : tools.filter(([id]) => !toolClash[id]).map(([id, keys]) => ({ id, keys })),
     openLabel: label(h.open),

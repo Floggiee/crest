@@ -67,6 +67,7 @@ import { openUnread } from "./UnreadFaces";
 import { useAppFit } from "./useAppFit";
 import { useAutoHide } from "./useAutoHide";
 import { desktops, desktopWidth, startDesktops } from "../desktops";
+import { inputCycles } from "../input";
 import { WidgetItem } from "./Widget";
 import { WidgetMenu } from "./WidgetMenu";
 
@@ -536,6 +537,18 @@ export function TaskbarWindow() {
     keyHandler.current = onKey;
   });
   useEffect(() => taskbar.onKey((k) => void keyHandler.current(k)), []);
+  useEffect(() => taskbar.onInputCycle((step) => {
+    if (step !== -1 && step !== 1 && step !== 2) return;
+    const current = panel.get()?.content;
+    holdBriefly();
+    if (current?.kind !== "input" || !current.keyboard) {
+      inputCycles.set([]);
+      setMenu(null);
+      const rect = bar.current?.querySelector('[data-kind="sys:input"]')?.getBoundingClientRect();
+      openPanel({ kind: "input", keyboard: true }, rect ? { x: rect.x, w: rect.width } : { x: innerWidth / 2 - 1, w: 2 });
+    }
+    inputCycles.set((steps) => [...steps, step]);
+  }), [setMenu]);
   useEffect(() => taskbar.onShellPanel(({ token, open }) => {
     if (open) {
       setMenu(null);

@@ -24,4 +24,5 @@ export function startDesktops(): () => void {
   return () => { live = false; off(); };
 }
 
-export const desktopWidth = (count: number) => count < 2 ? 0 : 20 + 28 * Math.min(count, 8);
+// The active pill is 14 px wider than a dot, with the same 11 px inset on each side.
+export const desktopWidth = (count: number) => count < 2 ? 0 : 16 + 14 + 28 * Math.min(count, 8);

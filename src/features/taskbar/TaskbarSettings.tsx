@@ -72,7 +72,7 @@ export function TaskbarSwitch() {
 
 /** Taskbar → General: the bar on or off, whether it slides away when a window touches it, what a double click beside its buttons does, and where the system icons it leaves out are. */
 export function TaskbarGeneral() {
-  const { enabled, autoHide, activeScreenOnly, hideMotion, windowAnimation, shape, emptyDouble, flashing, wheelVolume, batteryPercent, statusIcons, allScreens, appsOn, clockAll, winKeys } = settings.use().taskbar;
+  const { enabled, autoHide, activeScreenOnly, hideMotion, windowAnimation, shape, emptyDouble, flashing, wheelVolume, batteryPercent, statusIcons, allScreens, appsOn, clockAll, winKeys, inputShortcuts } = settings.use().taskbar;
   // Bars that stay up with auto-hide on (Rust front.rs `stays_up`), read as the page opens and when the switch changes.
   const [blocked, setBlocked] = useState(0);
   useEffect(() => void taskbar.slideBlocked().then(setBlocked, () => {}), [autoHide]);
@@ -220,6 +220,9 @@ export function TaskbarGeneral() {
       </Row>
       {/* A sentence, not a setting's name: it wraps instead of being cut. Width 0 under Material keeps it beside its icon, as the hints. */}
       <Row icon="keyboard" label={<span className="whitespace-normal roomy:block roomy:w-0 roomy:min-w-full">{t("Lautstärke, Netzwerk, Akku und Mitteilungen erreichst du mit Win+A und Win+N")}</span>} />
+      <Row icon="keyboard" label={t("Crest-Eingabeauswahl per Tastenkürzel")} hint={t("Win+Leertaste und die in Windows aktivierten Kürzel zum Wechseln der Eingabesprache")}>
+        <Switch label={t("Crest-Eingabeauswahl per Tastenkürzel")} checked={inputShortcuts} onChange={(on) => setTaskbar({ inputShortcuts: on })} />
+      </Row>
     </Group>
   );
 }
@@ -343,7 +346,7 @@ function ItemIcon({ id }: { id: BarItem }) {
  * 3 s), and an empty answer leaves it.
  */
 export function TaskbarApps() {
-  const { pinned: saved, endTask, combine, middleClick, windowCount, allDesktops } = settings.use().taskbar;
+  const { pinned: saved, endTask, combine, middleClick, windowCount, allDesktops, desktopAnimation, startMenu } = settings.use().taskbar;
   const pinned = saved ?? [];
   const [confirm, setConfirm] = useState(false);
   const [outcome, setOutcome] = useState<"none" | "failed" | null>(null);
@@ -387,6 +390,20 @@ export function TaskbarApps() {
       </Row>
       <Row icon="layers" label={t("Fenster aller Desktops zeigen")} hint={t("Ein Klick auf ein Fenster eines anderen Desktops wechselt dorthin")}>
         <Switch label={t("Fenster aller Desktops zeigen")} checked={allDesktops} onChange={(on) => setTaskbar({ allDesktops: on })} />
+      </Row>
+      <Row icon="layers" label={t("Desktopwechsel animieren")}>
+        <Switch label={t("Desktopwechsel animieren")} checked={desktopAnimation} onChange={(on) => setTaskbar({ desktopAnimation: on })} />
+      </Row>
+      <Row icon="apps" label={t("Startmenü")} hint={startMenu === "windows" ? t("Start öffnet sich dort, wo Windows es hinsetzt, je nach Ausrichtung seiner Taskleiste") : undefined}>
+        <Select<StartMenu>
+          value={startMenu}
+          options={[
+            { value: "windows", label: t("Windows-Startmenü") },
+            { value: "crest", label: t("Crest-Startmenü") },
+          ]}
+          onChange={(startMenu) => setTaskbar({ startMenu })}
+          width="w-48 shrink-0"
+        />
       </Row>
       <Row icon="keep" label={t("Angeheftete Apps")} hint={pinned.length ? t("Zum Sortieren ziehen") : t("Über Start, mit Rechtsklick auf eine App in der Taskleiste oder durch Ziehen auf die Taskleiste anheften")} />
       {pinned.length > 0 && <FavoriteList favorites={pinned} onChange={(next) => setTaskbar({ pinned: next })} />}
@@ -444,7 +461,7 @@ export function TaskbarApps() {
  * Colours, theme and the glass's sliders are the ones of Notch → Themes.
  */
 export function TaskbarLook() {
-  const { shape, height, iconSize, widgetSize, surface, transparency, glass, glassLook, autoHide, position, marks, startIcon, startMenu, keepClear, magnify } = settings.use().taskbar;
+  const { shape, height, iconSize, widgetSize, surface, transparency, glass, glassLook, autoHide, position, marks, startIcon, keepClear, magnify } = settings.use().taskbar;
   // The bar keeps a strip of the work area: docked, or another shape with Keep room for the bar (#108).
   const reserving = shape === "docked" || keepClear;
   // Brand names stay as they are, as the Style row's button writes them.
@@ -527,17 +544,6 @@ export function TaskbarLook() {
           />
         </div>
       </div>
-      <Row icon="apps" label={t("Startmenü")} hint={startMenu === "windows" ? t("Start öffnet sich dort, wo Windows es hinsetzt, je nach Ausrichtung seiner Taskleiste") : undefined}>
-        <Select<StartMenu>
-          value={startMenu}
-          options={[
-            { value: "windows", label: t("Windows-Startmenü") },
-            { value: "crest", label: t("Crest-Startmenü") },
-          ]}
-          onChange={(startMenu) => setTaskbar({ startMenu })}
-          width="w-48 shrink-0"
-        />
-      </Row>
       {/* A reserving bar's height moves its strip and resizes maximized windows: written once, on release. */}
       <PxRow icon="height" label={t("Höhe")} value={height} min={HEIGHT[0]} max={HEIGHT[1]} live={!(reserving && !autoHide)} onChange={(height) => setTaskbar({ height })} />
       {/* The size the bar draws: a lower bar keeps the saved one and a taller bar gives it back (fitIcon). */}
