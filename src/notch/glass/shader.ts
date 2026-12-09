@@ -45,6 +45,16 @@ float sdRound(vec2 p, vec2 c, vec2 b, float r) {
   return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
 }
 
+// An attached notch in its edge's frame: x is centered on the body, y grows inward from the screen edge.
+float sdAttachedNotch(vec2 p, vec2 h, float r, float ear) {
+  float height = 2.0 * h.y;
+  float d = sdRound(p, vec2(0.0, height - 4000.0), vec2(h.x, 4000.0), r);
+  if (ear <= 0.0) return d;
+  vec2 q = vec2(h.x + ear - abs(p.x), ear - p.y);
+  float cut = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - ear;
+  return max(min(d, p.y - ear), -cut);
+}
+
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
 // The backdrop's shift at inward px into a rim w wide with outward normal n: the slope of the profile, refract(), along the ray through
@@ -122,11 +132,12 @@ const float HEAD = 36.0;       // the header's rows, HEADER_HEIGHT + 4 (Notch.ts
 // that strip leaves until uRt reaches 0 lies under the brow.
 float sdPanel(vec2 p) {
   float L = uShape.x, R = uShape.y, H = uShape.z, e = uShape.w;
-  float d = uRt > 0.0
-    ? sdRound(p, vec2(0.5 * (L + R), 0.5 * H), vec2(0.5 * (R - L), 0.5 * H), p.y < 0.5 * H ? uRt : uR)
-    : sdRound(p, vec2(0.5 * (L + R), H - 4000.0), vec2(0.5 * (R - L), 4000.0), uR);
+  vec2 h = vec2(0.5 * (R - L), 0.5 * H);
+  float x = 0.5 * (L + R);
+  if (uRt <= 0.0) return sdAttachedNotch(vec2(p.x - x, p.y), h, uR, e);
+  float d = sdRound(p, vec2(x, h.y), h, p.y < h.y ? uRt : uR);
   if (e > 0.0) {
-    d = min(d, uRt > 0.0 ? max(p.y - e, min(p.x - L, R - p.x) - 0.5) : p.y - e);
+    d = min(d, max(p.y - e, min(p.x - L, R - p.x) - 0.5));
     vec2 ql = vec2(p.x - (L - e), e - p.y);
     vec2 qr = vec2((R + e) - p.x, e - p.y);
     float ol = length(max(ql, 0.0)) + min(max(ql.x, ql.y), 0.0) - e;

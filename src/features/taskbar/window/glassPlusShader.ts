@@ -3,7 +3,7 @@
 
 import { GLASS_GLSL } from "../../../notch/glass/shader.ts";
 import { GLASS_PLUS } from "../glassPlus.ts";
-import { MAX_RECTS } from "./glassShader.ts";
+import { BAR_NOTCH_GLSL, MAX_RECTS } from "./glassShader.ts";
 
 const f = (v: number) => v.toFixed(5);
 const a = (GLASS_PLUS.light * Math.PI) / 180, lightX = f(Math.cos(a)), lightY = f(Math.sin(a));
@@ -32,6 +32,7 @@ uniform float uSpec;           // the rim light's strength
 out vec4 o;
 
 ${GLASS_GLSL}
+${BAR_NOTCH_GLSL}
 
 const float P_BAND = ${f(GLASS_PLUS.band)};
 const float P_REACH = ${f(GLASS_PLUS.reach)};
@@ -57,7 +58,8 @@ float nearest(vec2 p, out vec2 c, out vec2 h, out float r) {
   for (int i = 0; i < ${MAX_RECTS}; i++) {
     if (i >= uCount) break;
     vec2 hi = 0.5 * uRects[i].zw, ci = uRects[i].xy + hi;
-    float ri = min(uRadius, min(hi.x, hi.y)), di = sdRound(p, ci, hi, ri);
+    float ri = min(uRadius, min(hi.x, hi.y));
+    float di = uNotch != 0.0 ? sdBarNotch(p, ci, hi, ri) : sdRound(p, ci, hi, ri);
     if (di < d) { d = di; c = ci; h = hi; r = ri; }
   }
   return d;
@@ -86,6 +88,12 @@ void main() {
   float x = 1.0 - clamp(inward / band, 0.0, 1.0);
   vec2 dir = docked ? vec2(0.0, -uDocked) : rel / max(length(rel), 1e-6);
   vec2 n = docked ? vec2(0.0, -uDocked) : edgeNormal(rel, hs, r);
+  if (uNotch != 0.0 && x > 0.0) {
+    vec2 dx = vec2(0.5, 0.0), dy = vec2(0.0, 0.5);
+    vec2 g = vec2(sdBarNotch(p + dx, c, hs, r) - sdBarNotch(p - dx, c, hs, r),
+                  sdBarNotch(p + dy, c, hs, r) - sdBarNotch(p - dy, c, hs, r));
+    n = g / max(length(g), 1e-6);
+  }
   vec2 reach = vec2(min(hs.x, P_REACH * hs.y), min(hs.y, P_REACH * hs.x));
   vec2 shift = -(1.0 - sqrt(max(1.0 - x * x, 0.0))) * dir * reach * uLens.x;
   // The guard: one level per halving of the backdrop squeezed across the edge into a device px, from the first device row in. Where the

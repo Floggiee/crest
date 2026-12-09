@@ -1,27 +1,36 @@
 // The rules of the bar's look: gaps, corners, the surface's veil, the pointer's zones, the shapes the glass draws and the zone its
 // live copy needs. Pure, so node --test runs them.
 
-import type { BarEdge, BarShape, TaskbarSettings } from "./model.ts";
+import { TASKBAR_DEFAULTS, type BarEdge, type BarShape, type TaskbarSettings } from "./model.ts";
 import { toEdge } from "./position.ts";
 import type { Design } from "../../design/design.ts";
 import type { GlassZone } from "../../platform/native";
 import { glassVeilAt } from "../themes/themes.ts";
 import { GLASS, parseTint } from "../../notch/glass/params.ts";
+import { closedGeometry } from "../../notch/geometry.ts";
 
 /** A box on the page, CSS px. */
 export interface Box { x: number; y: number; w: number; h: number }
 
 /** gap: the room under and beside a bar off the edge; tileGap: between tiles; radius: Crest's corners of a floating bar and a tile; maxTiles: the tiles the shader draws as glass. */
 export const LOOK = { gap: 4, tileGap: 6, radius: 12, maxTiles: 24 } as const;
+const { ear: NOTCH_EAR, r: NOTCH_RADIUS } = closedGeometry("notch", 0);
+export { NOTCH_EAR };
 
 /** The room between two items in a zone: 6 px, the tiles' own gap on Tiles. */
 export function itemGap(shape: BarShape): number {
   return shape === "tiles" ? LOOK.tileGap : 6;
 }
 
-/** The room under and beside the bar: none for a docked bar. */
-export function barGap(shape: BarShape): number {
-  return shape === "docked" ? 0 : LOOK.gap;
+/** Distance from the bar to the screen edge it stands on. */
+export function barGap(shape: BarShape, capsuleGap = TASKBAR_DEFAULTS.capsuleGap): number {
+  if (shape === "docked" || shape === "notch") return 0;
+  return shape === "capsule" ? capsuleGap : LOOK.gap;
+}
+
+/** Extra work-area space beside the bar's height, including the usual clearance at the inner edge. */
+export function barBandGap(shape: BarShape, capsuleGap: number): number {
+  return shape === "docked" || shape === "notch" ? 0 : barGap(shape, capsuleGap) + LOOK.gap;
 }
 
 /**
@@ -42,11 +51,11 @@ export type BarLook = "crest" | "material" | "plus";
 
 /** The corners by look and shape, for a bar `height` tall: one row per look, each owned by its look's session. */
 const CORNERS: Record<BarLook, Record<BarShape, (height: number) => number>> = {
-  crest: { docked: () => 0, floating: () => LOOK.radius, capsule: (h) => h / 2, tiles: () => LOOK.radius },
+  crest: { docked: () => 0, floating: () => LOOK.radius, capsule: (h) => h / 2, tiles: () => LOOK.radius, notch: () => NOTCH_RADIUS },
   // M3's floating toolbar is fully round; tiles take M3's large shape, since a full round would make 40 px tiles circles.
-  material: { docked: () => 0, floating: (h) => h / 2, capsule: (h) => h / 2, tiles: (h) => Math.min(16, h / 2) },
+  material: { docked: () => 0, floating: (h) => h / 2, capsule: (h) => h / 2, tiles: (h) => Math.min(16, h / 2), notch: () => NOTCH_RADIUS },
   // The widgets' pills and tiles (LiquidGlassWindows tiles.rs and battery.rs); they have no docked shape, so it stays square.
-  plus: { docked: () => 0, floating: (h) => h / 2, capsule: (h) => h / 2, tiles: (h) => (0.9 * h) / 2 },
+  plus: { docked: () => 0, floating: (h) => h / 2, capsule: (h) => h / 2, tiles: (h) => (0.9 * h) / 2, notch: () => NOTCH_RADIUS },
 };
 
 /** The radius of the bar's corners, or of each tile's, for a bar `height` tall in the given look. */

@@ -17,7 +17,7 @@ import { status } from "../../../platform/services";
 import { settings } from "../../../settings/store";
 import { activeTheme, darkInk, forcedColors, useClosedInk } from "../../themes/store";
 import { GLASS_PLUS, plusPanelRim, plusSliders, plusTarget } from "../glassPlus";
-import { barLook, barNeed, barRadius, barVeil, glassArea, glassShapes, plusShapes, themeVeils, type BarLook, type Box } from "../look";
+import { NOTCH_EAR, barLook, barNeed, barRadius, barVeil, glassArea, glassShapes, plusShapes, themeVeils, type BarLook, type Box } from "../look";
 import { useBarEdge } from "./barEdge";
 import type { BarEdge, BarShape } from "../model";
 import { barShown } from "../store";
@@ -197,6 +197,7 @@ function startBarGlass(canvas: HTMLCanvasElement, now: { current: Props & { redu
     gl.uniform4fv(u["uRects[0]"], rects);
     gl.uniform1i(u.uCount, shapes.length);
     gl.uniform1f(u.uRadius, radius);
+    gl.uniform1f(u.uNotch, shape === "notch" ? (edge === "top" ? NOTCH_EAR : -NOTCH_EAR) : 0);
     if (plus) {
       const s = plusSliders(sliders, dpr);
       gl.uniform1f(u.uDocked, drawn.dock);

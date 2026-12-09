@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import type { BarShape } from "./model.ts";
-import { LOOK, barGap, barLook, cornerButtons, barNeed, barRadius, barVeil, glassArea, glassShapes, groupBoxes, hitBoxes, itemGap, labelRise, magnify, plusShapes, themeVeils, tilePlaces } from "./look.ts";
+import { contentWidth, normalizeTaskbar, type BarShape } from "./model.ts";
+import { LOOK, NOTCH_EAR, barBandGap, barGap, barLook, cornerButtons, barNeed, barRadius, barVeil, glassArea, glassShapes, groupBoxes, hitBoxes, itemGap, labelRise, magnify, plusShapes, themeVeils, tilePlaces } from "./look.ts";
 import { GLASS, liveZone } from "../../notch/glass/params.ts";
 
 test("the surface's veil", () => {
@@ -22,7 +22,24 @@ test("a docked bar's end buttons reach the screen's corners", () => {
   // A side with no buttons leaves its corner empty: a centred Start is far from it, as on Windows.
   assert.deepEqual(cornerButtons("docked", [], ["desktop"]), { left: undefined, right: "desktop" });
   // Off the edge the bar keeps its gap, and the corner is the desktop's.
-  for (const shape of ["floating", "capsule", "tiles"] as const) assert.deepEqual(cornerButtons(shape, ["start"], ["desktop"]), {});
+  for (const shape of ["floating", "capsule", "tiles", "notch"] as const) assert.deepEqual(cornerButtons(shape, ["start"], ["desktop"]), {});
+});
+
+test("the notch fits its content at the edge and only the capsule uses the saved distance", () => {
+  const { shape, capsuleGap } = normalizeTaskbar({ shape: "notch", capsuleGap: 32 });
+  assert.equal(shape, "notch");
+  assert.equal(capsuleGap, 32);
+  assert.equal(normalizeTaskbar({ shape: "capsule" }).capsuleGap, 4);
+  assert.equal(normalizeTaskbar({ capsuleGap: -4 }).capsuleGap, 0);
+  assert.equal(normalizeTaskbar({ capsuleGap: 400 }).capsuleGap, 96);
+  assert.deepEqual((["docked", "floating", "capsule", "tiles", shape] as const).filter(contentWidth), ["capsule", "notch"]);
+  assert.equal(barGap(shape, capsuleGap), 0);
+  assert.equal(barGap("capsule", capsuleGap), 32);
+  assert.equal(barBandGap(shape, capsuleGap), 0);
+  assert.equal(barBandGap("capsule", capsuleGap), 36);
+  assert.equal(barBandGap("floating", capsuleGap), 8);
+  assert.equal(NOTCH_EAR, 6);
+  for (const look of ["crest", "material", "plus"] as const) assert.equal(barRadius(shape, 44, look), 10);
 });
 
 test("a theme's veils from its tokens", () => {

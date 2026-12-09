@@ -19,7 +19,7 @@ import { barFeed } from "../barStores";
 import { trayFolded, trayState } from "../tray";
 import { splitTray } from "../trayModel";
 import { beyond, innerOff, popupAt, popupY } from "../position";
-import { itemGap } from "../look";
+import { barGap, itemGap } from "../look";
 import type { BarEdge } from "../model";
 import type { HitRect } from "./BarMenu";
 import { useBarEdge } from "./barEdge";
@@ -136,19 +136,21 @@ function Panel({
   const ref = useRef<HTMLDivElement>(null);
   // Only the glass reads the shape's top as it springs, and the panel has no glass: it stays put.
   const top = useMotionValue(0);
-  const { behavior } = settings.use();
+  const { behavior, taskbar: barSettings } = settings.use();
+  const barOffset = barSettings.height + barGap(barSettings.shape, barSettings.capsuleGap);
   const zoom = behavior.scale / 100;
   const edge = useBarEdge();
   // A grip dragged outwards leaves the panel's box: the whole window takes the pointer meanwhile, as for a tray icon's drag.
   const resizing = useResizing();
 
-  // Read as the panel opens and on a resize.
+  // Read as the panel opens, when the bar moves, and on a resize.
   const [view, setView] = useState(() => measure(bar, edge));
-  useEffect(() => {
+  useLayoutEffect(() => {
     const onResize = () => setView(measure(bar, edge));
+    onResize();
     addEventListener("resize", onResize);
     return () => removeEventListener("resize", onResize);
-  }, [bar, edge]);
+  }, [bar, edge, barOffset]);
 
   // A content whose size is not known yet keeps the size the panel had before it.
   const room = { w: view.width - 2 * PANEL_EDGE, h: view.height - view.off - PANEL_GAP - PANEL_EDGE };

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { fitBar, type Fit, type FitEntry, type FitMeasure } from "../fit";
-import { barGap, itemGap } from "../look";
-import { COMPACT_PAD, compactIcon, trayIcon, type BarItem, type BarShape, type Zone } from "../model";
+import { NOTCH_EAR, barGap, itemGap } from "../look";
+import { COMPACT_PAD, compactIcon, contentWidth, trayIcon, type BarItem, type BarShape, type Zone } from "../model";
 import { isSys, isTool, isWidget, sysPrimaryOnly } from "../widgets";
 
 const ZONES: Zone[] = ["left", "center", "right"];
@@ -48,9 +48,9 @@ export function useAppFit(
     };
     const next = fitBar(
       {
-        inner: innerWidth - 2 * barGap(shape) - 8,
+        inner: innerWidth - 2 * (shape === "notch" ? NOTCH_EAR : barGap(shape)) - 8,
         gap: itemGap(shape),
-        row: shape === "capsule",
+        row: contentWidth(shape),
         apps: ZONES.find((z) => zones[z].includes("apps")) ?? null,
         zones: { left: zones.left.flatMap(entries), center: zones.center.flatMap(entries), right: zones.right.flatMap(entries) },
         count,

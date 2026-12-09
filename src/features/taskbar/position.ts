@@ -42,8 +42,8 @@ export const TRASH_SIZE = 40;
 /**
  * The trash a dragged item is dropped on to take it off the bar (ItemDrop): over the item's own place (`item`, its span), centred
  * on it and kept 8 px inside the window as a menu is, `off` px from the window's edge on the bar's side as the menus are, so past the
- * bar on the screen's side, where no drop moves an item. It always fits: the bar's window is 632 CSS px tall whatever the bar's
- * height, capped at three quarters of the work area (bar.rs bar_rect), and the trash needs 48 px past the bar.
+ * bar on the screen's side, where no drop moves an item. The bar's window leaves room for popups past the bar itself
+ * (bar.rs bar_rect), and the trash needs 48 px past the bar.
  */
 export const trashBox = (edge: BarEdge, item: { x: number; w: number }, off: number, width: number, height: number): Box => ({
   x: placeMenu(item.x, item.w, TRASH_SIZE, width),
@@ -55,8 +55,8 @@ export const trashBox = (edge: BarEdge, item: { x: number; w: number }, off: num
 /** Whether (x, y) lies in `b`, its edges included and no slack round it, so a swell drawn over it never moves where it ends. */
 export const inBox = (b: Box, x: number, y: number) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
 
-/** The bar's CSS margin: off the sides and its screen edge (a capsule only off its edge). */
-export const barMargin = (edge: BarEdge, gap: number, capsule: boolean) => {
-  const side = capsule ? 0 : gap;
+/** The bar's CSS margin: off the sides and its screen edge. Centered bars have room at the sides from their layout. */
+export const barMargin = (edge: BarEdge, gap: number, centered: boolean) => {
+  const side = centered ? 0 : gap;
   return edge === "top" ? `${gap}px ${side}px 0` : `0 ${side}px ${gap}px`;
 };

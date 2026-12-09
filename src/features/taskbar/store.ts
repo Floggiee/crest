@@ -7,6 +7,7 @@ import { islandOff } from "../window/model";
 import { settings, updateSettings } from "../../settings/store";
 import { normalizeFavorites } from "../launcher/apps";
 import { feedStores, panelStores } from "./barStores";
+import { barBandGap } from "./look";
 import { applyWindowsPins, keptPinIds, keysWanted, micWanted, statusWanted, trayOnBar, type TaskbarSettings, type WindowList } from "./model";
 
 /** In the bar's window: the open windows grouped by app, as Rust last sent them. */
@@ -74,7 +75,7 @@ export function startTaskbar() {
       });
   };
   const sync = () => {
-    const { enabled, height, shape, pinned, autoHide, activeScreenOnly, allScreens, appsOn, position, allDesktops, desktopAnimation, endTask, keepClear } = settings.get().taskbar;
+    const { enabled, height, shape, capsuleGap, pinned, autoHide, activeScreenOnly, allScreens, appsOn, position, allDesktops, desktopAnimation, endTask, keepClear } = settings.get().taskbar;
     const wantTray = trayOnBar(settings.get().taskbar.zones);
     // Outside the queue: a flag the display poll reads, which never waits for a bar to be built or taken down.
     if (`${autoHide}|${activeScreenOnly}` !== hides) {
@@ -132,16 +133,16 @@ export function startTaskbar() {
       offPins();
       offPins = null;
     }
-    // A docked bar takes no gaps off the work area; the other shapes differ only in the bar's page.
     const docked = shape === "docked";
+    const bandGap = barBandGap(shape, capsuleGap);
     // Another shape keeps its room only when asked (#108).
     const clear = !docked && keepClear;
-    const key = `${enabled}|${height}|${docked}|${position}|${clear}`;
+    const key = `${enabled}|${height}|${docked}|${position}|${clear}|${bandGap}`;
     if (key !== last) {
       last = key;
       // One change at a time, in their order: Rust finishes each (an Off once its window is gone) before the next is sent, after a
       // failed one too.
-      const apply = () => taskbar.apply(enabled, height, docked, position, clear);
+      const apply = () => taskbar.apply(enabled, height, docked, position, clear, bandGap);
       queue = queue.then(apply, apply);
     }
     // The notch off only while the bar is on (#137), after the bar's change so the bar is there first.

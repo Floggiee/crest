@@ -21,7 +21,7 @@ import { normalizeFavorites } from "../launcher/apps";
 import { activeTheme, darkInk } from "../themes/store";
 import { GlassFps, GlassSlider, WindowsBlockNote, useWindowsBlock } from "../themes/ThemeSettings";
 import { barLook, barVeil, themeVeils } from "./look";
-import { fitIcon, HEIGHT, ICON, moveItem, START_ICONS, stepFocus, stepItem, taskbarShown, TOOL_BUTTONS, TRANSPARENCY, WIDGET_SIZE, STATUS_STYLES, type BarItem, type AppsOn, type BarEdge, type BarShape, type Combine, type EmptyDouble, type MarkStyle, type StartIcon, type StartMenu, type StatusIcons, type StatusStyle, type SysItem, type ToolItem, type Zone } from "./model";
+import { CAPSULE_GAP, fitIcon, HEIGHT, ICON, moveItem, START_ICONS, stepFocus, stepItem, taskbarShown, TOOL_BUTTONS, TRANSPARENCY, WIDGET_SIZE, STATUS_STYLES, type BarItem, type AppsOn, type BarEdge, type BarShape, type Combine, type EmptyDouble, type MarkStyle, type StartIcon, type StartMenu, type StatusIcons, type StatusStyle, type SysItem, type ToolItem, type Zone } from "./model";
 import { demoBarOffered, setTaskbar } from "./store";
 import { AddSys, AddTool, AddWidget, WidgetOptions } from "./WidgetRows";
 import { toolInfo } from "./toolInfo";
@@ -48,7 +48,7 @@ const ZONES: Zone[] = ["left", "center", "right"];
 const ZONE_LABEL: Record<Zone, string> = { left: "Linke Seite", center: "Mitte", right: "Rechte Seite" };
 /** What the bar draws for each fixed item: Windows' Start button, the apps' buttons, the button of the Crest menu, the notification area and Stato. A widget has its part's name, a tool button its tool's, a Windows button its own (SysItems.tsx SYS_INFO). */
 const ITEM_LABEL: Record<Exclude<BarItem, PartId | ToolItem | SysItem>, string> = { start: "Startmenü", apps: "Apps und Fenster", crest: "Crest-Menü", tray: "Infobereich", status: "Status" };
-const SHAPE_LABEL: Record<BarShape, string> = { docked: "Angedockt", floating: "Schwebend", capsule: "Kapsel", tiles: "Kacheln" };
+const SHAPE_LABEL: Record<BarShape, string> = { docked: "Angedockt", floating: "Schwebend", capsule: "Kapsel", tiles: "Kacheln", notch: "Notch" };
 const COMBINE_LABEL: Record<Combine, string> = { always: "Immer", full: "Wenn die Taskleiste voll ist", never: "Nie" };
 const EMPTY_DOUBLE_LABEL: Record<EmptyDouble, string> = { none: "Nichts", desktop: "Desktop anzeigen", taskmgr: "Task-Manager" };
 const STATUS_STYLE_LABEL: Record<StatusStyle, string> = { apple: "iPhone und Mac", windows: "Windows 11", icons: "Crest-Symbole", cells: "Zellen" };
@@ -461,7 +461,7 @@ export function TaskbarApps() {
  * Colours, theme and the glass's sliders are the ones of Notch → Themes.
  */
 export function TaskbarLook() {
-  const { shape, height, iconSize, widgetSize, surface, transparency, glass, glassLook, autoHide, position, marks, startIcon, keepClear, magnify } = settings.use().taskbar;
+  const { shape, capsuleGap, height, iconSize, widgetSize, surface, transparency, glass, glassLook, autoHide, position, marks, startIcon, keepClear, magnify } = settings.use().taskbar;
   // The bar keeps a strip of the work area: docked, or another shape with Keep room for the bar (#108).
   const reserving = shape === "docked" || keepClear;
   // Brand names stay as they are, as the Style row's button writes them.
@@ -511,6 +511,9 @@ export function TaskbarLook() {
           options={(Object.keys(SHAPE_LABEL) as BarShape[]).map((s) => ({ value: s, label: t(SHAPE_LABEL[s]) }))}
         />
       </Row>
+      {shape === "capsule" && (
+        <PxRow icon="padding" label={t("Abstand zum Rand")} value={capsuleGap} min={CAPSULE_GAP[0]} max={CAPSULE_GAP[1]} step={1} live={!(reserving && !autoHide)} onChange={(capsuleGap) => setTaskbar({ capsuleGap })} />
+      )}
       {shape !== "docked" && (
         <Row icon="dock_to_bottom" label={t("Platz für die Leiste freihalten")} hint={t("Maximierte Fenster enden über der Leiste und ihrem Abstand, wie bei Angedockt. Nicht mit automatischem Ausblenden")}>
           <Switch label={t("Platz für die Leiste freihalten")} checked={keepClear} onChange={(on) => setTaskbar({ keepClear: on })} />
@@ -621,7 +624,7 @@ export function TaskbarLook() {
  * A slider with its value in CSS px, in even steps: the icon then sits in the bar's middle on whole pixels. Not `live`, it shows the
  * dragged value and calls `onChange` once, on release.
  */
-function PxRow({ label, icon, value, min, max, onChange, live = true }: { label: string; icon: RowSymbol; value: number; min: number; max: number; onChange: (v: number) => void; live?: boolean }) {
+function PxRow({ label, icon, value, min, max, onChange, step = 2, live = true }: { label: string; icon: RowSymbol; value: number; min: number; max: number; onChange: (v: number) => void; step?: number; live?: boolean }) {
   const dragged = useRef<number | undefined>(undefined);
   const [shown, setShown] = useState<number>();
   const hold = (v: number) => {
@@ -637,7 +640,7 @@ function PxRow({ label, icon, value, min, max, onChange, live = true }: { label:
   return (
     <Row icon={icon} label={label}>
       <div className="flex w-52 items-center gap-2">
-        <Slider label={label} value={v} min={min} max={max} step={2} onChange={live ? onChange : hold} onRelease={live ? undefined : release} />
+        <Slider label={label} value={v} min={min} max={max} step={step} onChange={live ? onChange : hold} onRelease={live ? undefined : release} />
         <span className="tabular w-14 shrink-0 text-end text-caption text-label-2">{v} px</span>
       </div>
     </Row>

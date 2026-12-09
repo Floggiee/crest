@@ -37,8 +37,8 @@ export type BarItem = "start" | "apps" | "crest" | "tray" | "status" | PartId | 
 /** A missing apps area is put back in its default place. The other items can be taken off. */
 export const FIXED_ITEMS = ["apps"] as const;
 export type StartMenu = "windows" | "crest";
-/** The bar's shape: along the screen's edge with no gaps, floating above it, a capsule, or a tile per item. */
-export type BarShape = "docked" | "floating" | "capsule" | "tiles";
+/** The bar's shape: along the screen's edge, floating above it, a capsule, a tile per item, or an edge-attached notch. */
+export type BarShape = "docked" | "floating" | "capsule" | "tiles" | "notch";
 /** The screen edge the bars stand on. */
 export type BarEdge = "bottom" | "top";
 /** How the apps' buttons combine, as Windows' "Combine taskbar buttons and hide labels": one per app with no label, one per window with its title while they fit, or one per window always. */
@@ -77,6 +77,8 @@ export interface TaskbarSettings {
   pinned: Favorite[] | null;
   windowsPins: string[] | null;
   shape: BarShape;
+  /** Distance between the capsule and the taskbar's screen edge, CSS px. */
+  capsuleGap: number;
   transparency: number;
   glass: boolean;
   /** Under `glass`, the look of the bar's glass, Crest's or Liquid Glass + (look.ts `barLook`); `glass` alone gates the live copy and its exclusion from captures (contract point 1). */
@@ -182,6 +184,7 @@ export const TASKBAR_DEFAULTS: TaskbarSettings = {
   pinned: null,
   windowsPins: null,
   shape: "floating",
+  capsuleGap: 4,
   transparency: 0,
   glass: false,
   glassLook: "crest",
@@ -225,11 +228,15 @@ export const TASKBAR_DEFAULTS: TaskbarSettings = {
 /** The heights and icon sizes the settings offer, CSS px. */
 export const HEIGHT = [32, 64] as const;
 export const ICON = [16, 40] as const;
+export const CAPSULE_GAP = [0, 96] as const;
 /** The widgets' sizes the settings offer, percent of the icons'. */
 export const WIDGET_SIZE = [75, 125] as const;
 /** The transparency the settings offer, percent. */
 export const TRANSPARENCY = [0, 100] as const;
-const SHAPES: BarShape[] = ["docked", "floating", "capsule", "tiles"];
+const SHAPES: BarShape[] = ["docked", "floating", "capsule", "tiles", "notch"];
+
+/** Whether all three zones form one centered row sized to its contents. */
+export const contentWidth = (shape: BarShape): boolean => shape === "capsule" || shape === "notch";
 
 /** The icon size drawn in a bar this tall: 6 px clear above and below. The saved size stays, so a taller bar gives it back. */
 export const fitIcon = (height: number, icon: number) => Math.min(icon, height - 12);
@@ -349,6 +356,7 @@ export function normalizeTaskbar(v: unknown): TaskbarSettings {
     pinned,
     windowsPins: Array.isArray(s.windowsPins) ? [...new Set(s.windowsPins.filter((id): id is string => typeof id === "string"))] : null,
     shape: SHAPES.includes(s.shape as BarShape) ? (s.shape as BarShape) : d.shape,
+    capsuleGap: within(s.capsuleGap, CAPSULE_GAP, d.capsuleGap),
     transparency: within(s.transparency, TRANSPARENCY, d.transparency),
     glass: s.glass === true,
     glassLook: s.glassLook === "plus" ? "plus" : "crest",

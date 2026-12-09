@@ -251,6 +251,7 @@ function startGlass(canvas: HTMLCanvasElement, shape: Shape, live: { current: Li
       gl.uniform4fv(u["uRects[0]"], plusBar);
       gl.uniform1i(u.uCount, 1);
       gl.uniform1f(u.uRadius, plusBar[3] / 2);
+      gl.uniform1f(u.uNotch, 0);
       gl.uniform1f(u.uDocked, 0);
       gl.uniform2f(u.uLens, s.strength, reduced ? GLASS.maxShiftReduced : 1e4);
       gl.uniform2f(u.uLod, ...s.lod);

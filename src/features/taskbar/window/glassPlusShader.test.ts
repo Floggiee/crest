@@ -18,9 +18,9 @@ test("Liquid Glass + is a program of its own over the shared rounded box and lum
 
 test("every uniform Liquid Glass + declares is set by the bar's paint with the call its type takes, so a misspelled or missing one cannot fail silently", () => {
   const decl = [...BAR_PLUS_FS.matchAll(/^uniform (\w+) (\w+)/gm)].map((m) => `${m[1]} ${m[2]}`);
-  assert.deepEqual(decl, ["sampler2D uTex", "vec2 uRes", "float uDpr", "vec2 uTexScale", "vec2 uTexOffset", "vec4 uRects", "int uCount", "float uRadius", "float uDocked", "vec2 uLens", "vec2 uLod", "float uVeilLod", "vec3 uTint", "float uTarget", "float uSpec"]);
+  assert.deepEqual(decl, ["sampler2D uTex", "vec2 uRes", "float uDpr", "vec2 uTexScale", "vec2 uTexOffset", "vec4 uRects", "int uCount", "float uRadius", "float uDocked", "vec2 uLens", "vec2 uLod", "float uVeilLod", "vec3 uTint", "float uTarget", "float uSpec", "float uNotch"]);
   // Shared with Glass, set before the branch.
-  for (const call of ["uniform2f(u.uRes,", "uniform1f(u.uDpr,", "uniform2f(u.uTexScale,", "uniform2f(u.uTexOffset,", 'uniform4fv(u["uRects[0]"],', "uniform1i(u.uCount,", "uniform1f(u.uRadius,"])
+  for (const call of ["uniform2f(u.uRes,", "uniform1f(u.uDpr,", "uniform2f(u.uTexScale,", "uniform2f(u.uTexOffset,", 'uniform4fv(u["uRects[0]"],', "uniform1i(u.uCount,", "uniform1f(u.uRadius,", "uniform1f(u.uNotch,"])
     assert.ok(paint.includes(`gl.${call}`), call);
   // Liquid Glass +'s own, inside its branch: Glass's branch sets a uLod of its own, so a search of the whole file would miss a gap here.
   const at = paint.indexOf("if (plus) {"), end = paint.indexOf("} else {", at);
@@ -39,7 +39,7 @@ test("every uniform Liquid Glass + declares is set by the notch's tool bar pass,
   const pass = notch.slice(at, end);
   for (const call of [
     "uniform2f(u.uRes,", "uniform1f(u.uDpr,", "uniform2f(u.uTexScale,", "uniform2f(u.uTexOffset,", 'uniform4fv(u["uRects[0]"],', "uniform1i(u.uCount,", "uniform1f(u.uRadius,",
-    "uniform1f(u.uDocked,", "uniform2f(u.uLens,", "uniform2f(u.uLod,", "uniform1f(u.uVeilLod,", "uniform3f(u.uTint,", "uniform1f(u.uTarget,", "uniform1f(u.uSpec,",
+    "uniform1f(u.uDocked,", "uniform1f(u.uNotch, 0)", "uniform2f(u.uLens,", "uniform2f(u.uLod,", "uniform1f(u.uVeilLod,", "uniform3f(u.uTint,", "uniform1f(u.uTarget,", "uniform1f(u.uSpec,",
   ])
     assert.ok(pass.includes(`gl.${call}`), call);
   const on = pass.indexOf("gl.enable(gl.BLEND)"), drawn = pass.indexOf("gl.drawArrays(");

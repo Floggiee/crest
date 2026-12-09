@@ -6,6 +6,15 @@ import { LOOK } from "../look.ts";
 /** The shapes the shader draws as glass: as many as the tiles (look.ts LOOK.maxTiles), the rest keep their CSS surface. */
 export const MAX_RECTS = LOOK.maxTiles;
 
+/** Distance to a taskbar notch. The signed ear size turns the shape toward its screen edge. */
+export const BAR_NOTCH_GLSL = `
+uniform float uNotch;
+float sdBarNotch(vec2 p, vec2 c, vec2 h, float r) {
+  vec2 q = vec2(p.x - c.x, h.y + (p.y - c.y) * sign(uNotch));
+  return sdAttachedNotch(q, h, r, abs(uNotch));
+}
+`;
+
 /**
  * The shapes (look.ts glassShapes) as rounded boxes, bent along the rim and blurred in the middle, under one veil, with the rim light
  * and the outline. No inner shadow, as on the closed notch: the icons run close to the rim. Premultiplied, like MAIN_FS.
@@ -31,8 +40,13 @@ uniform float uEdgeFade;       // 1: past the copy's zone the veil alone
 out vec4 o;
 
 ${GLASS_GLSL}
+${BAR_NOTCH_GLSL}
 
 float sdShapes(vec2 p) {
+  if (uNotch != 0.0) {
+    vec2 h = 0.5 * uRects[0].zw;
+    return sdBarNotch(p, uRects[0].xy + h, h, uRadius);
+  }
   float d = 1e9;
   for (int i = 0; i < ${MAX_RECTS}; i++) {
     if (i >= uCount) break;

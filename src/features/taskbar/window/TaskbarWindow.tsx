@@ -23,8 +23,8 @@ import { awake, startAwake, stopAwake } from "../../overview/store";
 import { stepWallpaper } from "../../wallpapers/store";
 import { stopwatchActions, timerTab } from "../../timer/store";
 import { PREVIEW_CLOSE, PREVIEW_DELAY, bridge, zones as hitZones, type Rect } from "../autoHide";
-import { COMPACT_PAD, DRAG_REST, buttonBoxes, shiftMenu, WHEEL_STEP, appKey, appState, barArrow, barButtons, buttonAt, clickAction, cycleKey, numberKey, compactIcon, fitIcon, indicator, insertPinned, labelSpan, launchId, trayIcon, wheelSteps, windowBadge, windowButtons, type BarButton, type BarEdge, type BarItem, type BarKey, type BarShape, type Click, type ClickMods, type Zone } from "../model";
-import { barGap, cornerButtons, groupBoxes, hitBoxes, itemGap, labelRise, tilePlaces, type Box } from "../look";
+import { COMPACT_PAD, DRAG_REST, buttonBoxes, shiftMenu, WHEEL_STEP, appKey, appState, barArrow, barButtons, buttonAt, clickAction, cycleKey, numberKey, compactIcon, contentWidth, fitIcon, indicator, insertPinned, labelSpan, launchId, trayIcon, wheelSteps, windowBadge, windowButtons, type BarButton, type BarEdge, type BarItem, type BarKey, type BarShape, type Click, type ClickMods, type Zone } from "../model";
+import { LOOK, NOTCH_EAR, barGap, cornerButtons, groupBoxes, hitBoxes, itemGap, labelRise, tilePlaces, type Box } from "../look";
 import { barMargin, slideBy, toEdge } from "../position";
 import { BarEdgeContext, barEdgeNow } from "./barEdge";
 import { StartMark } from "./StartMark";
@@ -246,7 +246,8 @@ export function TaskbarWindow() {
   const size = fitIcon(height, iconSize);
   // The mark sits in the middle of the room under the icon, on whole pixels.
   const markAt = Math.round(((height - size) / 2 - markThick(marks)) / 2);
-  const gap = barGap(shape);
+  const gap = barGap(shape, s.taskbar.capsuleGap);
+  const centered = contentWidth(shape);
   const tiles = shape === "tiles";
   const between = itemGap(shape);
   // Too many apps for the room: narrower buttons, then the last ones behind "…", the app in front and those asking for attention kept
@@ -325,7 +326,7 @@ export function TaskbarWindow() {
   // The tiles' boxes move without the bar resizing when a button comes or goes, or the icons change size (a tile is size + 16 wide).
   // An open menu or panel holds the bar up, and so does an app asking for attention.
   const layout = `${laid.map((b) => b.key)}|${JSON.stringify(zones)}|${size}|${trayVisible.map((i) => i.key)}|${fit.mode}:${fit.visible}:${fit.trayBack}:${fit.hide}|${glyphs}`;
-  const { down, place: placeMenuZone, placePreview } = useHitZone(bar, shape, edge, setBoxes, layout, {
+  const { down, place: placeMenuZone, placePreview } = useHitZone(bar, shape, edge, gap, setBoxes, layout, {
     open: menu !== null || open !== null || preview !== null || focusIn,
     attention: buttons.some((b) => indicator(b, active, flashing) === "attention"),
     dragging,
@@ -1111,8 +1112,8 @@ export function TaskbarWindow() {
             e.preventDefault();
             all[to].focus({ preventScroll: true });
           }}
-          className={shape === "capsule" ? "self-center" : undefined}
-          style={{ margin: barMargin(edge, gap, shape === "capsule") }}
+          className={centered ? "self-center" : undefined}
+          style={{ margin: barMargin(edge, gap, centered) }}
           // The bar only, never a menu or the panel above it.
           // Not while dragging: no icon grows under the ghost.
           // Nor while a preview card is open: the icons hold still round its button.
@@ -1126,10 +1127,16 @@ export function TaskbarWindow() {
           }}
           onWheel={onWheel}
         >
-          {/* Positioned, so it draws over the glass's canvas. The capsule puts the three zones in a row, as close as its buttons. */}
-          {shape === "capsule" ? (
+          {/* Positioned over the glass. The Capsule and Notch put the three zones in a single row. */}
+          {centered ? (
             <motion.div {...slide}>
-              <Capsule style={{ height, borderRadius: look.radius, background: look.background }} gap={between}>
+              <Capsule
+                height={height}
+                radius={look.radius}
+                background={look.background}
+                gap={between}
+                attached={shape === "notch" ? edge : undefined}
+              >
                 {ZONES.map(([zone]) => zones[zone].map(place))}
               </Capsule>
             </motion.div>
@@ -1370,6 +1377,7 @@ function useHitZone(
   ref: RefObject<HTMLDivElement | null>,
   shape: BarShape,
   edge: BarEdge,
+  gap: number,
   setBoxes: Dispatch<SetStateAction<Box[]>>,
   layout: string,
   hold: { open: boolean; attention: boolean; dragging: boolean },
@@ -1389,7 +1397,7 @@ function useHitZone(
     const el = ref.current;
     if (!el || el.offsetWidth <= 0 || el.offsetHeight <= 0) return;
     const rest = boxOf(el);
-    const box = toEdge(edge, rest, window.innerHeight);
+    const box = gap > LOOK.gap ? rest : toEdge(edge, rest, window.innerHeight);
     setBand((b) => (b?.x === box.x && b.y === box.y && b.w === box.w && b.h === box.h ? b : box));
     // The sliding layer inside the still box: how far down it is now, which the tiles' boxes give back.
     const layer = el.firstElementChild;
@@ -1399,12 +1407,17 @@ function useHitZone(
       return { ...b, y: b.y - dy };
     };
     const groups = shape === "tiles" && layer ? [...layer.children].map((zone) => [...zone.querySelectorAll("[data-tile]")].map(tile)) : [[rest]];
-    const bands = hitBoxes(groupBoxes(groups), window.innerHeight, edge);
+    // A wide Capsule gap lets clicks through. Auto-hide still bridges it so the pointer can move up from the reveal strip.
+    const surfaces = groupBoxes(groups);
+    const bands = gap > LOOK.gap && !now.current.on ? surfaces : hitBoxes(surfaces, window.innerHeight, edge);
+    if (shape === "notch") {
+      bands.push({ x: rest.x - NOTCH_EAR, y: edge === "top" ? rest.y : rest.y + rest.h - NOTCH_EAR, w: rest.w + 2 * NOTCH_EAR, h: NOTCH_EAR });
+    }
     const open = [...(menu.current ? [menu.current] : []), ...(preview.current ? [preview.current] : []), ...(drag.current ? [{ x: 0, y: 0, w: window.innerWidth, h: window.innerHeight }] : [])];
     void taskbar.hitRects(hitZones({ bands, open, ...now.current, edge, width: window.innerWidth, height: window.innerHeight }));
     const next = groups.flat();
     setBoxes((b) => (JSON.stringify(b) === JSON.stringify(next) ? b : next));
-  }, [ref, shape, edge, setBoxes]);
+  }, [ref, shape, edge, gap, setBoxes]);
   useLayoutEffect(report, [report, layout]);
   useEffect(() => {
     const el = ref.current;
