@@ -67,6 +67,11 @@ export function SystemSettings() {
           />
         </Row>
       )}
+      {gpus.length > 1 && (
+        <Row icon="layers" label={t("Alle GPUs zeigen")} hint={t("Eine Zeile pro GPU im Tool, statt per Klick zu wechseln")}>
+          <Switch label={t("Alle GPUs zeigen")} checked={s.system.allGpus} onChange={(allGpus) => set({ allGpus })} />
+        </Row>
+      )}
       <Row icon="monitoring" label={t("In der geschlossenen Notch")} hint={t("Zusätzliche Werte im Teil „Auslastung“")} />
       <Row icon="update" label={t("Aktualisierung")} hint={t("Werte in der geschlossenen Notch und auf der Leiste; automatisch alle 3 s, mit GPU alle 2 s")}>
         <Select

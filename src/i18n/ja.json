@@ -2486,5 +2486,7 @@
  "Immer ausblenden": "常に隠す",
  "Auch wenn kein Fenster die Leiste berührt; sie kommt mit dem Zeiger am Rand zurück": "バーに触れているウィンドウがなくても隠します。ポインターを端に動かすと戻ります",
  "Restzeit zeigen": "残り時間を表示",
- "Gesamtdauer zeigen": "全体の長さを表示"
+ "Gesamtdauer zeigen": "全体の長さを表示",
+ "Alle GPUs zeigen": "すべての GPU を表示",
+ "Eine Zeile pro GPU im Tool, statt per Klick zu wechseln": "クリックで切り替える代わりに、ツールに GPU ごとの行を表示します"
 }

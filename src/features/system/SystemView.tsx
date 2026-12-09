@@ -5,13 +5,13 @@ import { GpuIcon, RamIcon } from "../../ui/icons";
 import { Segmented, Select } from "../../ui/controls";
 import { content, springs } from "../../design/motion";
 import { t } from "../../i18n";
-import { openBatteryReport, openIpconfig, powerPlans, revealFile, type PowerPlans, type ProcReading } from "../../platform/services";
+import { openBatteryReport, openIpconfig, powerPlans, revealFile, type GpuReading, type PowerPlans, type ProcReading } from "../../platform/services";
 import { noWinApis } from "../../platform/native";
 import { demo } from "../../dev/showcase-data";
 import { settings, updateSettings } from "../../settings/store";
 import { batteryLevel, healthLevel } from "./battery";
 import { compactRate, driveSizes, duration, ghz, gigabytes, processMemory, processShare, publicIpOf, rate, watts } from "./format";
-import { memoryLevel, nextGpu, ofRate, ofShare, schemeColor, type Level } from "./levels";
+import { memoryLevel, nextGpu, ofRate, ofShare, otherGpus, schemeColor, type Level } from "./levels";
 import { tempLevel, degrees } from "./temps";
 import { HISTORY, holdProcesses, system, useSystemShown } from "./store";
 import { IntervalSwitch } from "./IntervalSwitch";
@@ -58,7 +58,7 @@ function useLasting(on: boolean, ms: number): boolean {
 export function SystemView() {
   useSystemShown();
   const st = system.use();
-  const { colors, sort } = settings.use().system;
+  const { colors, sort, allGpus } = settings.use().system;
   const [detail, setDetail] = useState<ProcReading | null>(null);
   const [plans, setPlans] = useState<PowerPlans | null>(null);
   useEffect(() => void powerPlans.list().then(setPlans).catch(() => {}), []);
@@ -81,6 +81,9 @@ export function SystemView() {
   const gpuDetail = g ? [g.name, g.memTotal ? `${gb(g.memUsed)} / ${gb(g.memTotal)} GB` : null, g.engine && g.engine !== "3D" ? g.engine : null] : [t("Nicht verfügbar")];
   const net = st.net, b = st.battery, p = st.power;
   const procs = st.processes ? (sort === "mem" ? st.processes.mem : st.processes.cpu).slice(0, 5) : [];
+  // Every GPU at once (#193): the one picked keeps its line, the others are listed under it; no click to cycle then.
+  const others = allGpus ? otherGpus(gpus, g) : [];
+  const gpuText = (x: GpuReading) => join([x.name, x.memTotal ? `${gb(x.memUsed)} / ${gb(x.memTotal)} GB` : null, x.engine && x.engine !== "3D" ? x.engine : null]);
   const cycleGpu = () => {
     const n = nextGpu(gpus, g);
     if (n) updateSettings((cur) => ({ system: { ...cur.system, gpu: n.name, gpuIndex: n.index } }));
@@ -107,7 +110,8 @@ export function SystemView() {
       }}
     />
   );
-  const gpuBadge = gpus.length > 1 && g ? `${gpus.findIndex((x) => x.key === g.key) + 1}/${gpus.length}` : undefined;
+  const gpuBadge = gpus.length > 1 && g && !others.length ? `${gpus.findIndex((x) => x.key === g.key) + 1}/${gpus.length}` : undefined;
+  const onGpu = gpus.length > 1 && !others.length ? cycleGpu : undefined;
   const powerDetail = p ? join([p.source === "parts" && p.via ? p.via : t(p.source === "meter" ? "Gemessen" : p.source === "battery" ? "Akku-Entladung" : "Schätzung"), p.cpu !== null ? `CPU ${watts(p.cpu)} W` : null, p.gpu !== null ? `GPU ${watts(p.gpu)} W` : null]) : "";
   const batteryDetail = b
     ? join([
@@ -119,12 +123,13 @@ export function SystemView() {
   // Many PCs give Windows no CPU temperature (temps.ts); the panel says where Crest can read one instead of leaving a gap (issue #67).
   const noCpuTemp = noCpuSensor ? t("Keine CPU-Temperatur von Windows. Solange HWiNFO (mit Shared Memory Support), LibreHardwareMonitor oder Core Temp läuft, liest Crest sie dort.") : undefined;
 
-  if (material) return <MaterialSystemLayout st={st} tone={tone} roles={colors === "calm"} cpuDetail={join(cpuDetail)} noCpuTemp={noCpuTemp} gpuDetail={join(gpuDetail)} gpuBadge={gpuBadge} onGpu={gpus.length > 1 ? cycleGpu : undefined} memLevel={memLevel} powerDetail={powerDetail} batteryDetail={batteryDetail} batteryHealth={batteryHealth} plan={plan} detail={detail} setDetail={setDetail} />;
+  if (material) return <MaterialSystemLayout st={st} tone={tone} roles={colors === "calm"} cpuDetail={join(cpuDetail)} noCpuTemp={noCpuTemp} gpuDetail={join(gpuDetail)} gpuBadge={gpuBadge} onGpu={onGpu} others={others} memLevel={memLevel} powerDetail={powerDetail} batteryDetail={batteryDetail} batteryHealth={batteryHealth} plan={plan} detail={detail} setDetail={setDetail} />;
 
   let i = 0;
   return (
     <div className="flex h-full gap-2 px-4 pt-1 pb-2">
-      <div className="min-w-0 flex-1 divide-y divide-separator rounded-[14px] bg-fill-1">
+      {/* Scrolls when its rows outgrow the panel, as every GPU listed (#193) can make them on a small one. */}
+      <div className="min-h-0 min-w-0 flex-1 divide-y divide-separator overflow-y-auto rounded-[14px] bg-fill-1 [scrollbar-width:none]">
         <Row i={i++} tick={st.tick} icon={Cpu} hue="red" label="CPU" detail={join(cpuDetail)} temp={st.cpuTemp !== null ? { c: st.cpuTemp, level: tempLevel("cpu", st.cpuTemp), from: st.cpuTempFrom } : null} noTemp={noCpuTemp} tone={tone} values={st.history.cpu} max={100} value={`${Math.round(s.cpu)} %`} level={ofShare(s.cpu)}>
           {cores > 0 && <CoreColumns cores={s.cores} tone={tone} />}
         </Row>
@@ -144,9 +149,24 @@ export function SystemView() {
           max={100}
           value={g?.usage == null ? "-" : `${Math.round(g.usage)} %`}
           level={ofShare(g?.usage ?? 0)}
-          onClick={gpus.length > 1 ? cycleGpu : undefined}
+          onClick={onGpu}
           badge={gpuBadge}
         />
+        {others.map((x) => (
+          <Row
+            key={x.key}
+            i={i++}
+            tick={st.tick}
+            icon={GpuIcon}
+            hue="emerald"
+            label="GPU"
+            detail={gpuText(x)}
+            temp={x.temp !== null ? { c: x.temp, level: tempLevel("gpu", x.temp) } : null}
+            tone={tone}
+            value={x.usage == null ? "-" : `${Math.round(x.usage)} %`}
+            level={ofShare(x.usage ?? 0)}
+          />
+        ))}
         {net && (
           <Row
             i={i++}

@@ -161,7 +161,7 @@ export interface Settings {
    * Hardware tool: colours of the readings, the GPU shown (adapter name, "" = automatic: the busiest; index among adapters of that name), process ranking,
    * and how many seconds apart it reads while shown.
    */
-  system: { colors: ColorScheme; gpu: string; gpuIndex: number; sort: "cpu" | "mem"; interval: Interval; rowInterval: RowInterval };
+  system: { colors: ColorScheme; gpu: string; gpuIndex: number; sort: "cpu" | "mem"; interval: Interval; rowInterval: RowInterval; allGpus: boolean };
   /**
    * App launcher: pinned apps, `null` until the first app list arrives, which pins the detected
    * AI apps once. `hotkeys`: the first six on Alt+1 to Alt+6, opt-in (other apps lose those keys).
@@ -268,7 +268,7 @@ const defaults: Settings = {
     progressStyle: "line",
   },
   themes: THEME_DEFAULTS,
-  system: { colors: "calm", gpu: "", gpuIndex: 0, sort: "cpu", interval: 1, rowInterval: "auto" },
+  system: { colors: "calm", gpu: "", gpuIndex: 0, sort: "cpu", interval: 1, rowInterval: "auto", allGpus: false },
   launcher: { favorites: null, hotkeys: false, hotkeyOffer: true, iconSize: "medium", names: true },
   github: { user: "", repo: "" },
   leetcode: { user: "" },

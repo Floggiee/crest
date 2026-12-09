@@ -7,7 +7,7 @@ import { Glide, useGlide } from "../../ui/Glide";
 import { Ring } from "../../ui/Ring.tsx";
 import { content } from "../../design/motion";
 import { t } from "../../i18n";
-import type { ProcReading } from "../../platform/services";
+import type { GpuReading, ProcReading } from "../../platform/services";
 import { settings, updateSettings } from "../../settings/store";
 import { batteryLevel } from "./battery";
 import { compactRate, driveSizes, gigabytes, processMemory, processShare, watts } from "./format";
@@ -59,6 +59,8 @@ export function MaterialSystemLayout(p: {
   gpuDetail: string;
   gpuBadge: string | undefined;
   onGpu: (() => void) | undefined;
+  /** The GPUs besides the one shown, each with a card of its own, when every GPU is shown (#193). */
+  others: GpuReading[];
   memLevel: Level;
   powerDetail: string;
   batteryDetail: string;
@@ -92,7 +94,7 @@ export function MaterialSystemLayout(p: {
     <div className="flex h-full px-4 pt-1 pb-2">
       <div ref={body} className="grid min-w-0 flex-1 grid-cols-[minmax(0,1.93fr)_minmax(0,1fr)] gap-2">
         <div className={`grid min-h-0 min-w-0 gap-2 ${chips ? "grid-rows-[minmax(100px,120fr)_minmax(64px,76fr)_28px]" : "grid-rows-[minmax(100px,min(150px,42%))_minmax(64px,1fr)_minmax(64px,min(74px,26%))]"}`}>
-          <div className="grid min-h-0 grid-cols-2 gap-2">
+          <div className="grid min-h-0 gap-2" style={{ gridTemplateColumns: `repeat(${2 + p.others.length}, minmax(0, 1fr))` }}>
             <GaugeCard i={0} icon={Cpu} hue="red" label="CPU" detail={p.cpuDetail} percent={s.cpu} tone={at(PRIMARY)} fit={fit}>
               {st.cpuTemp !== null ? (
                 <Reading icon={Thermometer} text={`${degrees(st.cpuTemp)} °C`} color={tone(tempLevel("cpu", st.cpuTemp))} fraction={st.cpuTemp / 100} bar={fit.tempBar} title={st.cpuTempFrom ?? undefined} />
@@ -109,6 +111,12 @@ export function MaterialSystemLayout(p: {
               {st.gpuTemp !== null && <Reading icon={Thermometer} text={`${degrees(st.gpuTemp)} °C`} color={tone(tempLevel("gpu", st.gpuTemp))} fraction={st.gpuTemp / 100} bar={fit.tempBar} title={st.gpuTempFrom ?? undefined} />}
               {g && g.memTotal > 0 && <Reading icon={RamIcon} text={`${gigabytes(g.memUsed)} / ${gigabytes(g.memTotal)} GB`} color={tone(ofShare((g.memUsed / g.memTotal) * 100))} fraction={g.memUsed / g.memTotal} bar={fit.tempBar} />}
             </GaugeCard>
+            {p.others.map((x, n) => (
+              <GaugeCard key={x.key} i={2 + n} icon={GpuIcon} hue="emerald" label="GPU" detail={x.name} percent={x.usage} tone={at(TERTIARY)} fit={fit}>
+                {x.temp !== null && <Reading icon={Thermometer} text={`${degrees(x.temp)} °C`} color={tone(tempLevel("gpu", x.temp))} fraction={x.temp / 100} bar={fit.tempBar} />}
+                {x.memTotal > 0 && <Reading icon={RamIcon} text={`${gigabytes(x.memUsed)} / ${gigabytes(x.memTotal)} GB`} color={tone(ofShare((x.memUsed / x.memTotal) * 100))} fraction={x.memUsed / x.memTotal} bar={fit.tempBar} />}
+              </GaugeCard>
+            ))}
           </div>
           <NetCard st={st} tone={at(PRIMARY)} up={at(TERTIARY)} />
           <Tiles st={st} tone={tone} chips={chips} plan={p.plan} powerDetail={p.powerDetail} batteryDetail={p.batteryDetail} batteryHealth={p.batteryHealth} />

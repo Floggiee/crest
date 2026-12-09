@@ -2486,5 +2486,7 @@
  "Immer ausblenden": "Ocultar siempre",
  "Auch wenn kein Fenster die Leiste berührt; sie kommt mit dem Zeiger am Rand zurück": "Aunque ninguna ventana toque la barra; vuelve con el puntero en el borde",
  "Restzeit zeigen": "Mostrar el tiempo restante",
- "Gesamtdauer zeigen": "Mostrar la duración total"
+ "Gesamtdauer zeigen": "Mostrar la duración total",
+ "Alle GPUs zeigen": "Mostrar todas las GPU",
+ "Eine Zeile pro GPU im Tool, statt per Klick zu wechseln": "Una fila por GPU en la herramienta, en lugar de cambiar con un clic"
 }

@@ -59,6 +59,11 @@ export function pickGpu<T extends Adapter>(gpus: T[], choice: GpuChoice, previou
 }
 
 /** Click on the GPU row: the next adapter after the one shown, round, saved with its index among same-named adapters. */
+/** With every GPU shown (Settings, Hardware, #193): the adapters besides the one shown, in Windows' order. */
+export function otherGpus<T extends Adapter>(gpus: T[], shown: T | null): T[] {
+  return shown ? gpus.filter((g) => g.key !== shown.key) : [];
+}
+
 export function nextGpu<T extends Adapter>(gpus: T[], shown: T | null): GpuChoice | null {
   if (!shown || gpus.length < 2) return null;
   const next = gpus[(gpus.findIndex((g) => g.key === shown.key) + 1) % gpus.length];

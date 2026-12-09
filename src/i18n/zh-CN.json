@@ -2486,5 +2486,7 @@
  "Immer ausblenden": "始终隐藏",
  "Auch wenn kein Fenster die Leiste berührt; sie kommt mit dem Zeiger am Rand zurück": "即使没有窗口碰到任务栏也隐藏；指针移到边缘时它会回来",
  "Restzeit zeigen": "显示剩余时间",
- "Gesamtdauer zeigen": "显示总时长"
+ "Gesamtdauer zeigen": "显示总时长",
+ "Alle GPUs zeigen": "显示所有 GPU",
+ "Eine Zeile pro GPU im Tool, statt per Klick zu wechseln": "在工具中每个 GPU 一行，而不是点击切换"
 }

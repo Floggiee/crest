@@ -2486,5 +2486,7 @@
  "Immer ausblenden": "Always hide",
  "Auch wenn kein Fenster die Leiste berührt; sie kommt mit dem Zeiger am Rand zurück": "Even when no window touches the bar; it comes back with the pointer at the edge",
  "Restzeit zeigen": "Show time left",
- "Gesamtdauer zeigen": "Show total length"
+ "Gesamtdauer zeigen": "Show total length",
+ "Alle GPUs zeigen": "Show every GPU",
+ "Eine Zeile pro GPU im Tool, statt per Klick zu wechseln": "One line per GPU in the tool, instead of switching with a click"
 }

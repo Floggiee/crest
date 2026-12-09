@@ -2486,5 +2486,7 @@
  "Immer ausblenden": "Nascondi sempre",
  "Auch wenn kein Fenster die Leiste berührt; sie kommt mit dem Zeiger am Rand zurück": "Anche quando nessuna finestra tocca la barra; torna col puntatore sul bordo",
  "Restzeit zeigen": "Mostra il tempo rimanente",
- "Gesamtdauer zeigen": "Mostra la durata totale"
+ "Gesamtdauer zeigen": "Mostra la durata totale",
+ "Alle GPUs zeigen": "Mostra tutte le GPU",
+ "Eine Zeile pro GPU im Tool, statt per Klick zu wechseln": "Una riga per GPU nello strumento, invece di cambiarla con un clic"
 }
