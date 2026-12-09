@@ -21,7 +21,7 @@ import { normalizeFavorites } from "../launcher/apps";
 import { activeTheme, darkInk } from "../themes/store";
 import { GlassFps, GlassSlider, WindowsBlockNote, useWindowsBlock } from "../themes/ThemeSettings";
 import { barLook, barVeil, themeVeils } from "./look";
-import { fitIcon, HEIGHT, ICON, moveItem, START_ICONS, stepFocus, stepItem, taskbarShown, TOOL_BUTTONS, TRANSPARENCY, WIDGET_SIZE, STATUS_STYLES, type BarItem, type AppsOn, type BarEdge, type BarShape, type Combine, type EmptyDouble, type MarkStyle, type StartIcon, type StatusIcons, type StatusStyle, type SysItem, type ToolItem, type Zone } from "./model";
+import { fitIcon, HEIGHT, ICON, moveItem, START_ICONS, stepFocus, stepItem, taskbarShown, TOOL_BUTTONS, TRANSPARENCY, WIDGET_SIZE, STATUS_STYLES, type BarItem, type AppsOn, type BarEdge, type BarShape, type Combine, type EmptyDouble, type MarkStyle, type StartIcon, type StartMenu, type StatusIcons, type StatusStyle, type SysItem, type ToolItem, type Zone } from "./model";
 import { demoBarOffered, setTaskbar } from "./store";
 import { AddSys, AddTool, AddWidget, WidgetOptions } from "./WidgetRows";
 import { toolInfo } from "./toolInfo";
@@ -226,7 +226,7 @@ export function TaskbarGeneral() {
 
 /** Taskbar → Items: what each zone of the bar holds, in order. A row's menu moves the item to the end of another zone, a widget before the Crest button. */
 export function TaskbarItems() {
-  const { zones: saved, shape, startMenu } = settings.use().taskbar;
+  const { zones: saved, shape } = settings.use().taskbar;
   // No row for a tool button the bar does not offer: another window gets the raw JSON from a storage event, without normalizeZones (storeCore.ts:51-57).
   const zones = shownZones(saved, TOOL_BUTTONS.map((id) => ({ id, enabled: true })));
   const [dragging, setDragging] = useState<BarItem | null>(null);
@@ -282,7 +282,6 @@ export function TaskbarItems() {
                 {/* From its own width, so a narrow page shrinks it along with a widget's options instead of first. */}
                 <div className="min-w-0 flex-auto select-none">
                   <div className="truncate text-body text-label">{t(isWidget(id) ? partInfo[id].label : isTool(id) ? toolInfo[toolOf(id)].label : isSys(id) ? SYS_INFO[sysOf(id)].label : ITEM_LABEL[id])}</div>
-                  {id === "start" && startMenu === "windows" && <div className="text-caption text-label-3">{t("Start öffnet sich dort, wo Windows es hinsetzt, je nach Ausrichtung seiner Taskleiste")}</div>}
                 </div>
                 {id !== "apps" && <WidgetOptions id={id} />}
                 <div data-steps={id} onPointerDown={(e) => e.stopPropagation()} className="flex items-center">
@@ -445,7 +444,7 @@ export function TaskbarApps() {
  * Colours, theme and the glass's sliders are the ones of Notch → Themes.
  */
 export function TaskbarLook() {
-  const { shape, height, iconSize, widgetSize, surface, transparency, glass, glassLook, autoHide, position, marks, startIcon, keepClear, magnify } = settings.use().taskbar;
+  const { shape, height, iconSize, widgetSize, surface, transparency, glass, glassLook, autoHide, position, marks, startIcon, startMenu, keepClear, magnify } = settings.use().taskbar;
   // The bar keeps a strip of the work area: docked, or another shape with Keep room for the bar (#108).
   const reserving = shape === "docked" || keepClear;
   // Brand names stay as they are, as the Style row's button writes them.
@@ -528,6 +527,17 @@ export function TaskbarLook() {
           />
         </div>
       </div>
+      <Row icon="apps" label={t("Startmenü")} hint={startMenu === "windows" ? t("Start öffnet sich dort, wo Windows es hinsetzt, je nach Ausrichtung seiner Taskleiste") : undefined}>
+        <Select<StartMenu>
+          value={startMenu}
+          options={[
+            { value: "windows", label: t("Windows-Startmenü") },
+            { value: "crest", label: t("Crest-Startmenü") },
+          ]}
+          onChange={(startMenu) => setTaskbar({ startMenu })}
+          width="w-48 shrink-0"
+        />
+      </Row>
       {/* A reserving bar's height moves its strip and resizes maximized windows: written once, on release. */}
       <PxRow icon="height" label={t("Höhe")} value={height} min={HEIGHT[0]} max={HEIGHT[1]} live={!(reserving && !autoHide)} onChange={(height) => setTaskbar({ height })} />
       {/* The size the bar draws: a lower bar keeps the saved one and a taller bar gives it back (fitIcon). */}

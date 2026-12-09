@@ -9,7 +9,7 @@ import { isZone } from "../clocks/zones";
 import { Select, SubSwitch, TextField } from "../../ui/controls";
 import { setMusic } from "../now-playing/music";
 import { shownIds } from "../usage/cards";
-import { CRYPTO_COINS, TOOL_BUTTONS, stockSymbol, variantOf, type StartMenu, type SysItem, type ToolItem, type Zone } from "./model";
+import { CRYPTO_COINS, TOOL_BUTTONS, stockSymbol, variantOf, type SysItem, type ToolItem, type Zone } from "./model";
 import { setTaskbar } from "./store";
 import { toolInfo } from "./toolInfo";
 import { addableSys, addableTools, addWidget, barWidgets, clockHasSeconds, isSys, isTool, isWidget, removeWidget, sysOf, toolOf, toolShown, type Removable } from "./widgets";
@@ -49,17 +49,7 @@ export function WidgetOptions({ id }: { id: Removable }) {
   const needs = widgetNeeds(s, zoned);
   const crypto = variantOf(s.taskbar.variants, "crypto");
   const switches =
-    id === "start" ? (
-      <Select<StartMenu>
-        value={s.taskbar.startMenu}
-        options={[
-          { value: "windows", label: t("Windows-Startmenü") },
-          { value: "crest", label: t("Crest-Startmenü") },
-        ]}
-        onChange={(startMenu) => setTaskbar({ startMenu })}
-        width="w-40"
-      />
-    ) : id === "clock" ? (
+    id === "clock" ? (
       clockHasSeconds(s.taskbar.variants, zoned) && <SubSwitch label={t("Sekunden")} checked={s.taskbar.clock.seconds} onChange={(seconds) => setTaskbar((cur) => ({ clock: { ...cur.clock, seconds } }))} />
     ) : id === "readings" ? (
       MAIN_READINGS.map((k) => (
