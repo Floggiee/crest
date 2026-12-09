@@ -1,5 +1,26 @@
 [
   {
+    "version": "1.4.4",
+    "date": "2026-12-09",
+    "items": [
+      {
+        "en": "Crest's taskbar in the Microsoft Store version too, without the Windows keys. Turn the bar off before you uninstall Crest from the Store"
+      },
+      {
+        "en": "Always hide for the bar, a middle click that reaches tray apps, Cancel on the Wi-Fi page and a taller Start logo"
+      },
+      {
+        "en": "Springy notch to turn off the bounce, breaks over full-screen apps, Hardware readings every 500 ms to 5 s and every GPU at once"
+      },
+      {
+        "en": "A screenshot Windows saved shows in the notch and opens on a click, and Music shows long tracks as h:mm:ss"
+      },
+      {
+        "en": "Fixes for the tool bar's bounce, the closed notch's tools, hover zone and gaming mode, Claude's usage, a console window flashing with Antigravity, and the bar's focus, menus and File Explorer button"
+      }
+    ]
+  },
+  {
     "version": "1.4.3",
     "date": "2026-12-06",
     "items": [
