@@ -51,6 +51,9 @@ function connectNote(code: string): string {
       return "Zeitüberschreitung";
     case "denied":
       return "Vom System nicht erlaubt";
+    // Cancelled from the row (#174).
+    case "cancelled":
+      return "";
     default:
       return "Das hat nicht geklappt";
   }

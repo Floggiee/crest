@@ -19,6 +19,9 @@ export function BreaksSettings() {
       <Row icon="coffee" label={t("Pausen-Erinnerungen")} hint={t("Eine Karte in der geschlossenen Notch, still bei Präsentationen, Vollbild und Bitte nicht stören")}>
         <Switch label={t("Pausen-Erinnerungen")} checked={c.on} onChange={(on) => set({ on })} />
       </Row>
+      <Row icon="fullscreen" label={t("Auch im Vollbild")} hint={t("Die Notch erscheint für die Pause über Vollbild-Apps; Bitte nicht stören hält sie dort nicht zurück")}>
+        <Switch label={t("Auch im Vollbild")} checked={c.fullscreen} onChange={(fullscreen) => set({ fullscreen })} />
+      </Row>
       <Row icon="visibility" label={t("Kurze Pause alle")} hint={t("20 Sekunden in die Ferne schauen")}>
         <Segmented label={t("Kurze Pause alle")} id="breaks-micro" size="sm" value={String(c.microEveryMin)} onChange={(v) => set({ microEveryMin: Number(v) })} options={chips(MICRO, c.microEveryMin)} />
       </Row>

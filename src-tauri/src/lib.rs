@@ -181,7 +181,7 @@ const SETTINGS_DENIED: &[&str] = &[
     "mirror_picture_set", "glass_backdrop", "glass_live_start", "glass_live_stop", "glass_live_exclude", "display_alert",
     "timer_window_open", "taskbar_apply", "taskbar_hit_rects", "taskbar_window", "taskbar_release", "taskbar_panel", "taskbar_ask",
     "taskbar_auto_hide", "taskbar_slid", "taskbar_shell", "taskbar_windows_pins", "taskbar_tray_on", "taskbar_tray_click",
-    "taskbar_settings", "taskbar_wifi_scan", "taskbar_wifi_allow", "taskbar_wifi_focus", "taskbar_wifi_connect", "taskbar_wifi_disconnect",
+    "taskbar_settings", "taskbar_wifi_scan", "taskbar_wifi_allow", "taskbar_wifi_focus", "taskbar_wifi_connect", "taskbar_wifi_disconnect", "taskbar_wifi_cancel",
     "taskbar_bt_devices", "taskbar_preview", "taskbar_buttons", "taskbar_pin_window", "taskbar_launch_window", "taskbar_reveal", "taskbar_own_pins_keep",
     "display_rescale", "taskbar_input", "taskbar_input_options", "taskbar_input_select", "taskbar_input_mode", "taskbar_input_close",
     "taskbar_desktops", "taskbar_switch_desktop", "taskbar_shell_panel", "taskbar_start_panel",
@@ -227,8 +227,10 @@ const TASKBAR_ALLOWED: &[&str] = &[
     "lyrics_romanize", "translate_file",
     "audio_outputs", "audio_set_output", "brightness_get", "brightness_set", "focus_get", "focus_set", "quick_get", "quick_radio",
     "quick_dark", "quick_night_light", "mic_mute", "quick_power", "web_search", "web_search_browser",
-    "taskbar_wifi_scan", "taskbar_wifi_allow", "taskbar_wifi_focus", "taskbar_wifi_connect", "taskbar_wifi_disconnect", "taskbar_bt_devices",
-    "taskbar_preview", "taskbar_buttons", "taskbar_pin_window", "taskbar_launch_window", "taskbar_reveal", "taskbar_input", "taskbar_input_options", "taskbar_input_select", "taskbar_input_mode", "taskbar_input_close", "taskbar_desktops", "taskbar_switch_desktop", "taskbar_app_volume",
+    "taskbar_wifi_scan", "taskbar_wifi_allow", "taskbar_wifi_focus", "taskbar_wifi_connect", "taskbar_wifi_disconnect", "taskbar_wifi_cancel", "taskbar_bt_devices",
+    "taskbar_preview", "taskbar_buttons", "taskbar_pin_window", "taskbar_launch_window", "taskbar_reveal", "taskbar_app_volume",
+    "taskbar_input", "taskbar_input_options", "taskbar_input_select", "taskbar_input_mode", "taskbar_input_close",
+    "taskbar_desktops", "taskbar_switch_desktop",
     "taskbar_jump_list", "taskbar_jump_open", "taskbar_recent", "taskbar_focus", "taskbar_recycle", "taskbar_recycle_do", "taskbar_window_menu", "taskbar_arrange",
     "taskbar_window_order", "taskbar_disks", "taskbar_disk_open", "taskbar_disk_scan", "taskbar_disk_scan_stop", "taskbar_eject",
     "taskbar_desktop_icons", "taskbar_desktop_icons_set", "taskbar_hotspot", "taskbar_hotspot_set", "taskbar_toggles", "taskbar_airplane_set", "taskbar_night_set", "taskbar_dnd_set",
@@ -379,7 +381,7 @@ pub fn run() {
     #[cfg(all(windows, not(feature = "store")))]
     let builder = builder.plugin(tauri_plugin_deep_link::init());
     #[cfg(target_os = "linux")]
-    let builder = builder.manage(linux::system::SystemState::default());
+    let builder = builder.manage(linux::system::SystemState::default()).manage(linux::notices::NoticesState::default());
     #[cfg(windows)]
     let builder = builder
         // Tao's focused raw-input registration can keep WH_KEYBOARD_LL callbacks from
@@ -563,6 +565,40 @@ pub fn run() {
             linux::system::system_stats,
             #[cfg(target_os = "linux")]
             linux::system::system_icon,
+            #[cfg(target_os = "linux")]
+            linux::notices::notices_configure,
+            #[cfg(target_os = "linux")]
+            linux::notices::notices_status,
+            #[cfg(target_os = "linux")]
+            linux::notices::notices_request_access,
+            #[cfg(target_os = "linux")]
+            linux::notices::notices_remove_windows,
+            #[cfg(target_os = "linux")]
+            linux::notices::notices_open_app,
+            #[cfg(target_os = "linux")]
+            linux::notices::notices_answer,
+            #[cfg(target_os = "linux")]
+            linux::notices::notices_copy_code,
+            #[cfg(target_os = "linux")]
+            linux::capture::colour_pick,
+            #[cfg(target_os = "linux")]
+            linux::capture::capture_sources,
+            #[cfg(target_os = "linux")]
+            linux::capture::capture_shot,
+            #[cfg(target_os = "linux")]
+            linux::capture::capture_state,
+            #[cfg(target_os = "linux")]
+            linux::capture::capture_start,
+            #[cfg(target_os = "linux")]
+            linux::capture::capture_pause,
+            #[cfg(target_os = "linux")]
+            linux::capture::capture_stop,
+            #[cfg(target_os = "linux")]
+            linux::capture::capture_list,
+            #[cfg(target_os = "linux")]
+            linux::capture::capture_details,
+            #[cfg(target_os = "linux")]
+            linux::capture::capture_delete,
             tray_texts,
             #[cfg(windows)]
             controls::focus_get,
@@ -830,6 +866,7 @@ pub fn run() {
             taskbar::panel::taskbar_panel,
             #[cfg(windows)]
             taskbar::summon::taskbar_shell_panel,
+            #[cfg(windows)]
             taskbar::summon::taskbar_start_panel,
             #[cfg(windows)]
             taskbar::panel::taskbar_ask,
@@ -849,6 +886,8 @@ pub fn run() {
             taskbar::wifi::taskbar_wifi_connect,
             #[cfg(windows)]
             taskbar::wifi::taskbar_wifi_disconnect,
+            #[cfg(windows)]
+            taskbar::wifi::taskbar_wifi_cancel,
             #[cfg(windows)]
             taskbar::bluetooth::taskbar_bt_devices,
             #[cfg(windows)]
@@ -962,6 +1001,8 @@ pub fn run() {
             #[cfg(windows)]
             capture::capture_shot,
             #[cfg(windows)]
+            capture::capture_latest_shot,
+            #[cfg(windows)]
             capture::capture_state,
             #[cfg(windows)]
             capture::capture_start,
@@ -1060,6 +1101,9 @@ pub fn run() {
             // Before show(): a window that is shown first takes the keyboard, and then has to be unmapped to give it up.
             #[cfg(target_os = "linux")]
             linux::refuse_keyboard(&window);
+            // Before show(): the window manager reads the type when the window is mapped.
+            #[cfg(target_os = "linux")]
+            linux::apply_window_hints(&window);
             window.show()?;
             // On every workspace, like the Mac's CanJoinAllSpaces.
             #[cfg(target_os = "linux")]
@@ -1074,6 +1118,7 @@ pub fn run() {
             {
                 linux::input::install(&window);
                 linux::clipboard::install();
+                linux::camera::install(&window);
                 linux::input::apply(&window, Some(Vec::new()));
             }
             #[cfg(windows)]
@@ -1695,7 +1740,7 @@ mod tests {
         assert!(ok("taskbar", "taskbar_shell") && ok("taskbar-1", "taskbar_shell") && !ok("settings", "taskbar_shell"));
         // The quick panel's Wi-Fi and Bluetooth pages, on every bar, never in the settings window; the commands refuse any window but a bar's,
         // the notch too, except taskbar_bt_devices, which the notch reads for Device batteries (taskbar/bluetooth.rs).
-        assert!(["taskbar_wifi_scan", "taskbar_wifi_allow", "taskbar_wifi_focus", "taskbar_wifi_connect", "taskbar_wifi_disconnect", "taskbar_bt_devices"].iter().all(|c| ok("taskbar", c) && ok("taskbar-1", c) && !ok("settings", c) && !ok("timer", c)));
+        assert!(["taskbar_wifi_scan", "taskbar_wifi_allow", "taskbar_wifi_focus", "taskbar_wifi_connect", "taskbar_wifi_disconnect", "taskbar_wifi_cancel", "taskbar_bt_devices"].iter().all(|c| ok("taskbar", c) && ok("taskbar-1", c) && !ok("settings", c) && !ok("timer", c)));
         // The window previews, on every bar, never in the settings window; the command refuses any window but a bar's, the notch too (taskbar/preview.rs).
         assert!(ok("taskbar", "taskbar_preview") && ok("taskbar-1", "taskbar_preview") && !ok("settings", "taskbar_preview") && !ok("timer", "taskbar_preview"));
         // Resizing and moving the notch's window follows the notch's own page.

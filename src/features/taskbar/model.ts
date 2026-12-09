@@ -62,6 +62,8 @@ export interface TaskbarSettings {
   autoHide: boolean;
   /** With autoHide, only the bar of the screen where the app in front is slides away; the others stay (Rust front.rs `may_slide`, #97). */
   activeScreenOnly: boolean;
+  /** With autoHide: hidden whatever window is in front, up only for the pointer and what holds it (#185); off, only while a window touches it. */
+  hideAlways: boolean;
   /** How the auto-hidden bar goes and comes back: it slides, or it slides and fades (#110). */
   hideMotion: "slide" | "fade";
   /** Windows minimized and restored from the bar go into their button and come out of it with macOS's Genie (src-tauri taskbar/genie); Windows' own animation stays on for the rest (#146). */
@@ -100,7 +102,7 @@ export interface TaskbarSettings {
   /** An app asking for attention pulses and holds the bar up, as Windows' "Show flashing on taskbar apps". */
   flashing: boolean;
   /** The middle button on an app with windows: a new instance (Windows' default) or close them all. */
-  middleClick: "new" | "close";
+  middleClick: "new" | "close" | "none";
   /** A small count of its windows on an app with two or more. */
   windowCount: boolean;
   /** The wheel over the whole bar changes the volume: an app's own over its button, Windows' elsewhere (over Stato it always does). */
@@ -173,6 +175,7 @@ export const TASKBAR_DEFAULTS: TaskbarSettings = {
   enabled: false,
   autoHide: false,
   activeScreenOnly: false,
+  hideAlways: false,
   hideMotion: "slide",
   windowAnimation: "off",
   magnify: true,
@@ -344,6 +347,7 @@ export function normalizeTaskbar(v: unknown): TaskbarSettings {
     enabled: s.enabled === true,
     autoHide: s.autoHide === true,
     activeScreenOnly: s.activeScreenOnly === true,
+    hideAlways: s.hideAlways === true,
     hideMotion: s.hideMotion === "fade" ? "fade" : "slide",
     // Scale was tried and dropped (1/12): a saved Scale is Genie.
     windowAnimation: s.windowAnimation === "genie" || s.windowAnimation === "scale" ? "genie" : "off",
@@ -374,7 +378,7 @@ export function normalizeTaskbar(v: unknown): TaskbarSettings {
     combine: COMBINES.includes(s.combine as Combine) ? (s.combine as Combine) : d.combine,
     emptyDouble: EMPTY_DOUBLES.includes(s.emptyDouble as EmptyDouble) ? (s.emptyDouble as EmptyDouble) : d.emptyDouble,
     flashing: s.flashing !== false,
-    middleClick: s.middleClick === "close" ? "close" : "new",
+    middleClick: s.middleClick === "close" || s.middleClick === "none" ? s.middleClick : "new",
     windowCount: s.windowCount === true,
     wheelVolume: s.wheelVolume === true,
     batteryPercent: s.batteryPercent !== false,
@@ -772,8 +776,9 @@ export function cycleWindow(windows: Win[], active: number | null): number | nul
  * one as administrator, Ctrl goes through the app's windows from `o.active`; otherwise start the app, bring its one window forward
  * or minimize it, or list its windows. Without windows Ctrl is a plain click. Any click on a folder opens it.
  */
-export function clickAction(b: BarButton, mods: ClickMods = {}, o: { active?: number | null; middle?: "new" | "close" } = {}): Click {
+export function clickAction(b: BarButton, mods: ClickMods = {}, o: { active?: number | null; middle?: "new" | "close" | "none" } = {}): Click {
   if (b.folder) return { kind: "folder" };
+  if (mods.middle && o.middle === "none") return { kind: "none" };
   if (mods.middle) return o.middle === "close" && b.windows.length ? { kind: "closeAll" } : newInstance(b);
   if (mods.shift) return newInstance(b, mods.ctrl === true);
   const next = mods.ctrl ? cycleWindow(b.windows, o.active ?? null) : null;

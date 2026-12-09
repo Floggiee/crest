@@ -2,6 +2,7 @@ import { createStore } from "../../lib/store";
 import { status, windowShell, type StatusSeed } from "../../platform/services";
 import { alertsRevealNow, reveal as revealAlert } from "../../notch/revealer";
 import { clipboard } from "../../platform/clipboard";
+import { noticeWindowsShot } from "../capture/store";
 import { notchOpen } from "../../notch/useNotchState";
 import { settings } from "../../settings/store";
 import { focusMode } from "../../notch/focus";
@@ -133,7 +134,9 @@ export function startStatusWatch() {
     seenCopy = top.copiedAt;
     const now = Date.now();
     if (now - top.copiedAt > COPY_FRESH_MS || notchOpen.get() || now - closedAt < OWN_COPY_MS) return;
-    show(clipAlert(top, t), settings.get().closed.statusAlerts.clip);
+    // A screenshot Windows also saved shows as one, with its picture, rather than as "Image copied" (#189).
+    if (top.kind === "image") void noticeWindowsShot().then((shot) => shot || show(clipAlert(top, t), settings.get().closed.statusAlerts.clip));
+    else show(clipAlert(top, t), settings.get().closed.statusAlerts.clip);
   });
   // Tells Rust what to read and whether to hide the Windows indicator; sent again only when that changes.
   let sent = "";

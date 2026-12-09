@@ -34,6 +34,8 @@ test("a failed connection says why, and a rejected key opens the password", () =
   assert.deepEqual(afterConnect("unavailable"), { note: "Netzwerk nicht erreichbar", password: false, settings: false });
   assert.deepEqual(afterConnect("timeout"), { note: "Zeitüberschreitung", password: false, settings: false });
   assert.deepEqual(afterConnect("denied"), { note: "Vom System nicht erlaubt", password: false, settings: false });
+  // Cancelled from the row (#174): nothing went wrong, so nothing to say.
+  assert.deepEqual(afterConnect("cancelled"), { note: "", password: false, settings: false });
   assert.deepEqual(afterConnect("anything"), { note: "Das hat nicht geklappt", password: false, settings: false });
 });
 

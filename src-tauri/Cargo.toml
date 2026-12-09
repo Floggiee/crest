@@ -63,6 +63,8 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 gtk = "0.18"
 # Events instead of polling (src/linux/events.rs): a camera device being opened.
 inotify = "0.11"
+# The camera permission of the webview (src/linux/camera.rs). Already in the tree through tauri.
+webkit2gtk = "2"
 # Music (src/linux/media.rs, MPRIS), the saved keys (secrets.rs, Secret Service) and the file pickers (picker.rs, the XDG portal):
 # all talk to the desktop over D-Bus. zbus is already in the tree through tauri.
 zbus = "5"
@@ -106,6 +108,8 @@ webview2-com = "0.39"
 windows-core = "0.62"
 # Also in the tree through `windows`, which does not re-export IIterable.
 windows-collections = "0.3"
+# Also in the tree through `windows`, which does not re-export IAsyncOperation: Wi-Fi's Cancel keeps the connect under way (wifi.rs).
+windows-future = "0.3"
 windows = { version = "0.62", features = [
   "Foundation",
   "Foundation_Collections",

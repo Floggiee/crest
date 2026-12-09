@@ -1651,7 +1651,7 @@ export const taskbar = {
   /** The tray icons' pictures by their `img` key (PNG data URL, null = no icon shows it any more). */
   trayImages: (keys: string[]): Promise<Record<string, string | null>> => (isNative ? invoke("taskbar_tray_images", { keys }) : Promise.resolve({})),
   /** A click on the tray icon `key` (`TrayIcon.key`) drawn at `rect` (this page's CSS px): its app gets it as from Windows' tray. Errors: gone, unknown-button. */
-  trayClick: (key: string, button: "left" | "right" | "double" | "hover" | "leave", rect: { x: number; y: number; w: number; h: number }): Promise<void> =>
+  trayClick: (key: string, button: "left" | "right" | "double" | "middle" | "hover" | "leave", rect: { x: number; y: number; w: number; h: number }): Promise<void> =>
     isNative ? invoke("taskbar_tray_click", { key, button, rect }) : Promise.resolve(),
   /** The badges and progress apps report to the taskbar, as Rust last sent them: none while Crest's tray does not run. */
   decor: (): Promise<Decor[]> => (isNative ? invoke<Decor[]>("taskbar_decor") : Promise.resolve([])),
@@ -1688,7 +1688,7 @@ export const taskbar = {
     return () => void off.then((f) => f());
   },
   /** "Hide when a window touches it" on or off; only while it is on does Rust send each bar the window in front of its monitor. The notch only. */
-  autoHide: (on: boolean, activeOnly: boolean): Promise<void> => (isNative ? invoke("taskbar_auto_hide", { on, activeOnly }) : Promise.resolve()),
+  autoHide: (on: boolean, activeOnly: boolean, always: boolean): Promise<void> => (isNative ? invoke("taskbar_auto_hide", { on, activeOnly, always }) : Promise.resolve()),
   /** How many bars cannot slide away: their work area ends above the monitor's bottom edge, or another monitor lies below. 0 while the bar is off. The settings only. */
   slideBlocked: (): Promise<number> => (isNative ? invoke<number>("taskbar_slide_blocked") : Promise.resolve(0)),
   /** Whether a docked bar with auto-hide off can reserve its strip: false while another program stands in for Windows' taskbar. The settings only. */
@@ -1735,6 +1735,8 @@ export const taskbar = {
   wifiConnect: (ssid: string, password: string | null): Promise<void> => (isNative ? invoke("taskbar_wifi_connect", { ssid, password }) : Promise.resolve()),
   /** Leaves the network in use. */
   wifiDisconnect: (): Promise<void> => (isNative ? invoke("taskbar_wifi_disconnect") : Promise.resolve()),
+  /** Stops the connect under way; that connect then fails with "cancelled" (#174). */
+  wifiCancel: (): Promise<void> => (isNative ? invoke("taskbar_wifi_cancel") : Promise.resolve()),
   /** The Bluetooth page's paired devices, connected first, read once from Windows' device store (no radio search). */
   btDevices: (): Promise<BtDevice[]> => (isNative ? invoke<BtDevice[]>("taskbar_bt_devices") : Promise.resolve(SAMPLE_BT)),
   /** A paired device connected or left (`status://bt`, which Rust sends only while the Bluetooth alerts are on); returns the stop. */
@@ -2514,6 +2516,8 @@ function addSample(kind: CaptureFile["kind"], length = 0): CaptureFile {
 
 export const capture = {
   sources: (): Promise<CaptureSource[]> => (isNative ? invoke<CaptureSource[]>("capture_sources") : Promise.resolve(mockSources)),
+  /** The screenshot Windows just saved in its Screenshots folder, when an image was copied (#189); null when none, or off Windows. */
+  latestShot: (): Promise<CaptureShot | null> => (isNative ? invoke<CaptureShot | null>("capture_latest_shot").catch(() => null) : Promise.resolve(null)),
   /** null when the region pick was cancelled. */
   shot: (mode: "all" | "monitor" | "region", monitor: string | null): Promise<CaptureShot | null> => {
     if (isNative) return invoke<CaptureShot | null>("capture_shot", { mode, monitor });

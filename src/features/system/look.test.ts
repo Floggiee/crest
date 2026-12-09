@@ -90,7 +90,8 @@ test("the hardware view picks the Material layout after its hooks, and Crest's l
   const crest = sv.indexOf("return (", choice);
   assert.ok(choice > empty && crest > choice, "the Material layout returns before Crest's");
   const crestBlock = sv.slice(crest);
-  assert.equal(crestBlock.match(/<Row\b/g)?.length, 7, "Crest's seven rows");
+  // Seven rows, and the one each other GPU gets with every GPU shown (#193).
+  assert.equal(crestBlock.match(/<Row\b/g)?.length, 8, "Crest's seven rows and the other GPUs' row");
   assert.ok(sv.includes(".slice(0, 5)"), "Crest's five processes");
   for (const name of ["powerDetail", "batteryDetail"]) {
     assert.match(sv, new RegExp(`const ${name} = `), name);

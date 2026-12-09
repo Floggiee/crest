@@ -988,10 +988,12 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
  "tokio",
+ "webkit2gtk",
  "webview2-com",
  "windows",
  "windows-collections",
  "windows-core",
+ "windows-future",
  "zbus",
  "zip 8.6.0",
 ]

@@ -96,8 +96,11 @@ export function WifiPage({ on, job }: { on: boolean; job: SwitchJob }) {
       // Busy until the list after the call lands: cleared before it, the row would show its old state for a moment.
       .then(() => read(false))
       .catch((e) => {
-        const a = afterConnect(String(e));
+        const code = String(e);
+        const a = afterConnect(code);
         setNote(a.note);
+        // Windows may have left the network in use for the one cancelled: the list says what is joined now.
+        if (code === "cancelled") return read(false);
         if (a.password) setOpen(n.ssid);
         if (a.settings) away(() => taskbar.settings("wifi"));
       })
@@ -161,6 +164,7 @@ export function WifiPage({ on, job }: { on: boolean; job: SwitchJob }) {
                 else if (a === "settings") away(() => taskbar.settings("wifi"));
               }}
               onDisconnect={() => settle(n, taskbar.wifiDisconnect(), true)}
+              onCancel={() => void taskbar.wifiCancel().catch(() => {})}
             />
             {open === n.ssid && <PasswordRow onConnect={(p) => connect(n, p)} onCancel={() => setOpen(null)} />}
           </div>
@@ -169,8 +173,9 @@ export function WifiPage({ on, job }: { on: boolean; job: SwitchJob }) {
   );
 }
 
-/** A network: its signal, its name and how it is joined; the one in use with its Disconnect button, the others a button. */
-function NetworkRow({ n, busy, onClick, onDisconnect }: { n: WifiNetwork; busy: Busy | null; onClick: () => void; onDisconnect: () => void }) {
+/** A network: its signal, its name and how it is joined; the one in use with its Disconnect button, the one connecting with its
+ * Cancel button (#174), the others a button. */
+function NetworkRow({ n, busy, onClick, onDisconnect, onCancel }: { n: WifiNetwork; busy: Busy | null; onClick: () => void; onDisconnect: () => void; onCancel: () => void }) {
   const caption =
     busy?.ssid === n.ssid
       ? busy.disconnect
@@ -196,6 +201,15 @@ function NetworkRow({ n, busy, onClick, onDisconnect }: { n: WifiNetwork; busy: 
     </>
   );
   const row = "flex w-full items-center gap-2.5 rounded-[10px] px-2 material:rounded-full";
+  if (busy?.ssid === n.ssid && !busy.disconnect)
+    return (
+      <div className={row} style={{ height: PAGE_ROW }}>
+        {body}
+        <button onClick={onCancel} className={BUTTON}>
+          {t("Abbrechen")}
+        </button>
+      </div>
+    );
   if (n.connected)
     return (
       <div className={row} style={{ height: PAGE_ROW }}>

@@ -271,6 +271,20 @@ fn eligible(look: &Look) -> bool {
 
 /// The app a window belongs to: the window's AppUserModelID, else its package's, else its exe, lowercased; a window with none
 /// of them is an app of its own.
+/// The app id of a window that names none and has no package, where Windows' taskbar knows it anyway: File Explorer's windows
+/// (`root`\explorer.exe) group as Microsoft.Windows.Explorer, the id of its Start entry and its pin (#190). Pure.
+fn fallback_aumid(exe: &str, root: &str) -> Option<&'static str> {
+    exe.eq_ignore_ascii_case(&format!(r"{root}\explorer.exe")).then_some("Microsoft.Windows.Explorer")
+}
+
+/// What the matching reads as a window's app id: its own, its package's, else `fallback_aumid`.
+fn app_aumid(window: Option<String>, package: Option<String>, exe: &str) -> Option<String> {
+    window.or(package.filter(|s| !s.is_empty())).or_else(|| {
+        let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        fallback_aumid(exe, &root).map(str::to_string)
+    })
+}
+
 fn group_key(window_aumid: Option<&str>, package_aumid: Option<&str>, exe: &str, id: isize) -> String {
     [window_aumid, package_aumid, Some(exe)].into_iter().flatten().find(|s| !s.is_empty()).map_or_else(|| format!("window:{id}"), str::to_lowercase)
 }
@@ -555,7 +569,7 @@ impl Track {
                 None => {
                     let relaunch = relaunch.as_ref().map(|(command, name)| (command.as_str(), name.as_str()));
                     let spawnable = ownpins::decide(window_aumid.as_deref(), relaunch, package_aumid.is_some(), &exe).is_some();
-                    let aumid = window_aumid.or(package_aumid.filter(|s| !s.is_empty()));
+                    let aumid = app_aumid(window_aumid, package_aumid, &exe);
                     // Pinnable until an entry turns up below.
                     let icon = icon_source(icon.as_deref(), &exe, |path| Path::new(path).is_file());
                     let group = Group { key, name: String::new(), pins: Vec::new(), windows: vec![win], spawnable, pinnable: spawnable && !prevent, exe, icon, app_id: None };
@@ -627,9 +641,15 @@ pub(super) fn cloaked(hwnd: HWND) -> bool {
 
 /// The listed window in front now. Read when asked, as a click on the bar can come before the list that follows a change.
 fn active_now(listed: &[isize]) -> Option<isize> {
-    let foreground = FOREGROUND.load(Ordering::SeqCst);
-    let root_owner = unsafe { GetAncestor(HWND(foreground as _), GA_ROOTOWNER) }.0 as isize;
-    active_of(foreground, root_owner, listed)
+    let with_owner = |h: isize| (h, unsafe { GetAncestor(HWND(h as _), GA_ROOTOWNER) }.0 as isize);
+    active_seen(with_owner(unsafe { GetForegroundWindow() }.0 as isize), with_owner(FOREGROUND.load(Ordering::SeqCst)), listed)
+}
+
+/// The app in front from the window Windows has in front now (`live`), else from the last foreground event (`seen`, which skips the
+/// bars): an event can go stale, and a restored app then showed as in the back, its click bringing it forward again (#175). Each
+/// pair is a window and its root owner.
+fn active_seen(live: (isize, isize), seen: (isize, isize), listed: &[isize]) -> Option<isize> {
+    active_of(live.0, live.1, listed).or_else(|| active_of(seen.0, seen.1, listed))
 }
 
 /// The title. Another process's window gives it without a message, so a hung app never holds the thread; Crest's own windows,
@@ -937,7 +957,7 @@ pub(crate) fn open_window(apps: &[launcher::App], id: &str) -> Option<HWND> {
         .filter(|&h| {
             let pid = display::app_pid(h);
             let (package, exe) = processes.entry(pid).or_insert_with(|| (package_app_id(pid), mixer::process_path(pid).unwrap_or_default())).clone();
-            let aumid = window_props(h).aumid.or(package.filter(|s| !s.is_empty()));
+            let aumid = app_aumid(window_props(h).aumid, package, &exe);
             answers_to(launcher::entries_for(apps, aumid.as_deref(), &exe), || ownpins::entries_for(aumid.as_deref(), &exe), id)
         })
         .map(|h| (h.0 as isize, unsafe { GetWindowLongPtrW(h, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST.0 != 0))
@@ -1188,6 +1208,17 @@ mod tests {
     }
 
     #[test]
+    fn a_file_explorer_window_takes_explorers_app_id() {
+        // #190: its window names no AppUserModelID, so it matched no pin and stood apart as "Windows Explorer".
+        let root = r"C:\Windows";
+        assert_eq!(fallback_aumid(r"C:\WINDOWS\explorer.exe", root), Some("Microsoft.Windows.Explorer"));
+        assert_eq!(fallback_aumid(r"c:\windows\Explorer.EXE", root), Some("Microsoft.Windows.Explorer"));
+        assert_eq!(fallback_aumid(r"D:\tools\explorer.exe", root), None, "another explorer.exe");
+        assert_eq!(fallback_aumid(r"C:\Windows\notepad.exe", root), None);
+        assert_eq!(fallback_aumid("", root), None);
+    }
+
+    #[test]
     fn windows_group_by_aumid_then_package_then_exe() {
         assert_eq!(group_key(Some("Chrome"), Some("x!App"), r"C:\a.exe", 1), "chrome");
         assert_eq!(group_key(None, Some("Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"), r"C:\a.exe", 1), "microsoft.windowscalculator_8wekyb3d8bbwe!app");
@@ -1242,6 +1273,15 @@ mod tests {
         assert_eq!(active_of(7, 7, &[7, 8]), Some(7));
         assert_eq!(active_of(9, 8, &[7, 8]), Some(8)); // an owned Save dialog
         assert_eq!(active_of(5, 5, &[7, 8]), None); // the desktop or a Crest window
+    }
+
+    #[test]
+    fn the_window_windows_has_in_front_wins_over_a_stale_foreground_event() {
+        // #175: the last event named another window, but the restored app is in front: it is the active one.
+        assert_eq!(active_seen((7, 7), (5, 5), &[7, 8]), Some(7));
+        // A bar or a Crest window in front: the last app the events named stays active.
+        assert_eq!(active_seen((3, 3), (8, 8), &[7, 8]), Some(8));
+        assert_eq!(active_seen((3, 3), (5, 5), &[7, 8]), None);
     }
 
     #[test]

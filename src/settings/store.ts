@@ -13,7 +13,7 @@ import { OVERVIEW_PARTS_DEFAULT, normalizeOverviewParts, type OverviewParts } fr
 import { normalizeCards, USAGE_CARDS_DEFAULTS, type UsageCards } from "../features/usage/cards";
 import { THEME_DEFAULTS, legacyIconColors, normalizeThemeSettings, type ThemeSettings } from "../features/themes/themes";
 import type { ColorScheme } from "../features/system/levels";
-import { normalizeInterval, type Interval } from "../features/system/interval";
+import { normalizeInterval, normalizeRowInterval, type Interval, type RowInterval } from "../features/system/interval";
 import { normalizeFavorites, normalizeIconSize, type Favorite, type LauncherIconSize } from "../features/launcher/apps";
 import { NOTICE_DEFAULTS, normalizeNotices, type NoticeSettings } from "../features/notices/rules";
 import { WINDOW_DEFAULTS, normalizeWindow, type WindowSettings } from "../features/window/model";
@@ -83,6 +83,8 @@ export interface Settings {
     lineColor: LineColor;
     /** The equalizer and the scrolling texts move even with the system's animations off (design/still.ts, #118). */
     keepMotion: boolean;
+    /** The notch's shape overshoots a little and settles as it opens and changes tool; off, it stops where it lands (design/motion.ts, #172). */
+    bounce: boolean;
     /** The brightness slider sets every screen to its level, not only the one it is used on; off by default (brightness.rs, #102). */
     brightnessAll: boolean;
     /** How far one wheel notch over the brightness slider moves it, in percent (overview/brightness.ts, #102). */
@@ -146,6 +148,8 @@ export interface Settings {
     closedTranslation: boolean;
     /** Lyrics translated on this computer into Crest's language, with downloaded models (offline.ts). */
     offlineTranslation: boolean;
+    /** The time right of the Music tool's progress bar: the song's whole length instead of what is left, switched by a click on it (#192). */
+    timeTotal: boolean;
     /** The language to translate into ("" = Crest's own, offline.ts `targetOf`). */
     offlineTarget: string;
     eqStyle: "bars" | "spectrum" | "wave";
@@ -157,7 +161,7 @@ export interface Settings {
    * Hardware tool: colours of the readings, the GPU shown (adapter name, "" = automatic: the busiest; index among adapters of that name), process ranking,
    * and how many seconds apart it reads while shown.
    */
-  system: { colors: ColorScheme; gpu: string; gpuIndex: number; sort: "cpu" | "mem"; interval: Interval };
+  system: { colors: ColorScheme; gpu: string; gpuIndex: number; sort: "cpu" | "mem"; interval: Interval; rowInterval: RowInterval; allGpus: boolean };
   /**
    * App launcher: pinned apps, `null` until the first app list arrives, which pins the detected
    * AI apps once. `hotkeys`: the first six on Alt+1 to Alt+6, opt-in (other apps lose those keys).
@@ -230,7 +234,7 @@ const defaults: Settings = {
   },
   weather: null,
   rainRadius: 15,
-  display: { visibility: "always", monitor: null, monitorMode: "chosen", offset: 0, focusStyle: "dim", focusClicks: false, idleStyle: "notch", linePeek: "line", lineColor: "notch", keepMotion: false, brightnessAll: false, brightnessStep: BRIGHTNESS_STEP_DEFAULT, y: 5 },
+  display: { visibility: "always", monitor: null, monitorMode: "chosen", offset: 0, focusStyle: "dim", focusClicks: false, idleStyle: "notch", linePeek: "line", lineColor: "notch", keepMotion: false, bounce: true, brightnessAll: false, brightnessStep: BRIGHTNESS_STEP_DEFAULT, y: 5 },
   closed: CLOSED_DEFAULTS,
   closedSize: CLOSED_SIZE_DEFAULTS,
   gaming: { mode: "off" },
@@ -258,12 +262,13 @@ const defaults: Settings = {
     coverBackground: false,
     closedTranslation: false,
     offlineTranslation: false,
+    timeTotal: false,
     offlineTarget: "",
     eqStyle: "bars",
     progressStyle: "line",
   },
   themes: THEME_DEFAULTS,
-  system: { colors: "calm", gpu: "", gpuIndex: 0, sort: "cpu", interval: 1 },
+  system: { colors: "calm", gpu: "", gpuIndex: 0, sort: "cpu", interval: 1, rowInterval: "auto", allGpus: false },
   launcher: { favorites: null, hotkeys: false, hotkeyOffer: true, iconSize: "medium", names: true },
   github: { user: "", repo: "" },
   leetcode: { user: "" },
@@ -370,6 +375,7 @@ function migrate({ language: _old, ...s }: Settings & { language?: unknown }): S
       lineColor: normalizeLineColor(s.display?.lineColor),
       linePeek: s.display?.linePeek === "notch" || s.display?.linePeek === "capsule" ? s.display.linePeek : "line",
       keepMotion: s.display?.keepMotion === true,
+      bounce: s.display?.bounce !== false,
       brightnessAll: s.display?.brightnessAll === true,
       brightnessStep: normalizeBrightnessStep(s.display?.brightnessStep),
       y: fitCapsuleTop(s.display?.y), monitorMode: noWinApis ? "chosen" : normalizeMonitorMode(s.display?.monitorMode) },
@@ -402,7 +408,7 @@ function migrate({ language: _old, ...s }: Settings & { language?: unknown }): S
     music: { ...defaults.music, ...s.music, lyricSources: normalizeSources(s.music?.lyricSources) },
     // Coloured icons moved from Hardware (closed-row readings only) to Themes (the whole app).
     themes: normalizeThemeSettings(s.themes, legacyIconColors(s.system)),
-    system: (({ iconColors: _moved, ...rest }: Partial<Settings["system"]> & { iconColors?: unknown }) => ({ ...defaults.system, ...rest, interval: normalizeInterval(rest.interval) }))(s.system ?? {}),
+    system: (({ iconColors: _moved, ...rest }: Partial<Settings["system"]> & { iconColors?: unknown }) => ({ ...defaults.system, ...rest, interval: normalizeInterval(rest.interval), rowInterval: normalizeRowInterval(rest.rowInterval) }))(s.system ?? {}),
     // Only an explicit opt-in turns the keys on; an older saved `shortcuts: true` does not.
     launcher: {
       favorites: normalizeFavorites(s.launcher?.favorites),

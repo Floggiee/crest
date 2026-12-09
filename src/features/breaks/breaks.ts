@@ -15,9 +15,11 @@ export interface BreaksConfig {
   longEveryMin: number;
   /** Minutes a long break lasts. */
   longMin: number;
+  /** Breaks show over a fullscreen app too, the notch coming out for them (#177); off, a fullscreen app holds them back. */
+  fullscreen: boolean;
 }
 
-export const BREAKS_DEFAULTS: BreaksConfig = { on: false, microEveryMin: 20, longEveryMin: 60, longMin: 5 };
+export const BREAKS_DEFAULTS: BreaksConfig = { on: false, microEveryMin: 20, longEveryMin: 60, longMin: 5, fullscreen: false };
 export const LIMITS = { micro: [5, 60], long: [15, 240], longLength: [1, 30] } as const;
 
 /** How long an eye break lasts. */
@@ -40,7 +42,17 @@ export function normalizeBreaks(saved: unknown): BreaksConfig {
     microEveryMin: clampInt(s.microEveryMin, LIMITS.micro, d.microEveryMin),
     longEveryMin: clampInt(s.longEveryMin, LIMITS.long, d.longEveryMin),
     longMin: clampInt(s.longMin, LIMITS.longLength, d.longMin),
+    fullscreen: typeof s.fullscreen === "boolean" ? s.fullscreen : d.fullscreen,
   };
+}
+
+/**
+ * Whether a fullscreen app, or the notch's look a window rule chose (`screen`), holds a break back. Allowed over fullscreen, the notch Rust
+ * hides for the app comes out for the break; the line has no room for its card, and a rule over an app that is not fullscreen still holds.
+ */
+export function fullscreenHolds(allowed: boolean, full: boolean, screen: string): boolean {
+  if (allowed && full) return screen !== "normal" && screen !== "hide";
+  return full || screen !== "normal";
 }
 
 export interface ShownBreak {

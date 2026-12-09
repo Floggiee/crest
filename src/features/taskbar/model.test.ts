@@ -79,6 +79,10 @@ test("any saved value becomes valid bar settings", () => {
   assert.equal(normalizeTaskbar({ enabled: true }).enabled, true);
   assert.equal(normalizeTaskbar({ autoHide: true }).autoHide, true);
   assert.equal(normalizeTaskbar({ autoHide: "yes" }).autoHide, false);
+  // Hidden only when a window touches it unless always is chosen (#185).
+  assert.equal(normalizeTaskbar({}).hideAlways, false);
+  assert.equal(normalizeTaskbar({ hideAlways: true }).hideAlways, true);
+  assert.equal(normalizeTaskbar({ hideAlways: "yes" }).hideAlways, false);
   // On unless switched off: settings saved before the switch keep the percentage they had.
   assert.equal(normalizeTaskbar({}).batteryPercent, true);
   assert.equal(normalizeTaskbar({ batteryPercent: false }).batteryPercent, false);
@@ -285,6 +289,7 @@ test("a double click on the empty bar does nothing at first, and junk is repaire
   assert.equal(normalizeTaskbar({}).emptyDouble, "none");
   assert.deepEqual([normalizeTaskbar({}).flashing, normalizeTaskbar({}).middleClick, normalizeTaskbar({}).windowCount], [true, "new", false]);
   assert.deepEqual([normalizeTaskbar({ flashing: false }).flashing, normalizeTaskbar({ middleClick: "close" }).middleClick, normalizeTaskbar({ windowCount: true }).windowCount], [false, "close", true]);
+  assert.equal(normalizeTaskbar({ middleClick: "none" }).middleClick, "none");
   assert.deepEqual([normalizeTaskbar({ flashing: 0 }).flashing, normalizeTaskbar({ middleClick: "x" }).middleClick, normalizeTaskbar({ windowCount: 1 }).windowCount], [true, "new", false]);
   for (const v of ["desktop", "taskmgr"]) assert.equal(normalizeTaskbar({ emptyDouble: v }).emptyDouble, v);
   for (const v of ["x", 1, null, true]) assert.equal(normalizeTaskbar({ emptyDouble: v }).emptyDouble, "none");
@@ -424,6 +429,9 @@ test("Shift, the middle button and Ctrl+Shift start a new instance", () => {
   assert.deepEqual(clickAction(own, { middle: true }, { middle: "close" }), { kind: "closeAll" });
   assert.deepEqual(clickAction(entry, { middle: true }, { middle: "close" }), { kind: "closeAll" });
   assert.deepEqual(clickAction({ ...entry, windows: [] }, { middle: true }, { middle: "close" }), { kind: "launch", id: "x" });
+  // "Do nothing" (#173): the middle button leaves the app alone, with or without windows.
+  assert.deepEqual(clickAction(own, { middle: true }, { middle: "none" }), { kind: "none" });
+  assert.deepEqual(clickAction({ ...entry, windows: [] }, { middle: true }, { middle: "none" }), { kind: "none" });
   assert.deepEqual(newInstance({ ...own, spawnable: false }), { kind: "none" });
   assert.deepEqual(newInstance({ ...own, windows: [] }), { kind: "none" });
 });

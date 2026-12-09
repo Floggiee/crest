@@ -20,8 +20,8 @@ use windows::Win32::Graphics::Direct2D::{
 };
 use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
 use windows::Win32::Graphics::Direct3D11::{
-    D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext, ID3D11Multithread, ID3D11Texture2D, D3D11_BIND_SHADER_RESOURCE, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-    D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC, D3D11_USAGE_DEFAULT,
+    D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext, ID3D11Multithread, ID3D11Texture2D, D3D11_BIND_SHADER_RESOURCE, D3D11_BOX, D3D11_CPU_ACCESS_READ,
+    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_MAPPED_SUBRESOURCE, D3D11_MAP_READ, D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC, D3D11_USAGE_DEFAULT, D3D11_USAGE_STAGING,
 };
 use windows::Win32::Graphics::DirectComposition::{DCompositionCreateDevice, IDCompositionDevice, IDCompositionTarget, IDCompositionVisual};
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_ALPHA_MODE_PREMULTIPLIED, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC};
@@ -46,6 +46,63 @@ use super::popup::{popup, pump, LONGEST};
 const POPUP_EX: WINDOW_EX_STYLE = WINDOW_EX_STYLE(WS_EX_LAYERED.0 | WS_EX_NOREDIRECTIONBITMAP.0 | WS_EX_TRANSPARENT.0 | WS_EX_TOPMOST.0 | WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0);
 /// How long a window's first captured frame may take.
 const CAPTURE_WAIT: Duration = Duration::from_millis(600);
+/// How long a blank first frame (the window restored or opened, not painted yet) may wait for one with something on it. A window
+/// restored from the bar repaints within a few frames; without one, no animation rather than a black rectangle flying (it looked
+/// like a console window flashing).
+const BLANK_WAIT: Duration = Duration::from_millis(250);
+/// Rows of the frame read back to tell a blank one, spread over its height; SAMPLE_COLS pixels are looked at on each.
+const SAMPLE_ROWS: usize = 16;
+const SAMPLE_COLS: usize = 16;
+/// A sampled pixel at or under this in each of blue, green and red counts as nothing drawn (black, or transparent).
+const BLANK_LEVEL: u8 = 6;
+
+/// Whether the sampled rows (`SAMPLE_ROWS` BGRA rows of `w` pixels, `pitch` bytes apart) hold nothing but black or transparent
+/// pixels at the sampled points. Pure.
+fn blank(rows: &[u8], pitch: usize, w: u32) -> bool {
+    let w = w as usize;
+    (0..SAMPLE_ROWS).all(|r| {
+        (0..SAMPLE_COLS).all(|c| {
+            let x = ((2 * c + 1) * w / (2 * SAMPLE_COLS)).min(w.saturating_sub(1));
+            let at = r * pitch + x * 4;
+            rows.get(at..at + 3).is_none_or(|bgr| bgr.iter().all(|&v| v <= BLANK_LEVEL))
+        })
+    })
+}
+
+/// Reads `SAMPLE_ROWS` rows of `texture` back to the CPU (a strip of them, not the whole frame) and tells whether it is blank.
+/// A read that fails counts as not blank: the frame is used as before.
+unsafe fn frame_blank(gpu: &Gpu, texture: &ID3D11Texture2D, w: u32, h: u32) -> bool {
+    let desc = D3D11_TEXTURE2D_DESC {
+        Width: w,
+        Height: SAMPLE_ROWS as u32,
+        MipLevels: 1,
+        ArraySize: 1,
+        Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+        Usage: D3D11_USAGE_STAGING,
+        CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32,
+        ..Default::default()
+    };
+    let mut staging = None;
+    if unsafe { gpu.device.CreateTexture2D(&desc, None, Some(&mut staging)) }.is_err() {
+        return false;
+    }
+    let Some(staging) = staging else { return false };
+    for r in 0..SAMPLE_ROWS {
+        let y = ((2 * r + 1) * h as usize / (2 * SAMPLE_ROWS)) as u32;
+        let from = D3D11_BOX { left: 0, top: y, front: 0, right: w, bottom: y + 1, back: 1 };
+        unsafe { gpu.context.CopySubresourceRegion(&staging, 0, 0, r as u32, 0, texture, 0, Some(&from)) };
+    }
+    let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
+    if unsafe { gpu.context.Map(&staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped)) }.is_err() {
+        return false;
+    }
+    let pitch = mapped.RowPitch as usize;
+    let rows = unsafe { std::slice::from_raw_parts(mapped.pData as *const u8, pitch * SAMPLE_ROWS) };
+    let empty = blank(rows, pitch, w);
+    unsafe { gpu.context.Unmap(&staging, 0) };
+    empty
+}
 /// Physical pixels per strip: thin enough that the curved edges read as smooth.
 const STRIP_PX: i32 = 3;
 
@@ -91,7 +148,8 @@ fn with_gpu<T>(f: impl FnOnce(&Gpu) -> windows::core::Result<T>) -> Option<T> {
     })
 }
 
-/// One frame of `hwnd` as a texture of its own, and its size; None when Windows gives none in time or only with the yellow border.
+/// One frame of `hwnd` as a texture of its own, and its size; None when Windows gives none in time, only with the yellow border, or
+/// only blank ones (`BLANK_WAIT`).
 pub(crate) fn capture(hwnd: HWND) -> Option<(ID3D11Texture2D, u32, u32)> {
     if !crate::capture::glass_live::borderless() {
         return None;
@@ -104,33 +162,45 @@ pub(crate) fn capture(hwnd: HWND) -> Option<(ID3D11Texture2D, u32, u32)> {
         let _ = session.SetIsCursorCaptureEnabled(false);
         session.SetIsBorderRequired(false)?;
         session.StartCapture()?;
-        let start = Instant::now();
-        let frame = loop {
-            if let Ok(frame) = pool.TryGetNextFrame() {
-                break frame;
-            }
-            if start.elapsed() > CAPTURE_WAIT {
-                let _ = session.Close();
-                let _ = pool.Close();
-                return Err(windows::core::Error::from_hresult(windows::Win32::Foundation::E_FAIL));
-            }
-            std::thread::sleep(Duration::from_millis(2));
+        let fail = || {
+            let _ = session.Close();
+            let _ = pool.Close();
+            Err(windows::core::Error::from_hresult(windows::Win32::Foundation::E_FAIL))
         };
-        let source: ID3D11Texture2D = frame.Surface()?.cast::<IDirect3DDxgiInterfaceAccess>()?.GetInterface()?;
-        let mut desc = D3D11_TEXTURE2D_DESC::default();
-        source.GetDesc(&mut desc);
-        desc.Usage = D3D11_USAGE_DEFAULT;
-        desc.BindFlags = D3D11_BIND_SHADER_RESOURCE.0 as u32;
-        desc.CPUAccessFlags = 0;
-        desc.MiscFlags = 0;
-        let mut copy = None;
-        gpu.device.CreateTexture2D(&desc, None, Some(&mut copy))?;
-        let copy = copy.unwrap();
-        gpu.context.CopyResource(&copy, &source);
-        let _ = frame.Close();
-        let _ = session.Close();
-        let _ = pool.Close();
-        Ok((copy, desc.Width, desc.Height))
+        let start = Instant::now();
+        // When the first frame came blank: a frame with something on it may follow until BLANK_WAIT after it.
+        let mut blank_since: Option<Instant> = None;
+        loop {
+            let Ok(frame) = pool.TryGetNextFrame() else {
+                let waited = blank_since.map_or(start.elapsed() > CAPTURE_WAIT, |at| at.elapsed() > BLANK_WAIT);
+                if waited {
+                    return fail();
+                }
+                std::thread::sleep(Duration::from_millis(2));
+                continue;
+            };
+            let source: ID3D11Texture2D = frame.Surface()?.cast::<IDirect3DDxgiInterfaceAccess>()?.GetInterface()?;
+            let mut desc = D3D11_TEXTURE2D_DESC::default();
+            source.GetDesc(&mut desc);
+            desc.Usage = D3D11_USAGE_DEFAULT;
+            desc.BindFlags = D3D11_BIND_SHADER_RESOURCE.0 as u32;
+            desc.CPUAccessFlags = 0;
+            desc.MiscFlags = 0;
+            let mut copy = None;
+            gpu.device.CreateTexture2D(&desc, None, Some(&mut copy))?;
+            let copy = copy.unwrap();
+            gpu.context.CopyResource(&copy, &source);
+            let _ = frame.Close();
+            if frame_blank(gpu, &copy, desc.Width, desc.Height) {
+                if blank_since.get_or_insert_with(Instant::now).elapsed() > BLANK_WAIT {
+                    return fail();
+                }
+                continue;
+            }
+            let _ = session.Close();
+            let _ = pool.Close();
+            return Ok((copy, desc.Width, desc.Height));
+        }
     })
 }
 
@@ -379,6 +449,38 @@ mod tests {
         // A small window keeps its own bound.
         let small = RECT { left: 100, top: 100, right: 900, bottom: 700 };
         assert_eq!(popup_bound(small, button, monitor), RECT { left: 100, top: 100, right: 1480, bottom: 1790 });
+    }
+
+    #[test]
+    fn a_frame_drawn_before_the_window_painted_reads_as_blank() {
+        // BGRA rows as `sample_rows` reads them: SAMPLE_ROWS rows of `w` pixels, `pitch` bytes apart (padded past the pixels).
+        let (w, pitch) = (64u32, 64 * 4 + 32);
+        let rows = |px: [u8; 4]| {
+            let mut v = vec![0u8; pitch * SAMPLE_ROWS];
+            for r in 0..SAMPLE_ROWS {
+                for x in 0..w as usize {
+                    v[r * pitch + x * 4..r * pitch + x * 4 + 4].copy_from_slice(&px);
+                }
+            }
+            v
+        };
+        // Black, or transparent (a window that has not drawn yet): blank.
+        assert!(blank(&rows([0, 0, 0, 255]), pitch, w));
+        assert!(blank(&rows([0, 0, 0, 0]), pitch, w));
+        assert!(blank(&rows([3, 2, 4, 255]), pitch, w));
+        // A dark title bar or a dark theme's background is not.
+        assert!(!blank(&rows([32, 32, 32, 255]), pitch, w));
+        // One lit sample is enough: a black terminal with a word of text (8 px) on one sampled row.
+        let mut text = rows([0, 0, 0, 255]);
+        for x in w as usize / 2 - 4..w as usize / 2 + 4 {
+            let at = 5 * pitch + x * 4;
+            text[at..at + 4].copy_from_slice(&[200, 200, 200, 255]);
+        }
+        assert!(!blank(&text, pitch, w));
+        // Bytes past the pixels on each row (the pitch's padding) are never read.
+        let mut padded = rows([0, 0, 0, 255]);
+        padded[w as usize * 4..pitch].fill(255);
+        assert!(blank(&padded, pitch, w));
     }
 
     #[test]

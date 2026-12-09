@@ -5,6 +5,8 @@ import { Group, Row, Segmented, Select, Switch } from "../../ui/controls";
 import type { RowSymbol } from "../../ui/materialNames";
 import { COLOR_SCHEMES, schemeColor, type ColorScheme } from "./levels";
 import { system } from "./store";
+import { INTERVALS, normalizeRowInterval } from "./interval";
+import { intervalLabel } from "./IntervalSwitch";
 
 const schemeLabel: Record<ColorScheme, string> = { calm: "Ruhig", traffic: "Ampel", accent: "Akzent" };
 
@@ -65,7 +67,20 @@ export function SystemSettings() {
           />
         </Row>
       )}
+      {gpus.length > 1 && (
+        <Row icon="layers" label={t("Alle GPUs zeigen")} hint={t("Eine Zeile pro GPU im Tool, statt per Klick zu wechseln")}>
+          <Switch label={t("Alle GPUs zeigen")} checked={s.system.allGpus} onChange={(allGpus) => set({ allGpus })} />
+        </Row>
+      )}
       <Row icon="monitoring" label={t("In der geschlossenen Notch")} hint={t("Zusätzliche Werte im Teil „Auslastung“")} />
+      <Row icon="update" label={t("Aktualisierung")} hint={t("Werte in der geschlossenen Notch und auf der Leiste; automatisch alle 3 s, mit GPU alle 2 s")}>
+        <Select
+          width="w-36"
+          value={String(s.system.rowInterval)}
+          onChange={(v) => set({ rowInterval: normalizeRowInterval(v === "auto" ? v : Number(v)) })}
+          options={[{ value: "auto", label: t("Automatisch") }, ...INTERVALS.map((n) => ({ value: String(n), label: intervalLabel(n) }))]}
+        />
+      </Row>
       {extras.map((e) => (
         <Row key={e.key} icon={e.symbol} label={t(e.label)} hint={t(e.hint)}>
           <Switch label={t(e.label)} checked={s.closed.readings[e.key]} onChange={(on) => setReading(e.key, on)} />

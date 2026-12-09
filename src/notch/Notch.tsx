@@ -17,6 +17,7 @@ import { CompactColumn } from "./row/CompactColumn";
 import { NoticeLayer } from "./row/NoticeLayer";
 import { CARD_H, CARD_INSET } from "./row/NoticeCard";
 import { Nest } from "./pet/Nest";
+import { breakShown } from "../features/breaks/store";
 import { powerState, statusAlert } from "../features/status/store";
 import { effectiveIdleStyle, screen } from "../features/window/store";
 import { ResizeHandles, stepToolSize, useResizing, useToolSize, wheelTaken } from "../features/window/panel";
@@ -36,7 +37,7 @@ import { limits, sizeFor, toPageCss } from "../features/window/panelSize";
 import { HeaderButton, ToolScope, activeTool, headerSlot } from "./header";
 import { sizeExtra, sizeOverride } from "./size";
 import { NotchShape, ShapeHeight } from "./NotchShape";
-import { rideGap } from "./ride";
+import { rideGap, RIDE_START, type Ride } from "./ride";
 import type { GlassMode } from "./glass/GlassLayer";
 import { barInk, barRect, barRide, useBarDrop, usePlainDrop } from "./glass/bar";
 import { CLOSE_SETTLE_MS, HUD_LIVE_LINGER_MS, SNAPSHOT_STALE_MS, dockNeed, dropLens, glassAllowed, glassShape, liveNeed, snapshotLead } from "./glass/params";
@@ -54,7 +55,7 @@ import { pressDragged, startPress } from "../features/taskbar/window/press";
 import { DropTrash, useTrashArmed } from "../features/taskbar/window/DropTrash";
 import { useUnseen } from "../lib/changelog";
 import { nav, navigate, openOn, takeOpenTarget } from "./nav";
-import { noticeAt, pointedOpen, type Pointed } from "./row/noticeOpen";
+import { clickedPart, noticeAt, pointedOpen, type Pointed } from "./row/noticeOpen";
 import { navRoute } from "./navRoute";
 import { stepTool, toolArrow } from "./toolKeys";
 import { windowKind } from "../lib/windowKind";
@@ -115,6 +116,7 @@ export function Notch() {
   const asking = asks.use().length > 0;
   const urgent = timerFinished || tasksDue || recordingOn || asking;
   const statusOn = statusAlert.use() !== null;
+  const breakOn = breakShown.use() !== null;
   const pop = popping.use(), popped = pop !== null;
   const idleLine = !focus && idleStyle === "line";
   const alert = idleLine && (urgent || statusOn || popped);
@@ -305,7 +307,9 @@ export function Notch() {
   const inkFade = themes.glass && themes.glassLive && support?.supported === true && !reduced;
   // Under a window rule that hides the window, a status alert still draws: an indicator shown everywhere brings the window out for it.
   // In dimmed focus mode only what cannot wait comes up, as a card that takes the pointer (setPassthrough below).
-  const noticeTime = status !== "open" && (showRow || alert || (focus && !line && urgent && !hiddenForFullscreen) || (hiddenForFullscreen && statusOn));
+  // A break allowed over a fullscreen app (breaks/store.ts) draws in the hidden notch too: its store held it back otherwise.
+  const breakOut = hiddenForFullscreen && breakOn;
+  const noticeTime = status !== "open" && (showRow || alert || (focus && !line && urgent && !hiddenForFullscreen) || (hiddenForFullscreen && statusOn) || breakOut);
   const showNotices = !side && noticeTime && !editing;
   // On the idle line or dimmed, only an urgent notice brings the column up: its icon alone, so the shape always has something to click.
   const showColumn = side && noticeTime && !editing;
@@ -429,8 +433,8 @@ export function Notch() {
     if (drag.moved() || editing) return;
     // In focus mode the closed notch takes no click, a card does: its click opens the notch, which ends focus mode.
     if (!clickOpens(status === "open", focus, noticeTime)) return;
-    // A click on a part of the closed row opens its tool (a click elsewhere, as usual).
-    const part = partTarget(e);
+    // A click on a part of the closed row opens its tool while that option is on (a click elsewhere, as usual).
+    const part = clickedPart(partTarget(e), settings.get().behavior.hoverParts);
     if (part) openOn(part);
     else open();
   };
@@ -647,7 +651,8 @@ export function Notch() {
         // The line is meant to stay out of the way: only a hair of extra hit zone, so
         // the cursor has to be on it (the normal notch gets the generous Fitts margin).
         // In resize mode the zone reaches below the shape, over its size and the Done button.
-        className={`pointer-events-auto relative ${tightHit ? "px-1 pb-1" : editing ? (side ? "px-6 pb-28" : "px-6 pb-12") : "px-4 pb-3"}`}
+        // Closed, nothing below the shape: tab close buttons and title bars sit right there (#181). Open, the margin keeps a small overshoot from closing it.
+        className={`pointer-events-auto relative ${tightHit ? "px-1 pb-1" : editing ? (side ? "px-6 pb-28" : "px-6 pb-12") : status === "open" ? "px-4 pb-3" : "px-4"}`}
         // Bridged, the strip up to the screen edge is part of the zone (pushing the pointer up opens it); floating, only the capsule is (CollapsedHover.cs).
         style={{ minHeight: sticky.minHeight, cursor: drag.dragging ? "grabbing" : undefined, paddingTop: reachEdge ? topValue : 0, marginTop: reachEdge ? 0 : topValue }}
         onPointerMove={(e) => {
@@ -691,7 +696,7 @@ export function Notch() {
                   : showRow && <CompactRow key="row" room={rowRoom(surface, scale, span)} scale={scale} covered={notice !== null} onWidth={setRowWidth} />}
               </AnimatePresence>
               {/* The notch's insets are the larger ones, so a notice fits either surface. */}
-              <AnimatePresence>{showNotices && <NoticeLayer key="notices" max={rowRoom("notch", scale, span)} scale={scale} onSize={setNoticeSize} urgentOnly={!showRow} mono={hud && hudGlass && liveAllowed} />}</AnimatePresence>
+              <AnimatePresence>{showNotices && <NoticeLayer key="notices" max={rowRoom("notch", scale, span)} scale={scale} onSize={setNoticeSize} urgentOnly={!showRow} breakAnyway={breakOut} mono={hud && hudGlass && liveAllowed} />}</AnimatePresence>
               {/* Closed, the dots are the row's last part; dimmed for focus there is no row, and under a notice the row is faded out, so they stand on their own (beside the notice, in the shape's inset). */}
               {(focus || (showRow && notice)) && status !== "open" && !line && (
                 <PrivacyDots centered={side} beside={!focus && notice ? (notice.width / 2 + (surface === "capsule" ? ROW.insetCapsule : ROW.insetNotch) / 2) / (exact ? scale : 1) : undefined} />
@@ -778,13 +783,13 @@ function EdgeRider({ on, clip = false, className, children }: { on: boolean; cli
   const shape = useContext(ShapeHeight);
   const present = useIsPresent();
   const el = useRef<HTMLDivElement>(null);
-  const settled = useRef(false);
+  const ride = useRef<Ride>(RIDE_START);
   useLayoutEffect(() => {
     const node = el.current;
     if (!node || !shape || !on || !present) return;
     const run = () => {
-      const next = rideGap(shape.h.get(), shape.target, settled.current);
-      settled.current = next.settled;
+      const next = rideGap(shape.h.get(), shape.target, ride.current);
+      ride.current = next.ride;
       if (clip) node.style.clipPath = next.gap < 0 ? `inset(0 0 ${-next.gap}px 0)` : "";
       else {
         node.style.transform = next.gap ? `translateY(${next.gap}px)` : "";

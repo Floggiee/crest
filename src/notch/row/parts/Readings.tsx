@@ -9,7 +9,7 @@ import { tempLevel } from "../../../features/system/temps";
 import { settings } from "../../../settings/store";
 import { activeTheme } from "../../../features/themes/store";
 import { barShowsBattery } from "../../../features/taskbar/model";
-import type { ClosedSettings } from "../parts";
+import { shownLoads, type ClosedSettings } from "../parts";
 import { CAPTION_FONT, measureTabular, measureText } from "../measure";
 
 /** `fan`: a fan's speed, only on the bar's Temperatures widget (the closed row shows no fans). */
@@ -45,8 +45,8 @@ let gpuSeen = false;
 
 /**
  * The readings to show, in order: FPS first during gaming (polled here, once a second), then CPU, RAM, GPU, then the
- * opt-in ones: download and upload, power, battery, temperature (CPU, else the GPU shown). Gaming forces CPU, RAM and GPU
- * on even when the part or the single readings are off. Battery, power and temperature stay out while the machine has
+ * opt-in ones: download and upload, power, battery, temperature (CPU, else the GPU shown). Gaming mode with the part off shows CPU, RAM and GPU;
+ * with the part on its switches choose (shownLoads). Battery, power and temperature stay out while the machine has
  * none to give. The values come from the system store's own rhythms (GPU every 2 s while it is in the row); the ping is
  * never woken here.
  */
@@ -62,9 +62,10 @@ export function useReadings(closed: ClosedSettings, gaming: boolean): Reading[] 
   const on = closed.readings, list: Reading[] = [];
   const share = (id: ReadingId, v: number | null) => list.push({ id, value: v, level: ofShare(v ?? 0) });
   if (gaming) list.push({ id: "fps", value: f.value, level: 0 });
-  if (gaming || on.cpu) share("cpu", stats?.cpu ?? null);
-  if (gaming || on.ram) share("ram", stats ? (stats.memUsed / stats.memTotal) * 100 : null);
-  if ((gaming || on.gpu) && gpuSeen) share("gpu", stats?.gpu ?? null);
+  const loads = shownLoads(closed, gaming);
+  if (loads.includes("cpu")) share("cpu", stats?.cpu ?? null);
+  if (loads.includes("ram")) share("ram", stats ? (stats.memUsed / stats.memTotal) * 100 : null);
+  if (loads.includes("gpu") && gpuSeen) share("gpu", stats?.gpu ?? null);
   if (!closed.parts.readings) return list;
   if (on.net) {
     list.push({ id: "down", value: st.net?.down ?? null, level: ofRate(st.net?.down ?? 0) });

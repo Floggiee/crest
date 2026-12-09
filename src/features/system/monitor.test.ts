@@ -4,7 +4,7 @@ import { compactRate, compactWatts, driveSizes, duration, ghz, processMemory, pr
 import { netRates, rate } from "./rates.ts";
 import { SteadyRanking } from "./ranking.ts";
 import { SteadyZones, diskLevel, fromKelvin, pickZone, plausible, tempLevel } from "./temps.ts";
-import { memoryLevel, nextGpu, ofRate, ofShare, pickGpu, schemeColor } from "./levels.ts";
+import { memoryLevel, nextGpu, ofRate, otherGpus, ofShare, pickGpu, schemeColor } from "./levels.ts";
 import { fromCounters, resolvePower } from "./power.ts";
 import { batteryLevel, buildBattery, discharge, healthLevel, type BatteryRaw } from "./battery.ts";
 import { groupDrives } from "./storage.ts";
@@ -137,6 +137,11 @@ test("GPU choice", () => {
   assert.equal(nextGpu([idle[0]], idle[0]), null);
   const twins = [{ key: "x", name: "RTX A4000", memTotal: 16e9, usage: 0 }, { key: "y", name: "RTX A4000", memTotal: 16e9, usage: 0 }];
   assert.deepEqual(nextGpu(twins, twins[0]), { name: "RTX A4000", index: 1 }, "two identical cards cycle by index");
+  // #193: with every GPU shown, the others under the one picked, in their order; none with one card or none read.
+  assert.deepEqual(otherGpus(idle, idle[1]).map((g) => g.key), ["a"]);
+  assert.deepEqual(otherGpus(twins, twins[1]).map((g) => g.key), ["x"]);
+  assert.deepEqual(otherGpus([idle[0]], idle[0]), []);
+  assert.deepEqual(otherGpus(idle, null), []);
   assert.equal(pickGpu(twins, { name: "RTX A4000", index: 1 })?.key, "y");
   assert.deepEqual(nextGpu(twins, twins[1]), { name: "RTX A4000", index: 0 });
 });

@@ -724,7 +724,8 @@ export function TaskbarWindow() {
             void taskbar.shell("winx").catch(() => {});
           }}
         >
-          <StartMark icon={startIcon} size={Math.round(size * 0.72)} />
+          {/* As tall as the apps' icons look (their ink fills about 85% of their box), as Windows 11's logo is beside them (#188). */}
+          <StartMark icon={startIcon} size={Math.round(size * 0.84)} />
         </Item>
       );
     if (id === "apps") {

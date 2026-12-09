@@ -17,12 +17,13 @@ use std::sync::Mutex;
 use serde::Serialize;
 use tauri::WebviewWindow;
 use windows::core::HSTRING;
-use windows::Devices::WiFi::{WiFiAccessStatus, WiFiAdapter, WiFiConnectionStatus, WiFiReconnectionKind};
+use windows::Devices::WiFi::{WiFiAccessStatus, WiFiAdapter, WiFiConnectionResult, WiFiConnectionStatus, WiFiReconnectionKind};
 use windows::Networking::Connectivity::{ConnectionProfileFilter, NetworkAuthenticationType, NetworkInformation};
 use windows::Security::Authorization::AppCapabilityAccess::{AppCapability, AppCapabilityAccessStatus};
 use windows::Security::Credentials::PasswordCredential;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
+use windows_future::IAsyncOperation;
 
 use super::bar;
 
@@ -124,6 +125,18 @@ fn connect_code(s: WiFiConnectionStatus) -> Result<(), &'static str> {
         _ => Err("failed"),
     }
 }
+
+/// The answer of a connect: "cancelled" when Cancel stopped it, whatever Windows answered then, else Windows' answer as a word.
+fn finish(cancelled: bool, status: Result<WiFiConnectionStatus, ()>) -> Result<(), &'static str> {
+    if cancelled {
+        return Err("cancelled");
+    }
+    connect_code(status.map_err(|_| "failed")?)
+}
+
+/// The connect under way, so its row's Cancel can stop it (#174), and whether it was cancelled.
+static CONNECTING: Mutex<Option<IAsyncOperation<WiFiConnectionResult>>> = Mutex::new(None);
+static CANCELLED: AtomicBool = AtomicBool::new(false);
 
 /// The calling window must be a bar; the Store build has no Wi-Fi page.
 fn guard(window: &WebviewWindow) -> Result<(), String> {
@@ -261,17 +274,35 @@ pub async fn taskbar_wifi_connect(window: WebviewWindow, ssid: String, password:
             return Err("settings");
         }
         let auto = WiFiReconnectionKind::Automatic;
-        let result = match password {
+        let op = match password {
             Some(p) if p.is_empty() => return Err("password"),
             Some(p) => {
                 let cred = PasswordCredential::new().map_err(|_| "failed")?;
                 cred.SetPassword(&HSTRING::from(p.as_str())).map_err(|_| "failed")?;
                 drop(p);
-                adapter.ConnectWithPasswordCredentialAsync(&net, auto, &cred).and_then(|op| op.join())
+                adapter.ConnectWithPasswordCredentialAsync(&net, auto, &cred)
             }
-            None => adapter.ConnectAsync(&net, auto).and_then(|op| op.join()),
-        };
-        connect_code(result.and_then(|r| r.ConnectionStatus()).map_err(|_| "failed")?)
+            None => adapter.ConnectAsync(&net, auto),
+        }
+        .map_err(|_| "failed")?;
+        CANCELLED.store(false, Ordering::SeqCst);
+        *CONNECTING.lock().unwrap() = Some(op.clone());
+        let status = op.join().and_then(|r| r.ConnectionStatus()).map_err(drop);
+        CONNECTING.lock().unwrap().take();
+        finish(CANCELLED.swap(false, Ordering::SeqCst), status)
+    })
+    .await
+}
+
+/// Stops the connect under way (its row's Cancel, #174), and leaves what Windows had joined of it. Nothing when none is.
+#[tauri::command]
+pub async fn taskbar_wifi_cancel(window: WebviewWindow) -> Result<(), String> {
+    guard(&window)?;
+    run(|| {
+        let Some(op) = CONNECTING.lock().unwrap().clone() else { return Ok(()) };
+        CANCELLED.store(true, Ordering::SeqCst);
+        let _ = op.Cancel();
+        adapter(false)?.Disconnect().map_err(|_| "failed")
     })
     .await
 }
@@ -380,6 +411,15 @@ mod tests {
         assert_eq!(connect_code(S::UnsupportedAuthenticationProtocol), Err("settings"));
         assert_eq!(connect_code(S::AccessRevoked), Err("denied"));
         assert_eq!(connect_code(S::UnspecifiedFailure), Err("failed"));
+    }
+
+    #[test]
+    fn a_cancelled_connection_says_so_whatever_windows_answered() {
+        use WiFiConnectionStatus as S;
+        assert_eq!(finish(true, Err(())), Err("cancelled"));
+        assert_eq!(finish(true, Ok(S::Success)), Err("cancelled"));
+        assert_eq!(finish(false, Ok(S::Timeout)), Err("timeout"));
+        assert_eq!(finish(false, Err(())), Err("failed"));
     }
 
     #[test]

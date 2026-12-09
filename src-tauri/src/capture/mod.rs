@@ -377,6 +377,39 @@ pub struct Shot {
     height: i32,
 }
 
+/// How recent a picture in the Screenshots folder must be to be the one just copied (`capture_latest_shot`).
+const SHOT_FRESH: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Of the Screenshots folder's files (path, last written), the newest PNG written within SHOT_FRESH of `now`. Pure.
+fn fresh_shot(files: &[(PathBuf, std::time::SystemTime)], now: std::time::SystemTime) -> Option<PathBuf> {
+    files
+        .iter()
+        .filter(|(p, _)| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("png")))
+        .filter(|(_, at)| now.duration_since(*at).is_ok_and(|age| age <= SHOT_FRESH))
+        .max_by_key(|(_, at)| *at)
+        .map(|(p, _)| p.clone())
+}
+
+/// The screenshot Windows just saved in its Screenshots folder (Win+Shift+S with its saving on, Win+PrtScn), with a thumbnail,
+/// when an image was copied: the notch shows it as its own (#189). None when none was saved there in the last seconds.
+#[tauri::command]
+pub async fn capture_latest_shot() -> Option<Shot> {
+    let dir = screenshots_dir()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let files: Vec<_> = std::fs::read_dir(&dir).ok()?.flatten().filter_map(|e| {
+            let meta = e.metadata().ok().filter(|m| m.is_file())?;
+            Some((e.path(), meta.modified().ok()?))
+        }).collect();
+        let path = fresh_shot(&files, std::time::SystemTime::now())?;
+        let picture = image::open(&path).ok()?.to_rgba8();
+        let (width, height) = picture.dimensions();
+        Some(Shot { name: path.file_name()?.to_string_lossy().into_owned(), thumb: crate::clipboard::thumbnail(&picture), path: path.to_string_lossy().into_owned(), width: width as i32, height: height as i32 })
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
 /// `mode`: "all" (every screen), "monitor" (`monitor` = device name, primary if missing) or "region".
 /// None when the region pick was cancelled.
 #[tauri::command]
@@ -817,6 +850,23 @@ pub fn capture_delete(path: String, app: AppHandle) -> Result<(), String> {
 #[cfg(test)]
 mod affinity_tests {
     use super::*;
+
+    #[test]
+    fn the_screenshot_just_saved_is_the_newest_fresh_png() {
+        // #189: what Win+Shift+S or Win+PrtScn saved a moment ago, for the notch's card.
+        let now = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000);
+        let ago = |s: u64| now - std::time::Duration::from_secs(s);
+        let files = [
+            (PathBuf::from("Screenshot 1.png"), ago(30)),
+            (PathBuf::from("Screenshot 2.png"), ago(2)),
+            (PathBuf::from("Screenshot 3.PNG"), ago(1)),
+            (PathBuf::from("notes.txt"), ago(0)),
+        ];
+        assert_eq!(fresh_shot(&files, now), Some(PathBuf::from("Screenshot 3.PNG")));
+        // Nothing saved in the last seconds: the copy was not a screenshot that Windows kept.
+        assert_eq!(fresh_shot(&files[..1], now), None);
+        assert_eq!(fresh_shot(&[], now), None);
+    }
 
     #[test]
     fn a_capture_gives_the_windows_back_to_the_users_choice() {

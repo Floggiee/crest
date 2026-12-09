@@ -130,7 +130,7 @@ function useTrackCaption(on: boolean): string | null {
  * of those waits (`urgentOnly`: the others wait).
  * Drawn `scale` times its designed size like the row; `max` is the widest it gets at that size.
  */
-export function NoticeLayer({ max, scale, onSize, urgentOnly, mono = false }: { max: number; scale: number; onSize: (content: { width: number; height: number; exact: boolean } | null) => void; urgentOnly: boolean; mono?: boolean }) {
+export function NoticeLayer({ max, scale, onSize, urgentOnly, breakAnyway = false, mono = false }: { max: number; scale: number; onSize: (content: { width: number; height: number; exact: boolean } | null) => void; urgentOnly: boolean; breakAnyway?: boolean; mono?: boolean }) {
   fontEpoch.use();
   const timerHover = useNoticeHover();
   const { closed, productivity } = settings.use();
@@ -167,7 +167,8 @@ export function NoticeLayer({ max, scale, onSize, urgentOnly, mono = false }: { 
     track: !urgentOnly && !!track,
     calendar: !urgentOnly && !!meeting,
     reminder: due.length > 0,
-    breaks: !urgentOnly && !!brk,
+    // `breakAnyway`: a break shown over a fullscreen app, in the notch hidden for it (#177).
+    breaks: (!urgentOnly || breakAnyway) && !!brk,
     water: !urgentOnly && drink,
     whatsnew: !urgentOnly && !!news,
   });
@@ -211,8 +212,8 @@ export function NoticeLayer({ max, scale, onSize, urgentOnly, mono = false }: { 
         hue: shot.cut ? "orange" : "cyan",
         title: label,
         text: shot.path.split(/[\\/]/).pop(),
-        // The card opens the tool that took it, its button the file itself.
-        onOpen: () => openOn(shot.kind === "audio" ? "recorder" : "capture"),
+        // The card opens the tool that took it, its button the file itself; one Windows took opens the picture (#189).
+        onOpen: () => (shot.external ? void openFile(shot.path) : openOn(shot.kind === "audio" ? "recorder" : "capture")),
         actionsWidth: REC_BUTTON,
         actions: (
           <NoticeButton label={t("Öffnen")} onClick={() => void openFile(shot.path)}>
