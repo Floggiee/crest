@@ -144,11 +144,6 @@ pub async fn taskbar_apply(enabled: bool, height: f64, docked: Option<bool>, edg
         super::stop();
         return Ok(());
     }
-    // The Store build has no uninstall step that gives Windows' taskbar back: it never turns the bar on, whatever a restored
-    // backup says. Off above works as everywhere.
-    if cfg!(feature = "store") {
-        return Ok(());
-    }
     ENABLED.store(true, Ordering::SeqCst);
     let top = edge.as_deref() == Some("top");
     let moved = TOP.swap(top, Ordering::SeqCst) != top;
