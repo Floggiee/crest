@@ -18,19 +18,19 @@ use std::thread::JoinHandle;
 use std::time::Instant;
 
 use windows::core::{implement, w, BOOL, HSTRING, PCWSTR};
-use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_EVENT, WAIT_OBJECT_0, WAIT_TIMEOUT};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, WAIT_EVENT, WAIT_OBJECT_0, WAIT_TIMEOUT};
 use windows::Win32::Graphics::Gdi::HMONITOR;
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
 use windows::Win32::System::Threading::{CreateEventW, SetEvent, WaitForMultipleObjects, INFINITE};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_A, VK_LWIN, VK_S, VK_TAB,
-    VK_K, VK_W, VK_X,
+    VK_ESCAPE, VK_K, VK_W, VK_X,
 };
 use windows::Win32::UI::Shell::{
     AppVisibility, IAppVisibility, IAppVisibilityEvents, IAppVisibilityEvents_Impl, IShellDispatch4, Shell, ShellExecuteW,
     MONITOR_APP_VISIBILITY,
 };
-use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY, SW_SHOWNORMAL};
+use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, GetAncestor, GetForegroundWindow, ASFW_ANY, GA_ROOT, SW_SHOWNORMAL};
 
 use super::{explorer, tasks};
 use crate::launcher;
@@ -73,6 +73,35 @@ pub(super) fn keys(vks: &[VIRTUAL_KEY]) -> Vec<INPUT> {
 /// Start shows now.
 pub(crate) fn open() -> bool {
     OPEN.load(Ordering::SeqCst)
+}
+
+pub(super) fn still_in_front(hwnd: HWND) -> bool {
+    open() && !hwnd.0.is_null() && unsafe { GetForegroundWindow() } == hwnd
+}
+
+fn is_start_host(class: &str, path: &str) -> bool {
+    let exe = path.rsplit(['\\', '/']).next().unwrap_or(path);
+    super::search::is_search_host(class, path)
+        || class == "Windows.UI.Core.CoreWindow" && ["StartMenuExperienceHost.exe", "ShellExperienceHost.exe"]
+            .iter().any(|host| exe.eq_ignore_ascii_case(host))
+}
+
+/// SearchHost can show Search or Start. The shell's launcher visibility distinguishes the two.
+pub(super) fn foreground_is_start(hwnd: HWND) -> bool {
+    if !still_in_front(hwnd) {
+        return false;
+    }
+    let root = unsafe { GetAncestor(hwnd, GA_ROOT) };
+    crate::mixer::process_path(crate::display::window_pid(root))
+        .is_some_and(|path| is_start_host(&crate::display::class_name(root), &path))
+}
+
+/// Only used after identifying the foreground as Windows Start and trying to give the Crest bar focus.
+pub(super) fn dismiss_foreground(hwnd: HWND) {
+    let inputs = keys(&[VK_ESCAPE]);
+    if still_in_front(hwnd) {
+        let _ = unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) };
+    }
 }
 
 fn now_ms() -> u64 {
@@ -272,6 +301,16 @@ pub fn taskbar_shell(action: String) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn identifies_start_hosts_without_matching_other_app_windows() {
+        let core = "Windows.UI.Core.CoreWindow";
+        assert!(is_start_host(core, r"C:\Windows\SystemApps\StartMenuExperienceHost.exe"));
+        assert!(is_start_host(core, r"C:\Windows\SystemApps\ShellExperienceHost.exe"));
+        assert!(is_start_host(core, r"C:\Windows\SystemApps\searchhost.EXE"));
+        assert!(!is_start_host(core, r"C:\Game\Launcher.exe"));
+        assert!(!is_start_host("Shell_TrayWnd", r"C:\Windows\SystemApps\SearchHost.exe"));
+    }
 
     #[test]
     fn windows_programs_open_by_their_full_path_in_system32() {

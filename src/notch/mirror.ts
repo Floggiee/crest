@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from "react";
+import type { MotionValue } from "motion/react";
 import { noWinApis, isNative } from "../platform/native";
 import { display } from "../platform/services";
 import { settings } from "../settings/store";
@@ -29,7 +30,7 @@ export function picture(root: Element): { html: string; images: string[] } {
 }
 
 /** Sends the closed notch under `root` to the copies while `closed` (closed, not peeking, and not changed by a window rule). */
-export function useMirror(root: RefObject<HTMLElement | null>, closed: boolean) {
+export function useMirror(root: RefObject<HTMLElement | null>, closed: boolean, shapeMoving: RefObject<boolean>, top: MotionValue<number>) {
   // Nothing to draw for with one monitor (a laptop undocked while "All monitors" is saved).
   const several = monitors.use().length > 1;
   const all = settings.use().display.monitorMode === "all" && several;
@@ -38,6 +39,8 @@ export function useMirror(root: RefObject<HTMLElement | null>, closed: boolean) 
     let last = "";
     let sent: string[] | null = null;
     const take = () => {
+      // Keep the last complete shape until the main notch has settled.
+      if (shapeMoving.current || top.isAnimating()) return;
       const el = root.current, hit = el?.querySelector("[data-notch-hit]");
       // The panel still fading out is not the closed notch.
       if (!el || !hit || el.querySelector("[data-open-panel]")) return;
@@ -55,5 +58,5 @@ export function useMirror(root: RefObject<HTMLElement | null>, closed: boolean) 
     take();
     const id = window.setInterval(take, EVERY_MS);
     return () => window.clearInterval(id);
-  }, [all, closed, root]);
+  }, [all, closed, root, shapeMoving, top]);
 }

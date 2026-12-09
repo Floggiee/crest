@@ -372,7 +372,8 @@ export function Notch() {
   useEffect(() => notchBusy.set(busy), [busy]);
   // "All monitors": the copies on the other monitors draw the closed notch as it is here.
   const rootRef = useRef<HTMLDivElement>(null);
-  useMirror(rootRef, status === "closed" && screenBehavior === "normal");
+  const shapeMoving = useRef(false);
+  useMirror(rootRef, status === "closed" && screenBehavior === "normal" && !windowHidden, shapeMoving, topValue);
 
   // Click outside closes (in the browser the fake desktop, in Tauri the window blur).
   const hitRef = useRef<HTMLDivElement>(null);
@@ -674,6 +675,7 @@ export function Notch() {
       >
         <NotchShape
           geometry={shape}
+          moving={shapeMoving}
           transition={transition}
           elevated={status === "open"}
           edge={edge}

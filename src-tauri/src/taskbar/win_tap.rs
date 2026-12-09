@@ -283,11 +283,8 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
             let shell = SHELL_TAP.load(Ordering::Relaxed);
             let close_token = if shell && win && down { super::summon::panel_token() } else { 0 };
             let ready = super::bar::ready();
-            // Read the layout count only for keys that can begin a switch.
-            let input = ready && INPUT_SWITCHER.load(Ordering::Relaxed)
-                && (win || key.vk == u32::from(VK_SPACE.0) || is_legacy_modifier(key.vk))
-                && unsafe { GetKeyboardLayoutList(None) } > 1;
             if !injected {
+                let input = ready && INPUT_SWITCHER.load(Ordering::Relaxed);
                 if !down && key.vk == u32::from(VK_LMENU.0) {
                     let mask = TAP.with_borrow_mut(|tap| {
                         let due = std::mem::take(&mut tap.mask_alt_up);
@@ -304,7 +301,12 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
                 } else {
                     None
                 };
-                let action = TAP.with_borrow_mut(|tap| tap.input(key, down, input, step));
+                let action = TAP.with_borrow_mut(|tap| {
+                    // The layout count only matters when starting a switch or releasing its held modifier.
+                    let releasing_legacy = !down && tap.legacy.is_some_and(|(held, _)| held.vk == key.vk);
+                    let enabled = input && (!(step.is_some() || releasing_legacy) || unsafe { GetKeyboardLayoutList(None) } > 1);
+                    tap.input(key, down, enabled, step.filter(|_| enabled))
+                });
                 match action {
                     InputAction::Suppress => return LRESULT(1),
                     InputAction::Cycle(step) => {

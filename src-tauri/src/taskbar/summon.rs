@@ -10,9 +10,10 @@ use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON};
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetForegroundWindow, IsWindow, SetForegroundWindow};
 
-use super::{bar, keys, screens, tasks};
+use super::{bar, keys, screens, start, tasks};
 
 const IDLE: Duration = Duration::from_secs(3);
+const START_WAIT: Duration = Duration::from_millis(250);
 static CURRENT: Mutex<Option<Session>> = Mutex::new(None);
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 static PANEL_TOKEN: AtomicUsize = AtomicUsize::new(0);
@@ -24,7 +25,8 @@ struct Session {
     ack: bool,
     expires: Instant,
     foreground: isize,
-    return_to: isize,
+    return_to: Option<isize>,
+    waiting_for_start: Option<Instant>,
     cursor: POINT,
     down: bool,
     last_input: u32,
@@ -109,11 +111,15 @@ fn trigger_on(app: &AppHandle, panel: bool, from: Option<&str>) {
         label
     };
     let now = Instant::now();
+    let native_start = panel && start::foreground_is_start(foreground);
+    let foreground_id = foreground.0 as isize;
     let mut current = CURRENT.lock().unwrap_or_else(|e| e.into_inner());
     let token = NEXT.fetch_add(1, Ordering::Relaxed) + 1;
     let old = current.replace(Session {
-        label: label.clone(), token, panel, ack: false, expires: now + IDLE, foreground: foreground.0 as isize,
-        return_to: foreground.0 as isize, cursor: cursor(), down: button_down(), last_input: input_time(),
+        label: label.clone(), token, panel, ack: false, expires: now + IDLE, foreground: foreground_id,
+        return_to: (!native_start).then_some(foreground_id),
+        waiting_for_start: native_start.then_some(now + START_WAIT),
+        cursor: cursor(), down: button_down(), last_input: input_time(),
     });
     if panel {
         PANEL_TOKEN.store(token, Ordering::Release);
@@ -121,13 +127,39 @@ fn trigger_on(app: &AppHandle, panel: bool, from: Option<&str>) {
     drop(current);
     sync(app, old.as_ref().map(|old| old.label.as_str()), Some(&label));
     if panel {
+        let focused = native_start && app.get_webview_window(&label).is_some_and(|window| bar::taskbar_focus(window).is_ok());
+        if native_start && start::still_in_front(foreground) {
+            if !focused {
+                start::dismiss_foreground(foreground);
+            }
+            return;
+        }
+        show_panel(app, token, focused);
+    }
+}
+
+fn show_panel(app: &AppHandle, token: usize, focused: bool) {
+    let mut current = CURRENT.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(session) = current.as_mut().filter(|s| s.token == token) else { return };
+    if session.waiting_for_start.take().is_some() {
+        if start::still_in_front(HWND(session.foreground as _)) {
+            let session = take_session(&mut current).unwrap();
+            drop(current);
+            close(app, &session, false, false);
+            return;
+        }
+        session.foreground = unsafe { GetForegroundWindow() }.0 as isize;
+    }
+    let label = session.label.clone();
+    drop(current);
+    if !focused {
         if let Some(window) = app.get_webview_window(&label) {
             if bar::taskbar_focus(window.clone()).is_err() {
                 let _ = window.set_focus();
             }
         }
-        let _ = app.emit_to(label.as_str(), "taskbar://shell", PanelEvent { token, open: true });
     }
+    let _ = app.emit_to(label.as_str(), "taskbar://shell", PanelEvent { token, open: true });
 }
 
 #[tauri::command]
@@ -156,11 +188,13 @@ fn close(app: &AppHandle, session: &Session, dismiss: bool, restore: bool) {
     if restore && app.get_webview_window(&session.label).and_then(|window| window.hwnd().ok())
         .is_some_and(|hwnd| hwnd.0 == unsafe { GetForegroundWindow() }.0)
     {
-        let target = HWND(session.return_to as _);
-        if target == unsafe { GetForegroundWindow() } {
+        let target = session.return_to.map(|target| HWND(target as _));
+        if let Some(target) = target.filter(|&target| target != unsafe { GetForegroundWindow() }) {
+            if unsafe { IsWindow(Some(target)) }.as_bool() {
+                let _ = unsafe { SetForegroundWindow(target) };
+            }
+        } else {
             tasks::release();
-        } else if unsafe { IsWindow(Some(target)) }.as_bool() {
-            let _ = unsafe { SetForegroundWindow(target) };
         }
     }
     if session.panel && dismiss {
@@ -196,7 +230,7 @@ fn expired(panel: bool, ack: bool, now: Instant, deadline: Instant, left: bool, 
 }
 
 pub(super) fn tick(app: &AppHandle) {
-    let token = {
+    let (token, resume) = {
         let mut current = CURRENT.lock().unwrap_or_else(|e| e.into_inner());
         let Some(session) = current.as_mut() else { return };
         let now = Instant::now();
@@ -214,15 +248,18 @@ pub(super) fn tick(app: &AppHandle) {
             session.expires = now + IDLE;
         }
         session.last_input = input;
-        let left = !foreground.0.is_null() && !own && session.foreground != foreground.0 as isize;
+        let waiting = session.waiting_for_start;
+        let left = waiting.is_none() && !foreground.0.is_null() && !own && session.foreground != foreground.0 as isize;
         // After the bar takes focus, returning to the same app is also a foreground change.
-        if own {
+        if own && waiting.is_none() {
             session.foreground = foreground.0 as isize;
         }
         if expired(session.panel, session.ack, now, session.expires, left, clicked && !over)
             || crate::standby::asleep() || app.get_webview_window(&session.label).is_none()
         {
-            session.token
+            (session.token, false)
+        } else if waiting.is_some_and(|deadline| now >= deadline || !start::open() || foreground.0 as isize != session.foreground) {
+            (session.token, true)
         } else {
             return;
         }
@@ -230,7 +267,13 @@ pub(super) fn tick(app: &AppHandle) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         let mut current = CURRENT.lock().unwrap_or_else(|e| e.into_inner());
-        if current.as_ref().is_some_and(|session| session.token == token) {
+        let Some(session) = current.as_ref().filter(|session| session.token == token) else { return };
+        if resume {
+            if session.waiting_for_start.is_some() {
+                drop(current);
+                show_panel(&handle, token, false);
+            }
+        } else {
             let session = take_session(&mut current).unwrap();
             drop(current);
             close(&handle, &session, true, false);

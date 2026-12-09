@@ -1,4 +1,4 @@
-import { createContext, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { createContext, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 import { animate, motion, useMotionValue, useTransform, type MotionValue, type Transition } from "motion/react";
 import type { NotchGeometry } from "./geometry";
 import { across, uprightCss, type Edge } from "./edge";
@@ -9,6 +9,8 @@ export const ShapeHeight = createContext<{ h: MotionValue<number>; target: numbe
 
 interface Props {
   geometry: NotchGeometry;
+  /** Mirrors skip the intermediate sizes that would otherwise be sampled a few times per second. */
+  moving?: RefObject<boolean>;
   transition: Transition;
   /** Shadow only when the notch "floats" over content (open). */
   elevated: boolean;
@@ -42,7 +44,7 @@ interface Props {
  * re-render per frame. Animations are interruptible and keep their velocity
  * (important when hovering in and out quickly).
  */
-export function NotchShape({ geometry, transition, elevated, edge = "top", thin = false, glass = "off", look = "panel", top, hangs, hud = false, plus = false, fill, children }: Props) {
+export function NotchShape({ geometry, moving, transition, elevated, edge = "top", thin = false, glass = "off", look = "panel", top, hangs, hud = false, plus = false, fill, children }: Props) {
   const w = useMotionValue(geometry.w);
   const h = useMotionValue(geometry.h);
   const r = useMotionValue(geometry.r);
@@ -68,8 +70,19 @@ export function NotchShape({ geometry, transition, elevated, edge = "top", thin 
     // Rounding the top waits a moment, so the ears are already going in (notch to capsule, as in BrimDeck).
     const top = geometry.rt > rt.get() ? { ...t, delay: 0.06 } : t;
     const controls = [animate(w, geometry.w, t), animate(h, geometry.h, t), animate(r, geometry.r, t), animate(ear, geometry.ear, t), animate(rt, geometry.rt, top)];
-    return () => controls.forEach((c) => c.stop());
-  }, [geometry.w, geometry.h, geometry.r, geometry.ear, geometry.rt, transition, w, h, r, ear, rt]);
+    let active = true;
+    if (moving) {
+      moving.current = true;
+      void Promise.all(controls).then(() => {
+        if (active) moving.current = false;
+      });
+    }
+    return () => {
+      active = false;
+      if (moving) moving.current = false;
+      controls.forEach((c) => c.stop());
+    };
+  }, [geometry.w, geometry.h, geometry.r, geometry.ear, geometry.rt, transition, w, h, r, ear, rt, moving]);
 
   useEffect(() => {
     const c = animate(shadow, elevated ? 1 : 0, { duration: 0.3, ease: [0.23, 1, 0.32, 1] });
