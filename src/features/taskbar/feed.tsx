@@ -15,7 +15,7 @@ import { barParts } from "../../notch/row/visibility";
 import { holdLevels } from "../../platform/audio";
 import { useNowPlaying } from "../../platform/media";
 import { isNative, noWinApis } from "../../platform/native";
-import { build, taskbar } from "../../platform/services";
+import { taskbar } from "../../platform/services";
 import { settings } from "../../settings/store";
 import { useDiscordCall } from "../discord/store";
 import { downloads } from "../downloads/store";
@@ -55,8 +55,6 @@ import { SLIDE_KEEP_MS, barPartsFor, barSources, barWidgets, sourcesAfter, weath
 export const sourcesOn = createStore(true);
 /** In the notch: a bar's panel shows Now Playing (barPanels.ts), whose equalizer only listens to the levels the notch captures. */
 const barMedia = createStore(false);
-/** In the notch: the Store build, which never builds the bar, so the bar counts as off and not even Discord stays connected for it. */
-const noBar = createStore(false);
 
 /** The Windows app only: shares the widgets' data with the bar from its hello on, the panel's stores while the panel shows a tool, and follows whether the bar shows. */
 export function startBarShare() {
@@ -94,8 +92,6 @@ export function startBarShare() {
     if (next === "keep") wait = window.setTimeout(() => sourcesOn.set(false), SLIDE_KEEP_MS);
     sourcesOn.set(next !== "rest");
   });
-  // The Store build never builds the bar, whatever a restored backup says (bar.rs), so no shown state ever comes: no sources.
-  void build.info().then((b) => { if (b.store) { sourcesOn.set(false); noBar.set(true); } }, () => {});
 }
 
 function WeatherSource() {
@@ -280,8 +276,7 @@ export function WidgetSources(): ReactNode {
   language.use();
   const { enabled, zones, variants } = settings.use().taskbar;
   const live = sourcesOn.use();
-  const none = noBar.use();
-  const parts = barPartsFor(barWidgets(zones), enabled && !none, live);
+  const parts = barPartsFor(barWidgets(zones), enabled, live);
   const key = parts.join();
   useEffect(() => barParts.set(parts), [key]);
   useEffect(() => () => barParts.set([]), []);

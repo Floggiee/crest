@@ -485,7 +485,7 @@ test("the preview card's tiles step with Right and Left along the bar, mirrored 
 
 test("the taskbar settings show only where the bar can run", () => {
   const p = { native: true, mac: false, dev: false, offered: false, enabled: false, demo: false };
-  assert.equal(taskbarShown(p), false); // the Store build
+  assert.equal(taskbarShown(p), false); // Rust not answered yet
   assert.equal(taskbarShown({ ...p, offered: true }), true);
   assert.equal(taskbarShown({ ...p, dev: true }), true);
   assert.equal(taskbarShown({ ...p, enabled: true }), true); // turned on through a backup: it can be turned off

@@ -83,6 +83,8 @@
     <DeviceCapability Name="webcam" />
     <!-- Wi-Fi and Bluetooth on and off from Overview (quick.rs). -->
     <DeviceCapability Name="radios" />
+    <!-- The bar's Wi-Fi page: scanning and joining networks (taskbar/wifi.rs). -->
+    <DeviceCapability Name="wiFiControl" />
     <!-- Recording with the microphone (capture/audio.rs): a packaged app gets no mic without it. -->
     <DeviceCapability Name="microphone" />
   </Capabilities>
