@@ -663,6 +663,8 @@
  "Desktop konnte nicht gewechselt werden": "تعذّر تبديل سطح المكتب",
  "Eingabesprache konnte nicht gewechselt werden": "تعذّر تبديل لغة الإدخال",
  "Tastenkürzel für Übersicht und Launcher": "اختصار النظرة العامة ومشغّل التطبيقات",
+ "Die Windows-Taste funktioniert auch in Apps mit Administratorrechten. Windows fragt für diese Sitzung nach deiner Freigabe.": "استخدم مفتاح Windows في التطبيقات التي تعمل كمسؤول. سيطلب Windows موافقتك لهذه الجلسة.",
+ "Für diese Sitzung starten": "تشغيل لهذه الجلسة",
  "Übersicht und Launcher öffnen": "فتح النظرة العامة ومشغّل التطبيقات",
  "Taskleiste und Notch einblenden": "إظهار شريط المهام والنوتش",
  "Öffnet Übersicht und Launcher über der Taskleiste": "يفتح النظرة العامة ومشغّل التطبيقات بجوار شريط المهام",

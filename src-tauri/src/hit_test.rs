@@ -22,6 +22,8 @@
 
 #[cfg(windows)]
 use std::collections::HashMap;
+#[cfg(windows)]
+use std::sync::atomic::AtomicIsize;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::Mutex;
 use std::thread;
@@ -110,6 +112,8 @@ pub struct HitState {
     /// The windows besides the notch, one per label.
     #[cfg(windows)]
     zoned: Mutex<Vec<Zoned>>,
+    #[cfg(windows)]
+    notch_hwnd: AtomicIsize,
 }
 
 impl HitState {
@@ -332,15 +336,63 @@ fn set_click_through(hwnd: isize, on: bool) {
 /// through, WindowFromPoint skips its click-through window and answers with the one below.
 #[cfg(windows)]
 pub(crate) fn under_pointer() -> Option<(isize, bool)> {
+    pointer_windows().map(|(at, _, own)| (at, own))
+}
+
+#[cfg(windows)]
+fn pointer_windows() -> Option<(isize, isize, bool)> {
     use windows::Win32::Foundation::POINT;
-    use windows::Win32::UI::WindowsAndMessaging::{GetAncestor, GetCursorPos, GetWindowThreadProcessId, WindowFromPoint, GA_ROOT};
-    let (mut cursor, mut pid) = (POINT::default(), 0);
+    use windows::Win32::UI::WindowsAndMessaging::{GetAncestor, GetCursorPos, WindowFromPoint, GA_ROOT};
+    let mut cursor = POINT::default();
     unsafe {
         GetCursorPos(&mut cursor).ok()?;
         let at = WindowFromPoint(cursor);
-        GetWindowThreadProcessId(GetAncestor(at, GA_ROOT), Some(&mut pid));
-        (pid != 0).then_some((at.0 as isize, pid == std::process::id()))
+        let root = GetAncestor(at, GA_ROOT);
+        let pid = crate::display::window_pid(root);
+        (pid != 0).then_some((at.0 as isize, root.0 as isize, pid == std::process::id()))
     }
+}
+
+/// Focus follows real Crest hit targets, after the click-through poll has given them the pointer.
+#[cfg(windows)]
+pub(crate) fn shell_pointer_target(app: &AppHandle, bar: &str) -> Option<isize> {
+    let (_, root, own) = pointer_windows()?;
+    if !own {
+        return None;
+    }
+    let state = app.state::<HitState>();
+    (root == state.notch_hwnd.load(Ordering::Relaxed) || state.zoned.lock().unwrap().iter().any(|z| z.hwnd == root && z.label == bar))
+        .then_some(root)
+}
+
+/// A newly raised surface can still be click-through until the pointer poll runs.
+/// Check the reported hit zones too, so that gap cannot count as a click outside Crest.
+#[cfg(windows)]
+pub(crate) fn over_shell(app: &AppHandle, bar: &str) -> bool {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::IsWindowVisible;
+
+    if under_pointer().is_some_and(|(_, own)| own) {
+        return true;
+    }
+
+    let state = app.state::<HitState>();
+    let zoned = state.zoned.lock().unwrap().iter().find(|zone| zone.label == bar).cloned();
+    let point = |hwnd, zoom| {
+        if hwnd == 0 || !unsafe { IsWindowVisible(HWND(hwnd as _)) }.as_bool() {
+            return None;
+        }
+        geometry(hwnd).map(|(dx, dy, scale)| to_page(dx, dy, scale, zoom, crate::text_scale::get()))
+    };
+    if zoned.is_some_and(|bar| point(bar.hwnd, 1.0).is_some_and(|(x, y)| over(&bar.zones, x, y).0)) {
+        return true;
+    }
+    if crate::display::is_hidden(app) || state.passthrough.load(Ordering::Relaxed) {
+        return false;
+    }
+    point(state.notch_hwnd.load(Ordering::Relaxed), state.zoom()).is_some_and(|(x, y)| {
+        state.rect.lock().unwrap().contains(x, y) || state.pet.lock().unwrap().is_some_and(|pet| pet.contains(x, y))
+    })
 }
 
 /// Whether any mouse button is held: the app under the pointer may be following a drag with any of them.
@@ -400,7 +452,7 @@ fn let_through(window: &WebviewWindow, hwnd: isize, ignore: bool, last: Option<b
 #[cfg(windows)]
 fn poll_zoned(app: &AppHandle, state: &HitState, last: &mut HashMap<isize, bool>) -> f64 {
     use windows::Win32::Foundation::HWND;
-    use windows::Win32::UI::WindowsAndMessaging::IsWindowVisible;
+    use windows::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, IsWindowVisible, GWL_EXSTYLE, WS_EX_TRANSPARENT};
     // A copy, so no Win32 call runs under the lock: set_zones takes it on the main thread, and a style change from here
     // waits for that thread (set_click_through).
     let zoned = state.zoned.lock().unwrap().clone();
@@ -420,10 +472,13 @@ fn poll_zoned(app: &AppHandle, state: &HitState, last: &mut HashMap<isize, bool>
         let (inside, distance) = over(&z.zones, x, y);
         near = near.min(distance);
         let was = last.get(&z.hwnd).copied();
-        // Only on a change: every call goes through the event loop.
-        if was != Some(inside) {
+        // Showing a bar can reset click-through between passes while the pointer is still on it.
+        let reset = was == Some(true) && inside && (unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } & WS_EX_TRANSPARENT.0 as isize) != 0;
+        if was != Some(inside) || reset {
             let Some(window) = app.get_webview_window(&z.label) else { continue };
-            let_through(&window, z.hwnd, !inside, was.map(|w| !w), inside);
+            let_through(&window, z.hwnd, !inside, if reset { Some(true) } else { was.map(|w| !w) }, inside);
+        }
+        if was != Some(inside) {
             let _ = app.emit_to(&z.label, "taskbar://hover", inside);
             #[cfg(windows)]
             if inside {
@@ -454,6 +509,8 @@ pub fn spawn(app: AppHandle, window: WebviewWindow) {
     // Taken here on the main thread; the poll must not ask it again (see geometry).
     #[cfg(windows)]
     let Ok(hwnd) = window.hwnd().map(|h| h.0 as isize) else { return };
+    #[cfg(windows)]
+    app.state::<HitState>().notch_hwnd.store(hwnd, Ordering::Relaxed);
     thread::spawn(move || {
         // `None` forces a defined state on the first pass.
         let mut last_inside: Option<bool> = None;

@@ -663,6 +663,8 @@
  "Desktop konnte nicht gewechselt werden": "Couldn't switch desktops",
  "Eingabesprache konnte nicht gewechselt werden": "Couldn't switch input language",
  "Tastenkürzel für Übersicht und Launcher": "Overview and Launcher shortcut",
+ "Die Windows-Taste funktioniert auch in Apps mit Administratorrechten. Windows fragt für diese Sitzung nach deiner Freigabe.": "Use the Win key in apps running as administrator. Windows asks for approval for this session.",
+ "Für diese Sitzung starten": "Start for this session",
  "Übersicht und Launcher öffnen": "Open Overview and Launcher",
  "Taskleiste und Notch einblenden": "Reveal taskbar and notch",
  "Öffnet Übersicht und Launcher über der Taskleiste": "Opens Overview and Launcher next to the taskbar",

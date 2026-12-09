@@ -21,7 +21,7 @@ export type PanelContent =
   | { kind: "clock" }
   | { kind: "search" }
   | { kind: "input"; keyboard?: boolean }
-  | { kind: "shell"; token: number }
+  | { kind: "shell"; token: number; focusSearch: boolean }
   | { kind: "crypto" }
   | { kind: "recycle"; focus?: boolean }
   | { kind: "widgets" }

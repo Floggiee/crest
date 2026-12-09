@@ -663,6 +663,8 @@
  "Desktop konnte nicht gewechselt werden": "Impossible de changer de bureau",
  "Eingabesprache konnte nicht gewechselt werden": "Impossible de changer la langue de saisie",
  "Tastenkürzel für Übersicht und Launcher": "Raccourci de l’aperçu et du lanceur",
+ "Die Windows-Taste funktioniert auch in Apps mit Administratorrechten. Windows fragt für diese Sitzung nach deiner Freigabe.": "Utilisez la touche Windows dans les applications exécutées en tant qu’administrateur. Windows vous demandera une autorisation pour cette session.",
+ "Für diese Sitzung starten": "Démarrer pour cette session",
  "Übersicht und Launcher öffnen": "Ouvrir l’aperçu et le lanceur",
  "Taskleiste und Notch einblenden": "Afficher la barre des tâches et l’encoche",
  "Öffnet Übersicht und Launcher über der Taskleiste": "Ouvre l’aperçu et le lanceur à côté de la barre des tâches",

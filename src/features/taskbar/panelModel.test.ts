@@ -224,7 +224,7 @@ test("the main bar's clock opens a panel of its own in the bar, Crest's notices 
 
 test("the clock's panel has the notch send the calendar and the notices, as a tool's does", () => {
   assert.equal(reportedTool({ kind: "clock" }), "calendar");
-  assert.equal(reportedTool({ kind: "shell", token: 1 }), "overview");
+  assert.equal(reportedTool({ kind: "shell", token: 1, focusSearch: true }), "overview");
   assert.ok(BAR_TOOLS.includes(reportedTool({ kind: "clock" })!));
   assert.equal(reportedTool(tool("media")), "media");
   for (const c of [{ kind: "tray" }, { kind: "apps" }, { kind: "quick" }, { kind: "disks" }, { kind: "search" }, { kind: "crypto" }, { kind: "recycle" }] as PanelContent[]) assert.equal(reportedTool(c), null, c.kind);

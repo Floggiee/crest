@@ -1594,8 +1594,8 @@ export const taskbar = {
     const off = getCurrentWebviewWindow().listen<BarKey>("taskbar://key", (e) => handler(e.payload));
     return () => void off.then((f) => f());
   },
-  /** This bar takes the keyboard after one of its keys; Windows may refuse. */
-  focus: (): Promise<void> => (isNative ? invoke("taskbar_focus") : Promise.resolve()),
+  /** Requests foreground focus after a shortcut or input over the identified Start panel. */
+  focus: (shellToken?: number): Promise<void> => (isNative ? invoke("taskbar_focus", { shellToken }) : Promise.resolve()),
   /** Gives the keyboard back to the app in front, or the last one if only Start came after it (none after the desktop or a Crest window), after a menu or panel closed from the bar. */
   release: (): Promise<void> => (isNative ? invoke("taskbar_release") : Promise.resolve()),
   /** Explorer surfaces opened by bar buttons, plus Task Manager, Show desktop and the On-Screen Keyboard. */
@@ -1677,9 +1677,9 @@ export const taskbar = {
   panel: (open: string | null): Promise<void> => (isNative ? invoke("taskbar_panel", { open }) : Promise.resolve()),
   startPanel: (): Promise<void> => isNative ? invoke("taskbar_start_panel") : Promise.resolve(),
   shellPanel: (token: number, open: boolean, restore = false): Promise<void> => isNative ? invoke("taskbar_shell_panel", { token, open, restore }) : Promise.resolve(),
-  onShellPanel(handler: (event: { token: number; open: boolean }) => void): () => void {
+  onShellPanel(handler: (event: { token: number; open: boolean; focusSearch: boolean }) => void): () => void {
     if (!isNative) return () => {};
-    const off = getCurrentWebviewWindow().listen<{ token: number; open: boolean }>("taskbar://shell", (e) => handler(e.payload));
+    const off = getCurrentWebviewWindow().listen<{ token: number; open: boolean; focusSearch: boolean }>("taskbar://shell", (e) => handler(e.payload));
     return () => void off.then((f) => f());
   },
   onSummon(handler: (on: boolean) => void): () => void {

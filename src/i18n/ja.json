@@ -663,6 +663,8 @@
  "Desktop konnte nicht gewechselt werden": "デスクトップを切り替えられませんでした",
  "Eingabesprache konnte nicht gewechselt werden": "入力言語を切り替えられませんでした",
  "Tastenkürzel für Übersicht und Launcher": "概要とランチャーのショートカット",
+ "Die Windows-Taste funktioniert auch in Apps mit Administratorrechten. Windows fragt für diese Sitzung nach deiner Freigabe.": "管理者として実行しているアプリでも Windows キーを使えます。このセッションの開始時に Windows が許可を求めます。",
+ "Für diese Sitzung starten": "このセッションで開始",
  "Übersicht und Launcher öffnen": "概要とランチャーを開く",
  "Taskleiste und Notch einblenden": "タスクバーとノッチを表示",
  "Öffnet Übersicht und Launcher über der Taskleiste": "タスクバーのそばに概要とランチャーを開きます",

@@ -663,6 +663,8 @@
  "Desktop konnte nicht gewechselt werden": "Não foi possível trocar de área de trabalho",
  "Eingabesprache konnte nicht gewechselt werden": "Não foi possível trocar o idioma de entrada",
  "Tastenkürzel für Übersicht und Launcher": "Atalho da Visão geral e do Iniciador",
+ "Die Windows-Taste funktioniert auch in Apps mit Administratorrechten. Windows fragt für diese Sitzung nach deiner Freigabe.": "Use a tecla Windows em aplicativos executados como administrador. O Windows pedirá sua autorização para esta sessão.",
+ "Für diese Sitzung starten": "Iniciar nesta sessão",
  "Übersicht und Launcher öffnen": "Abrir Visão geral e Iniciador",
  "Taskleiste und Notch einblenden": "Mostrar barra de tarefas e notch",
  "Öffnet Übersicht und Launcher über der Taskleiste": "Abre a Visão geral e o Iniciador junto à barra de tarefas",

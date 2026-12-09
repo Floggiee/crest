@@ -7,6 +7,11 @@ fn main() {
     // Elevated helper call from "Unlock FPS": grant rights and exit. Must run
     // before run(), otherwise single-instance would hand it to the running app.
     let args: Vec<String> = std::env::args().collect();
+    // Older builds used this flag after a session-only UAC prompt. Never start the full app for it.
+    #[cfg(windows)]
+    if args.get(1).is_some_and(|flag| flag == "--win-key-helper") {
+        std::process::exit(2);
+    }
     // Run by the uninstaller (src-tauri/windows/hooks.nsh).
     #[cfg(windows)]
     if args.get(1).is_some_and(|a| a == "--restore-banners") {

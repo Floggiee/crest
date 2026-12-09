@@ -64,7 +64,7 @@ function loadRecent(): Recent[] {
  * the selected one (search/run.ts), Ctrl+Enter its second action. Fixed in size, so it never jumps while the text changes; with no
  * text, what was run lately and examples to try, as lumabar's. What a setting changed shows under the field, with Rückgängig.
  */
-export function SearchPanel({ home }: { home?: { before: ReactNode; after: ReactNode } } = {}) {
+export function SearchPanel({ home, autoFocus = true }: { home?: { before: ReactNode; after: ReactNode }; autoFocus?: boolean } = {}) {
   const s = settings.use();
   const engine = barEngine(s.productivity.search);
   const [query, setQuery] = useState("");
@@ -281,7 +281,7 @@ export function SearchPanel({ home }: { home?: { before: ReactNode; after: React
           }}
           placeholder={home ? t("Suchen oder öffnen") : t("Apps, Dateien, Widgets, Rechnungen, oder sag Crest, was es tun soll")}
           width="flex-1"
-          autoFocus
+          autoFocus={autoFocus}
           invalid={!!outcome?.error}
           list={(!home || searching) ? { id: "bar-search-results", active: sel >= 0 ? `bar-search-row-${sel}` : undefined } : undefined}
         />

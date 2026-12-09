@@ -176,6 +176,7 @@ pub async fn taskbar_apply(enabled: bool, height: f64, docked: Option<bool>, edg
         hit_test::untrack(&handle.state::<HitState>(), LABEL);
         DRAWN.store(false, Ordering::SeqCst);
         HANDLE.store(0, Ordering::SeqCst);
+        super::win_helper::refresh();
     });
     let window = match built {
         Ok(window) => window,
@@ -264,6 +265,7 @@ pub(super) fn take_down(app: &AppHandle, label: &str) {
 #[tauri::command]
 pub fn taskbar_hit_rects(rects: Vec<HitRect>, window: WebviewWindow, state: State<'_, HitState>) {
     if hit_test::set_zones(&state, window.label(), rects) > 0 && window.label() == LABEL && ENABLED.load(Ordering::SeqCst) && !DRAWN.swap(true, Ordering::SeqCst) {
+        super::win_helper::refresh();
         follow(window.app_handle());
     }
 }
@@ -306,33 +308,53 @@ pub(crate) fn sync(app: &AppHandle) {
     if SHOWN.swap(show, Ordering::SeqCst) == show {
         return;
     }
-    showed(app, LABEL, show);
-    let Some(window) = app.get_webview_window(LABEL) else { return };
-    if !show {
-        let _ = window.hide();
-        return;
-    }
-    reveal(app, window);
+    apply_visibility(app, LABEL, show);
 }
 
-/// Shows a bar. Shown first, then click-through, as the notch and the mirrors are: click-through fails on a window that was
-/// never shown. One task on the main thread, so the pointer poll's own call, which takes the pointer over on its next pass,
-/// lands after both.
-pub(super) fn reveal(app: &AppHandle, window: WebviewWindow) {
+/// Applies a fullscreen or hide transition on the window thread. A queued hide from the display poll
+/// must not undo a shortcut that revealed this bar in the meantime.
+pub(super) fn apply_visibility(app: &AppHandle, label: &str, show: bool) {
     let handle = app.clone();
+    let label = label.to_owned();
     let _ = app.run_on_main_thread(move || {
-        // Every show of every bar comes through here, so no thread can show a new bar before this.
-        display::keep_out_of_alt_tab(&window);
-        let _ = window.show();
-        let _ = window.set_ignore_cursor_events(true);
-        display::raise_topmost(&window);
-        // The notch goes back above the bar.
-        if !display::is_hidden(&handle) {
-            if let Some(notch) = handle.get_webview_window("notch") {
-                display::raise_topmost(&notch);
-            }
+        let summoned = super::summon::bar_active(&label);
+        if window_shown(&label) != show || (!show && summoned) {
+            return;
         }
+        let Some(window) = handle.get_webview_window(&label) else { return };
+        if show {
+            reveal(&handle, &window, summoned);
+        } else {
+            let _ = window.hide();
+        }
+        showed(&handle, &label, show);
     });
+}
+
+/// On the window thread: show before setting click-through, which fails on a window that was never shown.
+fn reveal(app: &AppHandle, window: &WebviewWindow, summoned: bool) {
+    display::keep_out_of_alt_tab(window);
+    if summoned {
+        display::show_summoned(window);
+    } else {
+        let _ = window.show();
+    }
+    let _ = window.set_ignore_cursor_events(true);
+    display::raise_topmost(window);
+    if !display::is_hidden(app) {
+        if let Some(notch) = app.get_webview_window("notch") {
+            display::raise_topmost(&notch);
+        }
+    }
+}
+
+/// A shortcut explicitly brings the bar up. Start can request focus before waking the renderer.
+pub(super) fn prepare_summon(app: &AppHandle, label: &str) -> Option<WebviewWindow> {
+    let window = app.get_webview_window(label)?;
+    if !window.is_visible().unwrap_or(false) {
+        reveal(app, &window, true);
+    }
+    Some(window)
 }
 
 /// Hides Windows' taskbar once the bar has drawn, and shows it while the hide hotkey hides Crest (`explorer::wanted`). On a
@@ -356,6 +378,7 @@ pub(crate) fn slid_labels() -> Vec<String> {
 pub(crate) fn switch_off() {
     ENABLED.store(false, Ordering::SeqCst);
     DRAWN.store(false, Ordering::SeqCst);
+    super::win_helper::refresh();
 }
 
 /// Puts the shown bars back on top of the other topmost windows. Callers raise the notch after them.
@@ -438,8 +461,17 @@ pub(crate) fn from_bar(window: &WebviewWindow) -> Result<(), String> {
 /// The calling bar takes the keyboard after one of its Windows keys (keys.rs): a plain `SetForegroundWindow`, which Windows allows
 /// just after a hotkey went to Crest and refuses otherwise. Never tao's `set_focus`, which taps Alt into the app in front.
 #[tauri::command]
-pub fn taskbar_focus(window: WebviewWindow) -> Result<(), String> {
+pub fn taskbar_focus(window: WebviewWindow, shell_token: Option<usize>) -> Result<(), String> {
     from_bar(&window)?;
+    if let Some(token) = shell_token {
+        if !super::summon::may_focus_from_pointer(&window, token) {
+            return Err("refused".into());
+        }
+    }
+    focus(&window)
+}
+
+pub(super) fn focus(window: &WebviewWindow) -> Result<(), String> {
     let hwnd = window.hwnd().map_err(|_| "failed")?;
     if unsafe { windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow(windows::Win32::Foundation::HWND(hwnd.0)) }.as_bool() { Ok(()) } else { Err("refused".into()) }
 }
@@ -465,7 +497,7 @@ pub(crate) fn shown(label: &str) -> bool {
 }
 
 /// `label`'s window showed or hid: its bar hears it, unless its page has slid it off the screen.
-pub(super) fn showed(app: &AppHandle, label: &str, show: bool) {
+fn showed(app: &AppHandle, label: &str, show: bool) {
     // Owned windows do not hide with their owner: the thumbnails go on the main thread, where they live.
     if !show {
         let l = label.to_owned();

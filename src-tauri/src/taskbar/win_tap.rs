@@ -1,7 +1,6 @@
 //! A lone Windows key goes to the shell panel. Hold its first key-down until we know whether it starts a chord.
 
 use std::cell::RefCell;
-use std::mem::size_of;
 use std::sync::{mpsc, Mutex, atomic::{AtomicBool, AtomicU8, Ordering}};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
@@ -12,62 +11,31 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, GetKeyboardLayoutList, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY,
-    KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CONTROL, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_RCONTROL, VK_RMENU,
-    VK_RSHIFT, VK_RWIN, VK_SHIFT, VK_SPACE,
+    GetKeyboardLayoutList, VK_CONTROL, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_MENU, VK_RCONTROL, VK_RMENU,
+    VK_RSHIFT, VK_SHIFT, VK_SPACE, KEYEVENTF_KEYUP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, GetMessageW, PeekMessageW, PostThreadMessageW, SetWindowsHookExW, UnhookWindowsHookEx,
+    CallNextHookEx, GetMessageW, PeekMessageW, PostThreadMessageW, SetWindowsHookExW, UnhookWindowsHookEx, HHOOK,
     HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_EXTENDED, LLKHF_INJECTED, MSG, PM_NOREMOVE, WH_KEYBOARD_LL,
     WM_KEYDOWN, WM_KEYUP, WM_QUIT, WM_SYSKEYDOWN, WM_SYSKEYUP,
 };
 
-const WIN_KEYS: [VIRTUAL_KEY; 2] = [VK_LWIN, VK_RWIN];
-const REPLAY: usize = 0x4352_5354;
+use crate::win_key::{key_down, key_input, pressed, send, Action, Key, Win, WinTap, REPLAY, WIN_KEYS};
+
 static HOOK: Mutex<Option<(u32, JoinHandle<()>)>> = Mutex::new(None);
 static SHELL_TAP: AtomicBool = AtomicBool::new(false);
 static INPUT_SWITCHER: AtomicBool = AtomicBool::new(false);
 static LANGUAGE_COMBO: AtomicU8 = AtomicU8::new(0);
 static LAYOUT_COMBO: AtomicU8 = AtomicU8::new(0);
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-struct Key {
-    vk: u32,
-    scan: u32,
-    extended: bool,
-}
-
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-enum Win {
-    #[default]
-    Up,
-    HeldBack,
-    Forwarded,
-}
-
 #[derive(Default)]
 struct Tap {
-    pending: Option<Pending>,
-    held: [Win; 2],
+    win: WinTap,
     input_win: bool,
     space: bool,
     legacy: Option<(Key, i32)>,
     legacy_up: Option<u32>,
     mask_alt_up: bool,
-}
-
-struct Pending {
-    index: usize,
-    key: Key,
-    close_token: usize,
-}
-
-#[derive(PartialEq, Eq, Debug)]
-enum Action {
-    Pass,
-    Suppress,
-    Summon(usize),
-    Chord(usize, Key),
 }
 
 impl Tap {
@@ -95,65 +63,24 @@ impl Tap {
             if !down && std::mem::take(&mut self.space) {
                 return InputAction::Suppress;
             }
-            if let Some(step) = step.filter(|_| self.held != [Win::Up; 2]) {
-                if self.pending.is_none() && !self.input_win {
+            if let Some(step) = step.filter(|_| self.win.held != [Win::Up; 2]) {
+                if self.win.pending.is_none() && !self.input_win {
                     return InputAction::MaskCycle(step);
                 }
-                self.pending = None;
+                self.win.pending = None;
                 self.input_win = true;
                 self.space = true;
                 return InputAction::Cycle(step);
             }
             if self.space { return InputAction::Suppress; }
         }
-        if let Some(step) = step.filter(|_| is_legacy_modifier(key.vk) && self.held == [Win::Up; 2]) {
+        if let Some(step) = step.filter(|_| is_legacy_modifier(key.vk) && self.win.held == [Win::Up; 2]) {
             self.legacy = Some((key, step));
             return InputAction::Suppress;
         }
         InputAction::Pass
     }
 
-    fn event(&mut self, key: Key, down: bool, ready: bool, close_token: usize, modified: bool) -> Action {
-        let win = WIN_KEYS.iter().position(|vk| u32::from(vk.0) == key.vk);
-        if down {
-            if win.is_some_and(|i| self.held[i] == Win::HeldBack) {
-                return Action::Suppress;
-            }
-            if let Some(Pending { index, key: first, .. }) = self.pending.take() {
-                if let Some(i) = win {
-                    self.held[i] = Win::Forwarded;
-                }
-                return Action::Chord(index, first);
-            }
-            if let Some(i) = win {
-                if (ready || close_token != 0) && !modified && self.held == [Win::Up; 2] {
-                    self.held[i] = Win::HeldBack;
-                    self.pending = Some(Pending { index: i, key, close_token });
-                    return Action::Suppress;
-                }
-                self.held[i] = Win::Forwarded;
-            }
-        } else {
-            if let Some(i) = win {
-                let held = std::mem::take(&mut self.held[i]);
-                if held == Win::HeldBack {
-                    return match self.pending.take() {
-                        Some(pending) if ready || pending.close_token != 0 => Action::Summon(pending.close_token),
-                        _ => Action::Suppress,
-                    };
-                }
-            }
-        }
-        Action::Pass
-    }
-
-    fn initialize(&mut self) {
-        for (i, key) in WIN_KEYS.into_iter().enumerate() {
-            if unsafe { GetAsyncKeyState(i32::from(key.0)) } < 0 {
-                self.held[i] = Win::Forwarded;
-            }
-        }
-    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -163,10 +90,6 @@ enum InputAction {
     Cycle(i32),
     MaskCycle(i32),
     Chord(Key),
-}
-
-fn pressed(key: VIRTUAL_KEY) -> bool {
-    unsafe { GetAsyncKeyState(i32::from(key.0)) < 0 }
 }
 
 fn is_ctrl(key: u32) -> bool {
@@ -183,7 +106,7 @@ fn is_legacy_modifier(key: u32) -> bool {
 
 fn legacy_step(key: Key) -> Option<i32> {
     let (shift, alt, control) = (pressed(VK_SHIFT), pressed(VK_LMENU), pressed(VK_CONTROL));
-    if pressed(VK_RMENU) || pressed(VK_LWIN) || pressed(VK_RWIN) {
+    if pressed(VK_RMENU) || WIN_KEYS.into_iter().any(pressed) {
         return None;
     }
     let combo = if !control && (is_shift(key.vk) && !shift && alt || key.vk == u32::from(VK_LMENU.0) && !alt && shift) {
@@ -213,8 +136,13 @@ fn legacy_setting(name: PCWSTR) -> Option<u8> {
 pub(crate) fn configure(shell: bool, input: bool) -> bool {
     SHELL_TAP.store(shell, Ordering::Relaxed);
     INPUT_SWITCHER.store(input, Ordering::Relaxed);
+    super::win_helper::refresh();
     refresh_input_shortcuts();
     set(shell || input)
+}
+
+pub(super) fn shell_enabled() -> bool {
+    SHELL_TAP.load(Ordering::Relaxed)
 }
 
 pub(super) fn refresh_input_shortcuts() {
@@ -226,6 +154,16 @@ pub(super) fn refresh_input_shortcuts() {
 
 thread_local! {
     static TAP: RefCell<Tap> = RefCell::default();
+}
+
+fn install_hook() -> windows::core::Result<HHOOK> {
+    TAP.with_borrow_mut(|tap| tap.win.initialize());
+    unsafe {
+        // Create the queue before installing the hook. A busy Tauri UI can otherwise time it out.
+        let _ = PeekMessageW(&mut MSG::default(), None, 0, 0, PM_NOREMOVE);
+        let instance = GetModuleHandleW(None).ok().map(Into::into);
+        SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), instance, 0)
+    }
 }
 
 pub(crate) fn set(enabled: bool) -> bool {
@@ -243,13 +181,9 @@ pub(crate) fn set(enabled: bool) -> bool {
     }
     let (ready, result) = mpsc::channel();
     let Ok(thread) = thread::Builder::new().name("win-tap".into()).spawn(move || {
-        TAP.with_borrow_mut(Tap::initialize);
         let mut msg = MSG::default();
         unsafe {
-            // Create the queue before publishing its ID. A busy Tauri UI can otherwise time out the hook.
-            let _ = PeekMessageW(&mut msg, None, 0, 0, PM_NOREMOVE);
-            let instance = GetModuleHandleW(None).ok().map(Into::into);
-            if let Ok(hook) = SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), instance, 0) {
+            if let Ok(hook) = install_hook() {
                 if ready.send(GetCurrentThreadId()).is_ok() {
                     while GetMessageW(&mut msg, None, 0, 0).0 > 0 {}
                 }
@@ -278,11 +212,14 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
             let key = Key { vk: event.vkCode, scan: event.scanCode, extended: event.flags.contains(LLKHF_EXTENDED) };
             // Read the modifiers at the start of this press. This avoids carrying a stale
             // modifier across a foreground change or a missed key-up.
-            let modified = win && down && [VK_SHIFT, VK_CONTROL, VK_MENU].iter()
-                .any(|key| unsafe { GetAsyncKeyState(i32::from(key.0)) } < 0);
+            let modified = win && down && [VK_SHIFT, VK_CONTROL, VK_MENU].into_iter().any(pressed);
             let shell = SHELL_TAP.load(Ordering::Relaxed);
             let close_token = if shell && win && down { super::summon::panel_token() } else { 0 };
             let ready = super::bar::ready();
+            if win && down {
+                // A release can be missed while a higher-integrity window owns the keyboard.
+                TAP.with_borrow_mut(|tap| tap.win.sync_forwarded(pressed));
+            }
             if !injected {
                 let input = ready && INPUT_SWITCHER.load(Ordering::Relaxed);
                 if !down && key.vk == u32::from(VK_LMENU.0) {
@@ -338,38 +275,34 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
                     InputAction::Pass => {}
                 }
             }
-            let action = TAP.with_borrow_mut(|tap| tap.event(key, down, ready && shell, close_token, modified));
-            match action {
-                Action::Suppress => return LRESULT(1),
-                Action::Summon(token) => {
-                    super::summon_key(token);
-                    return LRESULT(1);
-                }
-                Action::Chord(i, first) => {
-                    // Send the pair together, ahead of any subsequent physical key-up. If Windows refuses
-                    // injection, pass the other key and swallow the matching release of the unseen Win key.
-                    let inputs = [key_down(first), key_down(key)];
-                    let sent = send(&inputs);
-                    if sent > 0 {
-                        TAP.with_borrow_mut(|tap| tap.held[i] = Win::Forwarded);
-                    }
-                    if sent == inputs.len() as u32 {
-                        return LRESULT(1);
-                    }
-                }
-                Action::Pass => {}
+            let action = TAP.with_borrow_mut(|tap| tap.win.event(key, down, ready && shell, close_token, modified));
+            if handle_tap(action, key, super::summon_key) {
+                return LRESULT(1);
             }
         }
     }
     unsafe { CallNextHookEx(None, code, wparam, lparam) }
 }
 
-fn key_down(key: Key) -> INPUT {
-    key_input(key, KEYBD_EVENT_FLAGS(0))
-}
-
-fn send(inputs: &[INPUT]) -> u32 {
-    unsafe { SendInput(inputs, size_of::<INPUT>() as i32) }
+fn handle_tap(action: Action, key: Key, summon: impl FnOnce(usize)) -> bool {
+    match action {
+        Action::Pass => false,
+        Action::Suppress => true,
+        Action::Summon(token) => {
+            summon(token);
+            true
+        }
+        Action::Chord(i, first) => {
+            // Replay both downs before the physical key-up events. If Windows refuses
+            // the Win down, swallow its matching release and pass the other key.
+            let inputs = [key_down(first), key_down(key)];
+            let sent = send(&inputs);
+            if sent > 0 {
+                TAP.with_borrow_mut(|tap| tap.win.held[i] = Win::Forwarded);
+            }
+            sent == inputs.len() as u32
+        }
+    }
 }
 
 fn mask_menu() -> bool {
@@ -377,17 +310,10 @@ fn mask_menu() -> bool {
     send(&[key_down(neutral), key_input(neutral, KEYEVENTF_KEYUP)]) == 2
 }
 
-fn key_input(key: Key, flags: KEYBD_EVENT_FLAGS) -> INPUT {
-    let flags = if key.extended { flags | KEYEVENTF_EXTENDEDKEY } else { flags };
-    INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT {
-        wVk: VIRTUAL_KEY(key.vk as u16), wScan: key.scan as u16, dwFlags: flags, dwExtraInfo: REPLAY,
-        ..Default::default()
-    } } }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows::Win32::UI::Input::KeyboardAndMouse::{VK_LWIN, VK_RWIN};
 
     const LEFT: Key = Key { vk: VK_LWIN.0 as u32, scan: 0x5b, extended: true };
     const RIGHT: Key = Key { vk: VK_RWIN.0 as u32, scan: 0x5c, extended: true };
@@ -396,14 +322,24 @@ mod tests {
     const SHIFT: Key = Key { vk: 0xa0, scan: 0x2a, extended: false };
 
     #[test]
+    fn a_missed_forwarded_release_does_not_consume_the_next_win_tap() {
+        let mut tap = Tap::default();
+        assert_eq!(tap.win.event(LEFT, true, false, 0, false), Action::Pass);
+        tap.win.sync_forwarded(|_| false);
+        assert_eq!(tap.win.event(LEFT, true, true, 0, false), Action::Suppress);
+        tap.win.sync_forwarded(|_| false);
+        assert_eq!(tap.win.event(LEFT, false, true, 0, false), Action::Summon(0));
+    }
+
+    #[test]
     fn win_space_cycles_without_leaking_a_lone_win_tap() {
         let mut tap = Tap::default();
-        assert_eq!(tap.event(LEFT, true, true, 0, false), Action::Suppress);
+        assert_eq!(tap.win.event(LEFT, true, true, 0, false), Action::Suppress);
         assert_eq!(tap.input(SPACE, true, true, Some(1)), InputAction::Cycle(1));
         assert_eq!(tap.input(SPACE, false, true, None), InputAction::Suppress);
         assert_eq!(tap.input(SPACE, true, true, Some(-1)), InputAction::Cycle(-1));
         assert_eq!(tap.input(LEFT, false, true, None), InputAction::Pass);
-        assert_eq!(tap.event(LEFT, false, true, 0, false), Action::Suppress);
+        assert_eq!(tap.win.event(LEFT, false, true, 0, false), Action::Suppress);
         assert_eq!(tap.input(SPACE, false, true, None), InputAction::Suppress);
     }
 
@@ -421,45 +357,45 @@ mod tests {
     fn neither_half_of_a_windows_tap_reaches_start() {
         let mut tap = Tap::default();
         for key in [LEFT, RIGHT] {
-            assert_eq!(tap.event(key, true, true, 0, false), Action::Suppress);
-            assert_eq!(tap.event(key, true, true, 0, false), Action::Suppress); // Auto-repeat.
-            assert_eq!(tap.event(key, false, true, 0, false), Action::Summon(0));
-            assert_eq!(tap.event(key, false, true, 0, false), Action::Pass);
+            assert_eq!(tap.win.event(key, true, true, 0, false), Action::Suppress);
+            assert_eq!(tap.win.event(key, true, true, 0, false), Action::Suppress); // Auto-repeat.
+            assert_eq!(tap.win.event(key, false, true, 0, false), Action::Summon(0));
+            assert_eq!(tap.win.event(key, false, true, 0, false), Action::Pass);
         }
     }
 
     #[test]
     fn a_second_tap_is_bound_to_the_open_panel_even_if_readiness_changes() {
         let mut tap = Tap::default();
-        assert_eq!(tap.event(LEFT, true, true, 0, false), Action::Suppress);
-        assert_eq!(tap.event(LEFT, false, true, 0, false), Action::Summon(0));
-        assert_eq!(tap.event(LEFT, true, false, 42, false), Action::Suppress);
-        assert_eq!(tap.event(LEFT, false, false, 0, false), Action::Summon(42));
+        assert_eq!(tap.win.event(LEFT, true, true, 0, false), Action::Suppress);
+        assert_eq!(tap.win.event(LEFT, false, true, 0, false), Action::Summon(0));
+        assert_eq!(tap.win.event(LEFT, true, false, 42, false), Action::Suppress);
+        assert_eq!(tap.win.event(LEFT, false, false, 0, false), Action::Summon(42));
     }
 
     #[test]
     fn chords_forward_the_original_windows_key_and_both_releases() {
         let mut tap = Tap::default();
         for second in [SPACE, ALT, RIGHT] {
-            assert_eq!(tap.event(LEFT, true, true, 0, false), Action::Suppress);
-            assert_eq!(tap.event(second, true, true, 0, false), Action::Chord(0, LEFT));
-            tap.held[0] = Win::Forwarded;
-            assert_eq!(tap.event(second, false, true, 0, false), Action::Pass);
-            assert_eq!(tap.event(LEFT, false, true, 0, false), Action::Pass);
+            assert_eq!(tap.win.event(LEFT, true, true, 0, false), Action::Suppress);
+            assert_eq!(tap.win.event(second, true, true, 0, false), Action::Chord(0, LEFT));
+            tap.win.held[0] = Win::Forwarded;
+            assert_eq!(tap.win.event(second, false, true, 0, false), Action::Pass);
+            assert_eq!(tap.win.event(LEFT, false, true, 0, false), Action::Pass);
         }
-        assert_eq!(tap.event(RIGHT, true, true, 42, true), Action::Pass);
-        assert_eq!(tap.event(RIGHT, false, true, 0, false), Action::Pass);
+        assert_eq!(tap.win.event(RIGHT, true, true, 42, true), Action::Pass);
+        assert_eq!(tap.win.event(RIGHT, false, true, 0, false), Action::Pass);
     }
 
     #[test]
     fn a_failed_chord_replay_or_disappearing_bar_does_not_turn_into_start() {
         let mut tap = Tap::default();
-        assert_eq!(tap.event(RIGHT, true, true, 0, false), Action::Suppress);
-        assert_eq!(tap.event(SPACE, true, true, 0, false), Action::Chord(1, RIGHT));
-        assert_eq!(tap.event(RIGHT, false, true, 0, false), Action::Suppress);
-        assert_eq!(tap.event(LEFT, true, true, 0, false), Action::Suppress);
-        assert_eq!(tap.event(LEFT, false, false, 0, false), Action::Suppress);
-        assert_eq!(tap.event(LEFT, true, false, 0, false), Action::Pass);
-        assert_eq!(tap.event(LEFT, false, true, 0, false), Action::Pass);
+        assert_eq!(tap.win.event(RIGHT, true, true, 0, false), Action::Suppress);
+        assert_eq!(tap.win.event(SPACE, true, true, 0, false), Action::Chord(1, RIGHT));
+        assert_eq!(tap.win.event(RIGHT, false, true, 0, false), Action::Suppress);
+        assert_eq!(tap.win.event(LEFT, true, true, 0, false), Action::Suppress);
+        assert_eq!(tap.win.event(LEFT, false, false, 0, false), Action::Suppress);
+        assert_eq!(tap.win.event(LEFT, true, false, 0, false), Action::Pass);
+        assert_eq!(tap.win.event(LEFT, false, true, 0, false), Action::Pass);
     }
 }

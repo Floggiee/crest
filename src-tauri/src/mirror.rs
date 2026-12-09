@@ -13,6 +13,7 @@
 //! closed; it is kept here for mirrors that start later and passed on as `mirror://picture`. Hovering a mirror moves the
 //! notch onto it, where it opens as usual, and the mirror moves to the monitor the notch left. The mirrors hide with the
 //! hide hotkey, and each one on its own where a window on its monitor calls for a hiding or line rule.
+//! The shell shortcut can temporarily raise the mirror on the bar's monitor.
 //!
 //! The thread also notices monitors being added, removed, rescaled or getting another taskbar (once a second): it places
 //! the notch and Crest's bars again, emits `notch://monitors`, which makes the frontend read them again, then gives every
@@ -113,9 +114,10 @@ pub fn monitors(app: &AppHandle) -> Vec<isize> {
 
 /// "Raise now" and a change of Behind: the shown mirrors go back on top of the topmost windows, or under every window (display.rs `stack`).
 pub fn restack(app: &AppHandle) {
+    let target = app.state::<DisplayState>().shell_monitor();
     for (label, window) in app.webview_windows() {
         if label.starts_with("mirror-") && window.is_visible().unwrap_or(false) {
-            display::stack(&window);
+            display::stack(&window, on_summoned_monitor(&window, target));
         }
     }
 }
@@ -193,8 +195,9 @@ fn run(app: AppHandle, rx: Receiver<()>) {
         let front = unsafe { GetForegroundWindow() }.0 as isize;
         if front != foreground {
             foreground = front;
+            let target = app.state::<DisplayState>().shell_monitor();
             for m in mirrors.iter().filter(|m| m.shown) {
-                display::stack(&m.window);
+                display::stack(&m.window, on_summoned_monitor(&m.window, target));
             }
         }
         if std::mem::take(&mut dirty) {
@@ -242,6 +245,7 @@ fn sync(app: &AppHandle, mirrors: &mut Vec<Mirror>) {
     }
     let hidden = display::user_hidden(app);
     let blocked = display.mirror_block.lock().unwrap().clone();
+    let target = display.shell_monitor();
     for (i, spot) in spots.iter().enumerate() {
         if i == mirrors.len() {
             match create(app, &format!("{TEMPLATE}-{i}")) {
@@ -259,13 +263,15 @@ fn sync(app: &AppHandle, mirrors: &mut Vec<Mirror>) {
         }
         m.monitor = spot.monitor.clone();
         let _ = display::put(&m.window, Some(&spot.monitor), &config, spot.line, spot.y);
-        let on = m.window.hwnd().map(|h| unsafe { MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST) }.0 as isize).unwrap_or(0);
-        let show = !hidden && !blocked.contains(&on);
+        let on = window_monitor(&m.window);
+        let summoned = on.is_some() && on == target;
+        let show = mirror_visible(summoned, hidden, on.is_some_and(|on| blocked.contains(&on)));
         if show != m.shown {
             m.shown = show;
             if show {
-                let _ = m.window.show();
-                display::stack(&m.window);
+                // A mirror is click-through. Showing it as part of the shell must leave the game focused.
+                display::show_summoned(&m.window);
+                display::stack(&m.window, summoned);
                 // Only after show(): it fails on a window that was never shown. Clicks always go through; hover is read here.
                 let _ = m.window.set_ignore_cursor_events(true);
             } else {
@@ -273,6 +279,20 @@ fn sync(app: &AppHandle, mirrors: &mut Vec<Mirror>) {
             }
         }
     }
+}
+
+fn window_monitor(window: &WebviewWindow) -> Option<isize> {
+    let hwnd = window.hwnd().ok()?;
+    let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) }.0 as isize;
+    (monitor != 0).then_some(monitor)
+}
+
+fn on_summoned_monitor(window: &WebviewWindow, target: Option<isize>) -> bool {
+    target.is_some() && window_monitor(window) == target
+}
+
+fn mirror_visible(summoned: bool, hidden: bool, blocked: bool) -> bool {
+    summoned || (!hidden && !blocked)
 }
 
 fn create(app: &AppHandle, label: &str) -> tauri::Result<WebviewWindow> {
@@ -482,6 +502,15 @@ mod tests {
         // A new monitor without a spot yet waits for the frontend's.
         assert_eq!(names(mirrored(&spots[..1], Some("B"), Some("A"), &present)), ["A"]);
         assert!(mirrored(&[], Some("B"), Some("A"), &present).is_empty());
+    }
+
+    #[test]
+    fn a_shell_reveal_overrides_hiding_only_for_the_summoned_mirror() {
+        assert!(mirror_visible(true, false, true));
+        assert!(mirror_visible(true, true, true));
+        assert!(!mirror_visible(false, false, true));
+        assert!(!mirror_visible(false, true, false));
+        assert!(mirror_visible(false, false, false));
     }
 
     #[test]

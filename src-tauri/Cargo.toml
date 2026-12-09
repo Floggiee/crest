@@ -3,7 +3,7 @@ name = "crest"
 version = "1.4.4"
 edition = "2021"
 license = "GPL-3.0-only"
-# src/bin/crest-notify.rs is a second binary; `cargo run` and the app mean this one.
+# `cargo run` launches Crest. The tools in src/bin are bundled separately.
 default-run = "crest"
 
 [lib]
@@ -157,6 +157,7 @@ windows = { version = "0.62", features = [
   "Win32_Security_Authorization",
   "Win32_NetworkManagement_NetManagement",
   "Win32_System_Threading",
+  "Win32_System_TaskScheduler",
   "Win32_UI_Shell",
   "Win32_UI_Shell_PropertiesSystem",
   "Win32_System_Power",

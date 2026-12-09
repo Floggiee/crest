@@ -11,8 +11,10 @@ import { BAR_REST_MS, barRests, type BarUse } from "../rest";
 export function BarRest(use: Omit<BarUse, "hovered" | "live">) {
   const [hovered, setHovered] = useState(false);
   useEffect(() => taskbar.onHover(setHovered), []);
+  const [summoned, setSummoned] = useState(false);
+  useEffect(() => taskbar.onSummon(setSummoned), []);
   const live = liveFrame.use();
-  const rests = barRests({ ...use, hovered, live });
+  const rests = !summoned && barRests({ ...use, hovered, live });
   useEffect(() => {
     if (!rests) return setMemoryLow(false);
     const id = window.setTimeout(() => setMemoryLow(true), BAR_REST_MS);

@@ -30,7 +30,6 @@ use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, MonitorFromPoint, HDC, HMONITOR, MONITOR_DEFAULTTONEAREST};
 use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
-use windows::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_RUNNING_D3D_FULL_SCREEN};
 use windows::Win32::UI::WindowsAndMessaging::{GetAncestor, GetCursorPos, GetWindowRect, IsIconic, GA_ROOTOWNER};
 
 use super::{reserve, screens, start, tasks};
@@ -245,7 +244,7 @@ pub(crate) fn poll(app: &AppHandle, raw: HWND, foreground: HWND) {
         _ => fg_on,
     };
     // Windows says it of the foreground only.
-    let exclusive = unsafe { SHQueryUserNotificationState() }.is_ok_and(|s| s == QUNS_RUNNING_D3D_FULL_SCREEN);
+    let exclusive = display::exclusive_fullscreen();
     let bars: Vec<(String, HWND, isize)> = bars.into_iter().map(|(label, hwnd)| (label, HWND(hwnd as _), tasks::monitor_of(HWND(hwnd as _)))).collect();
     // Each bar's monitor's windows with a button and not minimized, front to back, from one pass over the z-order.
     let mut stacks: HashMap<isize, Vec<isize>> = bars.iter().map(|&(_, _, m)| (m, Vec::new())).collect();

@@ -663,6 +663,8 @@
  "Desktop konnte nicht gewechselt werden": "Не удалось переключить рабочий стол",
  "Eingabesprache konnte nicht gewechselt werden": "Не удалось переключить язык ввода",
  "Tastenkürzel für Übersicht und Launcher": "Сочетание клавиш для обзора и запуска",
+ "Die Windows-Taste funktioniert auch in Apps mit Administratorrechten. Windows fragt für diese Sitzung nach deiner Freigabe.": "Используйте клавишу Windows в приложениях с правами администратора. Windows запросит разрешение на этот сеанс.",
+ "Für diese Sitzung starten": "Запустить на этот сеанс",
  "Übersicht und Launcher öffnen": "Открыть обзор и панель запуска",
  "Taskleiste und Notch einblenden": "Показать панель задач и вырез",
  "Öffnet Übersicht und Launcher über der Taskleiste": "Открывает обзор и панель запуска рядом с панелью задач",

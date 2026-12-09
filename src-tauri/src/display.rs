@@ -47,7 +47,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetAncestor, GetClassNameW, GetCursorPos, GetDesktopWindow, GetForegroundWindow, GetShellWindow, GetWindow, GetWindowLongPtrW,
     GetWindowRect, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, SetWindowLongPtrW, SetWindowPos, WindowFromPoint,
     GA_ROOT, GWL_EXSTYLE, GWL_STYLE, GW_OWNER, HWND_BOTTOM, HWND_TOPMOST, STYLESTRUCT, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SWP_NOZORDER, WINDOWPOS, WM_NCDESTROY, WM_STYLECHANGING, WM_WINDOWPOSCHANGING, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    SWP_NOZORDER, SWP_SHOWWINDOW, WINDOWPOS, WM_NCDESTROY, WM_STYLECHANGING, WM_WINDOWPOSCHANGING, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_VISIBLE,
     WS_EX_TRANSPARENT, WS_THICKFRAME,
 };
 #[cfg(windows)]
@@ -89,8 +89,8 @@ pub struct DisplayState {
     hidden: AtomicBool,
     /// Shown for an indicator while the rules or the hotkey keep it hidden (`display_alert`); `sync` drops it on any change.
     revealed: AtomicBool,
-    /// The shell panel or the reveal shortcut temporarily shows and raises the notch.
-    shell_reveal: AtomicBool,
+    /// The monitor of the summoned bar, or zero. The reveal raises the notch and the mirror on this monitor.
+    shell_monitor: AtomicIsize,
     /// Last behaviour the rules called for (Behavior as u8), for `display_screen`.
     behavior: AtomicU8,
     /// An app covers the notch's monitor in fullscreen right now, for `display_fullscreen`.
@@ -114,11 +114,21 @@ impl DisplayState {
     /// Hidden by the hotkey, or by a rule or the notch off, either only while the notch was not opened over it.
     fn hides(&self) -> bool {
         let read = |a: &AtomicBool| a.load(Ordering::Relaxed);
-        !read(&self.shell_reveal) && hidden_now(read(&self.user_hidden), read(&self.rule_hide), read(&self.island_off), read(&self.opened))
+        !self.shell_raised() && hidden_now(read(&self.user_hidden), read(&self.rule_hide), read(&self.island_off), read(&self.opened))
     }
 
     fn screen_behavior(&self) -> Behavior {
-        if self.shell_reveal.load(Ordering::Relaxed) { Behavior::Normal } else { behavior_from(self.behavior.load(Ordering::Relaxed)) }
+        if self.shell_raised() { Behavior::Normal } else { behavior_from(self.behavior.load(Ordering::Relaxed)) }
+    }
+
+    fn shell_raised(&self) -> bool {
+        self.shell_monitor.load(Ordering::Relaxed) != 0
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn shell_monitor(&self) -> Option<isize> {
+        let monitor = self.shell_monitor.load(Ordering::Relaxed);
+        (monitor != 0).then_some(monitor)
     }
 }
 
@@ -475,15 +485,28 @@ pub fn display_raise(app: AppHandle) {
 }
 
 #[cfg(windows)]
-pub(crate) fn shell_reveal(app: &AppHandle, on: bool) {
+pub(crate) fn shell_reveal(app: &AppHandle, bar: Option<&str>) {
     let state = app.state::<DisplayState>();
-    let changed = state.shell_reveal.swap(on, Ordering::SeqCst) != on;
+    let monitor = bar.and_then(|label| app.get_webview_window(label)?.hwnd().ok())
+        .map_or(0, |hwnd| unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) }.0 as isize);
+    let before = state.shell_monitor.swap(monitor, Ordering::SeqCst);
     sync(app);
-    if on {
+    if monitor != 0 {
         crate::taskbar::bar::raise(app);
+        // Repair the native window if a hide was queued while the reveal was opening.
+        if let Some(window) = app.get_webview_window("notch") {
+            crate::memory::memory_low(false, window.clone());
+            if window.hwnd().is_ok_and(|hwnd| !unsafe { IsWindowVisible(hwnd) }.as_bool()) {
+                show_summoned(&window);
+                app.state::<HitState>().refresh();
+            }
+        }
     }
     restack(app);
-    if changed {
+    if before != monitor {
+        crate::mirror::wake(app);
+    }
+    if (before == 0) != (monitor == 0) {
         let _ = app.emit("notch://screen", state.screen_behavior().as_str());
     }
 }
@@ -494,6 +517,36 @@ pub(crate) fn raise_topmost(window: &WebviewWindow) {
     if let Ok(hwnd) = window.hwnd() {
         let _ = unsafe { SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
     }
+}
+
+#[cfg(windows)]
+const SHELL_SHOW_SUBCLASS: usize = 3;
+
+#[cfg(windows)]
+unsafe extern "system" fn shell_show_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM, _: usize, _: usize) -> LRESULT {
+    if msg == WM_STYLECHANGING && wparam.0 as i32 == GWL_STYLE.0 {
+        let style = unsafe { &mut *(lparam.0 as *mut STYLESTRUCT) };
+        style.styleNew |= style.styleOld & WS_VISIBLE.0;
+    }
+    unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
+}
+
+/// Shows a summoned window without activating it. Tao's show() updates its visibility
+/// state but activates a hidden window. Keep the native window visible through Tao's
+/// style update so its subsequent SW_SHOW has nothing to do.
+#[cfg(windows)]
+pub(crate) fn show_summoned(window: &WebviewWindow) {
+    let target = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        let Ok(hwnd) = target.hwnd() else { return };
+        if unsafe { SetWindowSubclass(hwnd, Some(shell_show_proc), SHELL_SHOW_SUBCLASS, 0) }.as_bool() {
+            let _ = unsafe { SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOMOVE | SWP_NOSIZE) };
+            let _ = target.show();
+            let _ = unsafe { RemoveWindowSubclass(hwnd, Some(shell_show_proc), SHELL_SHOW_SUBCLASS) };
+        } else {
+            let _ = target.show();
+        }
+    });
 }
 
 /// "Behind other windows" is on (Config `behind`): the copies on the other monitors stay under every window (`stack`).
@@ -514,7 +567,7 @@ pub(crate) fn restack(app: &AppHandle) {
     let state = app.state::<DisplayState>();
     let behind = state.config.lock().unwrap().behind;
     let revealed = state.revealed.load(Ordering::Relaxed);
-    let below = rests_below(behind, state.opened.load(Ordering::Relaxed), app.state::<HitState>().kept_open(), revealed || state.shell_reveal.load(Ordering::Relaxed));
+    let below = rests_below(behind, state.opened.load(Ordering::Relaxed), app.state::<HitState>().kept_open(), revealed || state.shell_raised());
     BEHIND.store(behind, Ordering::Relaxed);
     BOTTOM.store(below, Ordering::Relaxed);
     if let Some(window) = app.get_webview_window("notch") {
@@ -554,8 +607,8 @@ fn to_bottom(window: &WebviewWindow) {
 
 /// A copy on another monitor: under every window while Behind is on, else on top of the topmost ones.
 #[cfg(windows)]
-pub(crate) fn stack(window: &WebviewWindow) {
-    if BEHIND.load(Ordering::Relaxed) {
+pub(crate) fn stack(window: &WebviewWindow, summoned: bool) {
+    if BEHIND.load(Ordering::Relaxed) && !summoned {
         to_bottom(window);
     } else {
         raise_topmost(window);
@@ -806,14 +859,23 @@ fn sync(app: &AppHandle) {
         let app = app.clone();
         thread::spawn(move || {
             thread::sleep(HIDE_AFTER);
-            let state = app.state::<DisplayState>();
-            if hide_still(state.hidden.load(Ordering::Relaxed), state.revealed.load(Ordering::Relaxed)) {
-                let _ = window.hide();
-            }
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                let state = handle.state::<DisplayState>();
+                if hide_still(state.hidden.load(Ordering::Relaxed), state.revealed.load(Ordering::Relaxed) || state.shell_raised()) {
+                    let _ = window.hide();
+                }
+            });
         });
     } else {
-        // Through tao, which keeps its own visible flag: a raw ShowWindow left it false, and tao's next flag change hid the notch
-        // for good (#130). Its activation no longer moves the rules, which never read the notch's own window (`ruled_front`, #111).
+        // Keep Tao's visible flag in sync, or its next flag change hides the notch (#130).
+        #[cfg(windows)]
+        if state.shell_raised() {
+            show_summoned(&window);
+        } else {
+            let _ = window.show();
+        }
+        #[cfg(not(windows))]
         let _ = window.show();
         restack(app);
         // Let the click-through state be set again after show() (the poll caches the old one).
@@ -857,7 +919,10 @@ pub(crate) fn put(window: &WebviewWindow, wanted: Option<&str>, c: &Config, line
         let monitor_px = (monitor.size().width as i32, monitor.size().height as i32);
         let at = Placement { edge, offset, y, line, keep: kept_along(along), scale: monitor.scale_factor() * zoom };
         let (x, top) = at.position(monitor_px, (size.width as i32, size.height as i32));
-        window.set_position(PhysicalPosition::new(monitor.position().x + x, monitor.position().y + top))?;
+        let position = PhysicalPosition::new(monitor.position().x + x, monitor.position().y + top);
+        if window.outer_position()? != position {
+            window.set_position(position)?;
+        }
     }
     Ok(())
 }
@@ -1078,7 +1143,7 @@ fn read_foreground(hwnd: HWND, own: HWND, monitor: HMONITOR, known: &mut Known) 
     let Some((m, work)) = monitor_rect(monitor) else { return Seen::desktop() };
     let (name, path) = known.describe(hwnd, app_pid(hwnd));
     // The notification state is global; with the foreground window on our monitor, it is this window.
-    let exclusive = unsafe { SHQueryUserNotificationState() }.is_ok_and(|s| s == QUNS_RUNNING_D3D_FULL_SCREEN);
+    let exclusive = exclusive_fullscreen();
     let frame = frame_rect(hwnd);
     let mut context = screen_policy::classify(exclusive, covers(frame, m), has_caption(hwnd), unsafe { IsZoomed(hwnd) }.as_bool(), within(frame, work), has_resize_frame(hwnd));
     // A window that is not maximized but reaches up under the notch (snapped to a half or a quarter, or dragged to the top)
@@ -1105,6 +1170,11 @@ pub(crate) fn switcher(hwnd: HWND) -> bool {
     let mut frame = RECT::default();
     let monitor = monitor_rect(unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) }).map(|(rect, _)| rect).unwrap_or_default();
     unsafe { GetWindowRect(hwnd, &mut frame) }.is_ok() && switching(&class_name(hwnd), frame, monitor)
+}
+
+#[cfg(windows)]
+pub(crate) fn exclusive_fullscreen() -> bool {
+    unsafe { SHQueryUserNotificationState() }.is_ok_and(|s| s == QUNS_RUNNING_D3D_FULL_SCREEN)
 }
 
 #[cfg(windows)]

@@ -550,12 +550,16 @@ export function TaskbarWindow() {
     }
     inputCycles.set((steps) => [...steps, step]);
   }), [setMenu]);
-  useEffect(() => taskbar.onShellPanel(({ token, open }) => {
+  const shellRequest = useRef(0);
+  useEffect(() => taskbar.onShellPanel(({ token, open, focusSearch }) => {
+    const current = panel.get()?.content;
     if (open) {
+      if (token <= shellRequest.current) return;
+      shellRequest.current = token;
       setMenu(null);
-      openPanel({ kind: "shell", token }, { x: innerWidth / 2 - 1, w: 2 });
+      openPanel({ kind: "shell", token, focusSearch }, { x: innerWidth / 2 - 1, w: 2 });
     } else {
-      const current = panel.get()?.content;
+      shellRequest.current = Math.max(shellRequest.current, token);
       if (current?.kind === "shell" && current.token === token) {
         closePanel();
       }
@@ -712,7 +716,7 @@ export function TaskbarWindow() {
             if (startMenu === "crest") {
               if (isNative) void taskbar.startPanel().catch(() => {});
               else if (panel.get()?.content.kind === "shell") closePanel();
-              else openPanel({ kind: "shell", token: 0 }, { x: innerWidth / 2 - 1, w: 2 });
+              else openPanel({ kind: "shell", token: 0, focusSearch: true }, { x: innerWidth / 2 - 1, w: 2 });
               return;
             }
             holdBriefly();

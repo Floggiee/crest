@@ -663,6 +663,8 @@
  "Desktop konnte nicht gewechselt werden": "Impossibile cambiare desktop",
  "Eingabesprache konnte nicht gewechselt werden": "Impossibile cambiare la lingua di input",
  "Tastenkürzel für Übersicht und Launcher": "Scorciatoia per Panoramica e Launcher",
+ "Die Windows-Taste funktioniert auch in Apps mit Administratorrechten. Windows fragt für diese Sitzung nach deiner Freigabe.": "Usa il tasto Windows nelle app eseguite come amministratore. Windows chiederà l’autorizzazione per questa sessione.",
+ "Für diese Sitzung starten": "Avvia per questa sessione",
  "Übersicht und Launcher öffnen": "Apri Panoramica e Launcher",
  "Taskleiste und Notch einblenden": "Mostra barra delle applicazioni e notch",
  "Öffnet Übersicht und Launcher über der Taskleiste": "Apre Panoramica e Launcher accanto alla barra delle applicazioni",

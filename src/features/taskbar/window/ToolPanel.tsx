@@ -131,10 +131,10 @@ export function useShellPanelSections(load: boolean, room: Size, zoom: number) {
   return { overview, launcher, overviewHeight, ...layout };
 }
 
-export function ShellPanel({ sections }: { sections: NonNullable<ReturnType<typeof useShellPanelSections>> }) {
+export function ShellPanel({ sections, focusSearch }: { sections: NonNullable<ReturnType<typeof useShellPanelSections>>; focusSearch: boolean }) {
   const { overview, launcher, overviewHeight, launcherHeight } = sections;
   return (
-    <SearchPanel home={{
+    <SearchPanel autoFocus={focusSearch} home={{
       before: overview && (
         <Half tab={overview} id="bar-panel-overview-title" height={overviewHeight} className="min-h-0 shrink">
           <Suspense fallback={null}><ShellOverview showSearch={false} /></Suspense>

@@ -663,6 +663,8 @@
  "Desktop konnte nicht gewechselt werden": "No se pudo cambiar de escritorio",
  "Eingabesprache konnte nicht gewechselt werden": "No se pudo cambiar el idioma de entrada",
  "Tastenkürzel für Übersicht und Launcher": "Atajo de Vista general e iniciador",
+ "Die Windows-Taste funktioniert auch in Apps mit Administratorrechten. Windows fragt für diese Sitzung nach deiner Freigabe.": "Usa la tecla Windows en aplicaciones ejecutadas como administrador. Windows pedirá tu autorización para esta sesión.",
+ "Für diese Sitzung starten": "Iniciar para esta sesión",
  "Übersicht und Launcher öffnen": "Abrir Vista general e iniciador",
  "Taskleiste und Notch einblenden": "Mostrar la barra de tareas y el notch",
  "Öffnet Übersicht und Launcher über der Taskleiste": "Abre Vista general e iniciador junto a la barra de tareas",

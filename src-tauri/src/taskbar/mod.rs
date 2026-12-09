@@ -38,6 +38,7 @@ pub(crate) mod tray;
 pub(crate) mod traywire;
 pub(crate) mod widgets;
 pub(crate) mod wifi;
+pub(crate) mod win_helper;
 pub(crate) mod win_tap;
 
 use std::cell::RefCell;

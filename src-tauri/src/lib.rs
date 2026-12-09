@@ -99,6 +99,10 @@ mod system;
 mod sysevents;
 #[cfg(windows)]
 mod taskbar;
+#[cfg(windows)]
+mod win_key;
+#[cfg(windows)]
+mod win_key_task;
 mod text_scale;
 mod timer_window;
 #[cfg(windows)]
@@ -1181,6 +1185,7 @@ pub fn run() {
 /// the exit with it. A second run finds nothing left to do.
 #[cfg(windows)]
 fn on_exit(app: &AppHandle) {
+    taskbar::win_helper::stop();
     taskbar::win_tap::set(false);
     // First, before a recording's finish can wait 5 s.
     taskbar::shutdown();
@@ -1202,6 +1207,18 @@ fn on_exit(app: &AppHandle) {
 /// Window that was in the foreground before the shortcut opened the notch.
 #[derive(Default)]
 struct FocusState(Mutex<isize>);
+
+/// If the notch still has focus, the Start panel can inherit the app it would return focus to.
+#[cfg(windows)]
+fn notch_focus_return(app: &AppHandle, foreground: HWND) -> Option<HWND> {
+    let notch = app.get_webview_window("notch")?.hwnd().ok()?;
+    if notch.0 != foreground.0 {
+        return None;
+    }
+    let previous = HWND(*app.state::<FocusState>().0.lock().unwrap() as _);
+    let pid = display::window_pid(previous);
+    (pid != 0 && pid != std::process::id()).then_some(previous)
+}
 
 /// Opened via shortcut → take focus (for Esc/typing).
 /// Closed → give focus back to the previous app, otherwise typing goes nowhere.

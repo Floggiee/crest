@@ -220,6 +220,17 @@ function Panel({
   }, [ink]);
 
   const tray = open.content.kind === "tray";
+  const shellToken = present && open.content.kind === "shell" ? open.content.token : null;
+  const pointerFocus = useRef<number | null>(null);
+  useEffect(() => {
+    if (!isNative || shellToken === null) return;
+    const frame = requestAnimationFrame(() => {
+      const current = panel.get()?.content;
+      if (current?.kind === "shell" && current.token === shellToken) void taskbar.shellPanel(shellToken, true).catch(() => {});
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [shellToken]);
+
   useEffect(() => {
     if (!present) return;
     const onKey = (e: KeyboardEvent) => {
@@ -255,11 +266,15 @@ function Panel({
     const offBlur = onNativeBlur(() => {
       const current = panel.get()?.content;
       if (current?.kind === "input" && current.keyboard) return;
+      if (current?.kind === "shell" && !current.focusSearch) return;
       if (!panelHeld.get() && !held()) closePanel();
     });
     // The bar hides with the hide hotkey or over a full-screen app, and its panel with it. On this window only: with a bar on each
     // monitor, another bar hiding must not close this one's panel.
-    const offShown = isNative ? getCurrentWebviewWindow().listen<boolean>("taskbar://shown", (e) => !e.payload && closePanel()) : null;
+    const offShown = isNative ? getCurrentWebviewWindow().listen<boolean>("taskbar://shown", (e) => {
+      // Rust owns the summoned panel's lifetime. This event also reports ordinary auto-hide slides.
+      if (!e.payload && panel.get()?.content.kind !== "shell") closePanel();
+    }) : null;
     return () => {
       removeEventListener("keydown", onKey);
       removeEventListener("pointerdown", onDown);
@@ -271,6 +286,13 @@ function Panel({
   return (
     <motion.div
       ref={ref}
+      onPointerMove={(e) => {
+        if (!isNative || shellToken === null || pointerFocus.current === shellToken
+          || !e.isTrusted || e.pointerType !== "mouse" || e.buttons) return;
+        pointerFocus.current = shellToken;
+        void taskbar.focus(shellToken).catch(() => {});
+      }}
+      onPointerLeave={() => { pointerFocus.current = null; }}
       // A tool's select menu stays inside the closest hit zone (controls.tsx), as in the notch. Here that is the panel's box: outside
       // it the window lets the pointer through, so a pick in a menu that hung past it would land in the window below.
       data-notch-hit
@@ -331,8 +353,8 @@ function Panel({
                   animate={{ opacity: 1, transition: content.enter }}
                   exit={{ opacity: 0, transition: content.exit }}
                 >
-                  {shell ? (
-                    <ShellPanel sections={shell} />
+                  {shell && open.content.kind === "shell" ? (
+                    <ShellPanel sections={shell} focusSearch={open.content.focusSearch} />
                   ) : open.content.kind === "input" ? (
                     <InputPanel key={open.content.keyboard ? "keyboard-input" : "input"} keyboard={open.content.keyboard} />
                   ) : open.content.kind === "tray" ? (

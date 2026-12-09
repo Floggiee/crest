@@ -663,6 +663,8 @@
  "Desktop konnte nicht gewechselt werden": "无法切换桌面",
  "Eingabesprache konnte nicht gewechselt werden": "无法切换输入语言",
  "Tastenkürzel für Übersicht und Launcher": "概览和启动器快捷键",
+ "Die Windows-Taste funktioniert auch in Apps mit Administratorrechten. Windows fragt für diese Sitzung nach deiner Freigabe.": "在以管理员身份运行的应用中也可以使用 Win 键。Windows 会为本次会话请求授权。",
+ "Für diese Sitzung starten": "为本次会话启动",
  "Übersicht und Launcher öffnen": "打开概览和启动器",
  "Taskleiste und Notch einblenden": "显示任务栏和刘海",
  "Öffnet Übersicht und Launcher über der Taskleiste": "在任务栏旁打开概览和启动器",

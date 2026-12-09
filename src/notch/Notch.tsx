@@ -317,7 +317,8 @@ export function Notch() {
   // The chosen size (collapsed.ts): the content is drawn at the height over its designed 30, the width is a minimum the content widens,
   // and the monitor along the edge only narrows what is drawn. On a side edge the height is the column's depth, the width its length.
   monitor.use(); // the span, windowY and the bridge read the monitor's size and work area
-  monitors.use(); // with "All monitors" the span is the narrowest one's
+  const monitorCount = monitors.use().length; // with "All monitors" the span is the narrowest one's
+  const mirrors = isNative && !noWinApis && displaySettings.monitorMode === "all" && monitorCount > 1;
   const area = dragArea(), span = sharedSpan(side ? area.height : area.width, side);
   const closedH = surface === "capsule" ? sizes.capsuleHeight : sizes.notchHeight, scale = contentScale(closedH);
   // A card brings its own padding (NoticeCard.tsx), so the shape keeps a narrow margin; the privacy dots, when on, keep the row's beside it.
@@ -373,7 +374,7 @@ export function Notch() {
   // "All monitors": the copies on the other monitors draw the closed notch as it is here.
   const rootRef = useRef<HTMLDivElement>(null);
   const shapeMoving = useRef(false);
-  useMirror(rootRef, status === "closed" && screenBehavior === "normal" && !windowHidden, shapeMoving, topValue);
+  useMirror(rootRef, mirrors && status === "closed" && screenBehavior === "normal" && !windowHidden, shapeMoving, topValue);
 
   // Click outside closes (in the browser the fake desktop, in Tauri the window blur).
   const hitRef = useRef<HTMLDivElement>(null);
@@ -516,13 +517,12 @@ export function Notch() {
   }, [status]);
 
   // Closed for a while → WebView2 may trim memory; back to normal on the first touch
-  // (peek), so the hover delay covers paging it back in before the notch opens; not while the closed notch draws a live copy, which
-  // uploads and draws up to 30 times a second (Frames per second).
+  // (peek), so the hover delay covers paging it back in. Live glass and mirror snapshots also keep this WebView active.
   useEffect(() => {
-    if (status !== "closed" || liveReady) return setMemoryLow(false);
+    if (status !== "closed" || liveReady || mirrors) return setMemoryLow(false);
     const id = window.setTimeout(() => setMemoryLow(true), MEMORY_LOW_AFTER_MS);
     return () => window.clearTimeout(id);
-  }, [status, liveReady]);
+  }, [status, liveReady, mirrors]);
 
   // The live glass's zone (glass/live.ts): the closed shape's hover nudge and room for the bend around it, once the panel has closed
   // (the peek stops it, the panel takes its own copy). Natively the window is the page; in the browser the notch sits in the view.

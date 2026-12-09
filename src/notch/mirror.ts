@@ -1,9 +1,6 @@
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import type { MotionValue } from "motion/react";
-import { noWinApis, isNative } from "../platform/native";
 import { display } from "../platform/services";
-import { settings } from "../settings/store";
-import { monitors } from "./monitor";
 
 /*
  * "All monitors": the other monitors show a copy of the closed notch (src-tauri/src/mirror.rs, page mirror.html). This window
@@ -29,15 +26,11 @@ export function picture(root: Element): { html: string; images: string[] } {
   return { html: copy.outerHTML, images };
 }
 
-/** Sends the closed notch under `root` to the copies while `closed` (closed, not peeking, and not changed by a window rule). */
-export function useMirror(root: RefObject<HTMLElement | null>, closed: boolean, shapeMoving: RefObject<boolean>, top: MotionValue<number>) {
-  // Nothing to draw for with one monitor (a laptop undocked while "All monitors" is saved).
-  const several = monitors.use().length > 1;
-  const all = settings.use().display.monitorMode === "all" && several;
+/** Publishes a settled closed notch when the copies have a live source. */
+export function useMirror(root: RefObject<HTMLElement | null>, active: boolean, shapeMoving: RefObject<boolean>, top: MotionValue<number>) {
+  const last = useRef<{ key: string; images: string[] } | null>(null);
   useEffect(() => {
-    if (!isNative || noWinApis || !all || !closed) return;
-    let last = "";
-    let sent: string[] | null = null;
+    if (!active) return;
     const take = () => {
       // Keep the last complete shape until the main notch has settled.
       if (shapeMoving.current || top.isAnimating()) return;
@@ -47,16 +40,16 @@ export function useMirror(root: RefObject<HTMLElement | null>, closed: boolean, 
       const { html, images } = picture(el);
       const doc = document.documentElement, css = doc.style.cssText, theme = doc.dataset.theme ?? "", { lang, dir } = doc;
       const design = doc.dataset.design ?? "crest";
-      const same = sent !== null && images.length === sent.length && images.every((src, i) => src === sent![i]);
-      const key = `${theme}|${design}|${lang}|${dir}|${css}|${html}`;
-      if (key === last && same) return;
-      last = key;
-      sent = images;
-      const r = hit.getBoundingClientRect();
-      display.mirror({ html, root: css, theme, design, lang, dir, images: same ? null : images }, { x: r.x, y: r.y, w: r.width, h: r.height });
+      const sent = last.current;
+      const same = sent !== null && images.length === sent.images.length && images.every((src, i) => src === sent.images[i]);
+      const { x, y, width: w, height: h } = hit.getBoundingClientRect();
+      const key = `${theme}|${design}|${lang}|${dir}|${css}|${x},${y},${w},${h}|${html}`;
+      if (key === sent?.key && same) return;
+      last.current = { key, images };
+      display.mirror({ html, root: css, theme, design, lang, dir, images: same ? null : images }, { x, y, w, h });
     };
     take();
     const id = window.setInterval(take, EVERY_MS);
     return () => window.clearInterval(id);
-  }, [all, closed, root, shapeMoving, top]);
+  }, [active, root, shapeMoving, top]);
 }

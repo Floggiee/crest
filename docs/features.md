@@ -578,6 +578,8 @@ Then switch on the Calendar tool. The notice and the **Next event** part's horiz
 
 ## Install in detail
 
+**Win key over elevated apps.** The interactive Windows desktop installer offers to set up a Win-key helper for your Windows administrator account. Accepting takes one Windows approval. Crest runs with standard privileges and starts the helper through Task Scheduler when the Crest taskbar and its Win-key shortcut are enabled. The helper exits when Crest closes. Restarts and automatic updates reuse the setup. Interactive uninstall asks for approval to remove the helper.
+
 **Microsoft Store.** [Crest Island](https://apps.microsoft.com/detail/9N2KXJ2924KS) is the Store build: Microsoft signs it and the Store installs its updates, so it has no update check of its own and no portable copy. Start with Windows goes through the package and stays off until you turn it on.
 
 **Installer.**

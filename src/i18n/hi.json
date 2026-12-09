@@ -663,6 +663,8 @@
  "Desktop konnte nicht gewechselt werden": "डेस्कटॉप नहीं बदला जा सका",
  "Eingabesprache konnte nicht gewechselt werden": "इनपुट भाषा नहीं बदली जा सकी",
  "Tastenkürzel für Übersicht und Launcher": "अवलोकन और लॉन्चर का शॉर्टकट",
+ "Die Windows-Taste funktioniert auch in Apps mit Administratorrechten. Windows fragt für diese Sitzung nach deiner Freigabe.": "व्यवस्थापक के रूप में चल रहे ऐप्स में Windows कुंजी का इस्तेमाल करें। Windows इस सत्र के लिए अनुमति मांगेगा।",
+ "Für diese Sitzung starten": "इस सत्र के लिए शुरू करें",
  "Übersicht und Launcher öffnen": "अवलोकन और लॉन्चर खोलें",
  "Taskleiste und Notch einblenden": "टास्कबार और नॉच दिखाएँ",
  "Öffnet Übersicht und Launcher über der Taskleiste": "टास्कबार के पास अवलोकन और लॉन्चर खोलता है",

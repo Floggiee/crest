@@ -128,14 +128,7 @@ pub(crate) fn sync_shown(app: &AppHandle) {
         })
         .collect();
     for (label, show) in changed {
-        // To that bar alone, unless its page has slid it off the screen (bar.rs `showed`): its panel closes as it hides.
-        bar::showed(app, &label, show);
-        let Some(window) = app.get_webview_window(&label) else { continue };
-        if show {
-            bar::reveal(app, window);
-        } else {
-            let _ = window.hide();
-        }
+        bar::apply_visibility(app, &label, show);
     }
 }
 
