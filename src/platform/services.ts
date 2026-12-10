@@ -1595,7 +1595,7 @@ export const taskbar = {
     return () => void off.then((f) => f());
   },
   /** Requests foreground focus after a shortcut or input over the identified Start panel. */
-  focus: (shellToken?: number): Promise<void> => (isNative ? invoke("taskbar_focus", { shellToken }) : Promise.resolve()),
+  focus: (): Promise<void> => (isNative ? invoke("taskbar_focus") : Promise.resolve()),
   /** Gives the keyboard back to the app in front, or the last one if only Start came after it (none after the desktop or a Crest window), after a menu or panel closed from the bar. */
   release: (): Promise<void> => (isNative ? invoke("taskbar_release") : Promise.resolve()),
   /** Explorer surfaces opened by bar buttons, plus Task Manager, Show desktop and the On-Screen Keyboard. */

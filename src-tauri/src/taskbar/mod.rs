@@ -55,10 +55,10 @@ use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTME
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DeregisterShellHookWindow, DestroyWindow, DispatchMessageW, GetMessageW, KillTimer, PostMessageW, PostQuitMessage, RegisterClassW,
+    CreateWindowExW, DefWindowProcW, DeregisterShellHookWindow, DestroyWindow, DispatchMessageW, GetForegroundWindow, GetMessageW, KillTimer, PostMessageW, PostQuitMessage, RegisterClassW,
     RegisterShellHookWindow, RegisterWindowMessageW, SetTimer, CHILDID_SELF, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE,
     EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_SHOW, EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MENUPOPUPEND, EVENT_SYSTEM_MENUPOPUPSTART, EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART, MSG,
-    OBJID_WINDOW, SPI_SETDESKWALLPAPER, SPI_SETWORKAREA, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_APP, WM_CLOSE, WM_DESTROY, WM_SETTINGCHANGE, WM_TIMER, WNDCLASSW,
+    OBJID_WINDOW, SPI_SETDESKWALLPAPER, SPI_SETWORKAREA, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_APP, WM_CLOSE, WM_DESTROY, WM_HOTKEY, WM_SETTINGCHANGE, WM_TIMER, WNDCLASSW,
     WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 
@@ -92,6 +92,7 @@ const START_CHANGED: u32 = WM_APP + 6;
 const INPUT_CHANGED: u32 = WM_APP + 7;
 const SUMMON_KEY: u32 = WM_APP + 8;
 const INPUT_CYCLE: u32 = WM_APP + 9;
+const SUMMON_HOTKEY: u32 = WM_APP + 10;
 const INPUT_TIMER: usize = 6;
 /// Auto-hide a hide could not set is tried again this often while it is still to do (`try_autohide`).
 const AUTOHIDE_TIMER: usize = 3;
@@ -185,7 +186,12 @@ pub(crate) fn start_changed() {
 }
 
 fn summon_key(close_token: usize) {
-    post_to_thread(SUMMON_KEY, close_token);
+    let foreground = unsafe { GetForegroundWindow() }.0 as isize;
+    post_to_thread_with_param(SUMMON_KEY, close_token, LPARAM(foreground));
+}
+
+fn request_summon_hotkey(token: usize) {
+    post_to_thread(SUMMON_HOTKEY, token);
 }
 
 fn input_cycle(step: i32) {
@@ -193,9 +199,13 @@ fn input_cycle(step: i32) {
 }
 
 fn post_to_thread(msg: u32, wparam: usize) {
+    post_to_thread_with_param(msg, wparam, LPARAM(0));
+}
+
+fn post_to_thread_with_param(msg: u32, wparam: usize, lparam: LPARAM) {
     // Only to the thread running now: a window handle kept from before may belong to another app by then.
     if let Some((window, _)) = THREAD.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
-        let _ = unsafe { PostMessageW(Some(HWND(*window as _)), msg, WPARAM(wparam), LPARAM(0)) };
+        let _ = unsafe { PostMessageW(Some(HWND(*window as _)), msg, WPARAM(wparam), lparam) };
     }
 }
 
@@ -327,6 +337,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         return LRESULT(0);
     }
     if msg == WM_DESTROY {
+        summon::clear_hotkey();
         unsafe {
             let _ = KillTimer(Some(hwnd), RETRY_TIMER);
             let _ = KillTimer(Some(hwnd), tasks::LIST_TIMER);
@@ -361,8 +372,16 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
     if msg == SUMMON_KEY {
         if let Some(app) = PENDING.with_borrow(|pending| pending.app.clone()) {
             let handle = app.clone();
-            let _ = app.run_on_main_thread(move || summon::win_key(&handle, wparam.0));
+            let _ = app.run_on_main_thread(move || summon::win_key(&handle, wparam.0, lparam.0));
         }
+        return LRESULT(0);
+    }
+    if msg == SUMMON_HOTKEY {
+        summon::arm_hotkey(hwnd, wparam.0);
+        return LRESULT(0);
+    }
+    if msg == WM_HOTKEY {
+        summon::on_hotkey(wparam.0, lparam.0);
         return LRESULT(0);
     }
     if msg == INPUT_CYCLE {

@@ -461,13 +461,8 @@ pub(crate) fn from_bar(window: &WebviewWindow) -> Result<(), String> {
 /// The calling bar takes the keyboard after one of its Windows keys (keys.rs): a plain `SetForegroundWindow`, which Windows allows
 /// just after a hotkey went to Crest and refuses otherwise. Never tao's `set_focus`, which taps Alt into the app in front.
 #[tauri::command]
-pub fn taskbar_focus(window: WebviewWindow, shell_token: Option<usize>) -> Result<(), String> {
+pub fn taskbar_focus(window: WebviewWindow) -> Result<(), String> {
     from_bar(&window)?;
-    if let Some(token) = shell_token {
-        if !super::summon::may_focus_from_pointer(&window, token) {
-            return Err("refused".into());
-        }
-    }
     focus(&window)
 }
 

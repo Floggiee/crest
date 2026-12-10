@@ -221,7 +221,6 @@ function Panel({
 
   const tray = open.content.kind === "tray";
   const shellToken = present && open.content.kind === "shell" ? open.content.token : null;
-  const pointerFocus = useRef<number | null>(null);
   useEffect(() => {
     if (!isNative || shellToken === null) return;
     const frame = requestAnimationFrame(() => {
@@ -266,7 +265,8 @@ function Panel({
     const offBlur = onNativeBlur(() => {
       const current = panel.get()?.content;
       if (current?.kind === "input" && current.keyboard) return;
-      if (current?.kind === "shell" && !current.focusSearch) return;
+      // Rust tracks foreground ownership for Start and dismisses it on a switch away from Crest.
+      if (isNative && current?.kind === "shell") return;
       if (!panelHeld.get() && !held()) closePanel();
     });
     // The bar hides with the hide hotkey or over a full-screen app, and its panel with it. On this window only: with a bar on each
@@ -286,13 +286,6 @@ function Panel({
   return (
     <motion.div
       ref={ref}
-      onPointerMove={(e) => {
-        if (!isNative || shellToken === null || pointerFocus.current === shellToken
-          || !e.isTrusted || e.pointerType !== "mouse" || e.buttons) return;
-        pointerFocus.current = shellToken;
-        void taskbar.focus(shellToken).catch(() => {});
-      }}
-      onPointerLeave={() => { pointerFocus.current = null; }}
       // A tool's select menu stays inside the closest hit zone (controls.tsx), as in the notch. Here that is the panel's box: outside
       // it the window lets the pointer through, so a pick in a menu that hung past it would land in the window below.
       data-notch-hit
