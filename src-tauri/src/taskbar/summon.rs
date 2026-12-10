@@ -45,6 +45,7 @@ struct Session {
     ack: bool,
     retry_panel: Option<Instant>,
     opening: Option<Opening>,
+    unfocused_source: Option<FocusTarget>,
     expires: Instant,
     foreground: isize,
     fullscreen: bool,
@@ -74,7 +75,7 @@ enum FocusPhase {
 #[derive(Debug, PartialEq, Eq)]
 enum OpeningStep {
     Wait,
-    Open,
+    Open { unfocused: Option<FocusTarget> },
     Cancel,
     NativeStartClosed(FocusTarget),
     RequestHotkey,
@@ -125,22 +126,27 @@ impl FocusTarget {
 }
 
 impl Opening {
-    fn step(&self, now: Instant, front: Option<FocusTarget>, bar_hwnd: isize, button_down: bool) -> OpeningStep {
+    fn step(&self, now: Instant, front: Option<FocusTarget>, bar_hwnd: isize, button_down: bool, replacement: bool) -> OpeningStep {
         if front.is_some_and(|target| target.frame == bar_hwnd) {
-            return OpeningStep::Open;
+            return OpeningStep::Open { unfocused: None };
         }
+        let same_source = front.is_some_and(|front| self.source.is_some_and(|source| source.matches(front.frame, front.pid, replacement)));
         if now >= self.deadline {
-            return OpeningStep::Cancel;
+            return if self.phase != FocusPhase::NativeStart && same_source {
+                OpeningStep::Open { unfocused: front }
+            } else {
+                OpeningStep::Cancel
+            };
         }
         let Some(front) = front else { return OpeningStep::Wait };
-        if Some(front) != self.source {
+        if !same_source {
             // The hotkey thread can grant Crest's UI queue foreground before its bar HWND activates.
             if self.phase == FocusPhase::Hotkey && front.pid == std::process::id() {
                 return OpeningStep::Wait;
             }
             return if self.phase == FocusPhase::NativeStart { OpeningStep::NativeStartClosed(front) } else { OpeningStep::Cancel };
         }
-        if self.phase == FocusPhase::Direct && self.win_tap && !button_down {
+        if self.phase == FocusPhase::Direct && self.win_tap && !button_down && self.source == Some(front) {
             return OpeningStep::RequestHotkey;
         }
         OpeningStep::Wait
@@ -156,7 +162,39 @@ impl Session {
         self.panel = false;
         self.retry_panel = None;
         self.opening = None;
+        self.unfocused_source = None;
         self.expires = now + IDLE;
+    }
+
+    fn fullscreen_replacement(&self, source: Option<FocusTarget>, front: Option<FocusTarget>) -> bool {
+        let (Some(source), Some(front)) = (source, front) else { return false };
+        if !self.fullscreen || source.frame == front.frame || source.pid != front.pid || front.pid == std::process::id() {
+            return false;
+        }
+        let monitor = tasks::monitor_of(HWND(self.bar_hwnd as _));
+        monitor != 0 && monitor == tasks::monitor_of(HWND(front.frame as _))
+    }
+
+    fn accepts_panel_front(&mut self, front: Option<FocusTarget>) -> bool {
+        let replacement = self.fullscreen_replacement(self.unfocused_source, front);
+        front.is_some_and(|front| self.track_panel_front(front, replacement))
+    }
+
+    fn track_panel_front(&mut self, front: FocusTarget, replacement: bool) -> bool {
+        if front.frame == self.bar_hwnd {
+            self.unfocused_source = None;
+            return true;
+        }
+        let Some(source) = self.unfocused_source.filter(|source| source.matches(front.frame, front.pid, replacement)) else { return false };
+        self.unfocused_source = Some(front);
+        if self.return_to == Some(source) {
+            self.return_to = Some(front);
+        }
+        true
+    }
+
+    fn matches_win_close(&self, token: usize) -> bool {
+        self.panel && self.opening.is_none() && self.token == token
     }
 
     fn pointer_moved(&self, point: Option<POINT>) -> bool {
@@ -296,7 +334,7 @@ fn trigger_on(app: &AppHandle, panel: bool, from: Option<&str>, win_tap: bool) {
     let mut current = CURRENT.lock().unwrap_or_else(|e| e.into_inner());
     let token = NEXT.fetch_add(1, Ordering::Relaxed) + 1;
     let old = current.replace(Session {
-        label: label.clone(), bar_hwnd, token, panel, ack: false, retry_panel: None, opening,
+        label: label.clone(), bar_hwnd, token, panel, ack: false, retry_panel: None, opening, unfocused_source: None,
         expires: now + if panel { PANEL_START } else { IDLE }, foreground: foreground_id, fullscreen, left_since: None, return_to,
         pointer_origin,
         pointer_focus: None,
@@ -330,9 +368,10 @@ fn advance_opening(app: &AppHandle, token: usize) {
     let front = FocusTarget::of(foreground);
     let mut current = CURRENT.lock().unwrap_or_else(|e| e.into_inner());
     let Some(session) = current.as_mut().filter(|s| s.token == token) else { return };
+    let replacement = session.fullscreen_replacement(session.opening.as_ref().and_then(|opening| opening.source), front);
     let Some(opening) = &mut session.opening else { return };
     let now = Instant::now();
-    match opening.step(now, front, session.bar_hwnd, hit_test::button_down()) {
+    match opening.step(now, front, session.bar_hwnd, hit_test::button_down(), replacement) {
         OpeningStep::Wait => {}
         OpeningStep::Cancel => {
             let session = take_session(&mut current).unwrap();
@@ -361,10 +400,14 @@ fn advance_opening(app: &AppHandle, token: usize) {
             drop(current);
             super::request_summon_hotkey(token);
         }
-        OpeningStep::Open => {
-            let clip = opening.clip;
+        OpeningStep::Open { unfocused } => {
+            let clip = opening.clip.filter(|_| unfocused.is_none());
+            if let Some(target) = unfocused.filter(|_| session.return_to == opening.source) {
+                session.return_to = Some(target);
+            }
             session.opening = None;
-            session.foreground = session.bar_hwnd;
+            session.unfocused_source = unfocused;
+            session.foreground = unfocused.map_or(session.bar_hwnd, |target| target.frame);
             session.expires = now + PANEL_START;
             session.retry_panel = Some(now + PANEL_RETRY);
             let label = session.label.clone();
@@ -373,6 +416,9 @@ fn advance_opening(app: &AppHandle, token: usize) {
                 let _ = unsafe { ClipCursor(None) };
             }
             if let Some(window) = app.get_webview_window(&label) {
+                if unfocused.is_some() {
+                    display::raise_topmost(&window);
+                }
                 crate::memory::memory_low(false, window);
                 tell_panel(app, token);
             }
@@ -381,16 +427,17 @@ fn advance_opening(app: &AppHandle, token: usize) {
 }
 
 fn tell_panel(app: &AppHandle, token: usize) {
-    let label = {
-        let current = CURRENT.lock().unwrap_or_else(|e| e.into_inner());
-        let Some(session) = current.as_ref().filter(|s| s.token == token && s.retry_panel.is_some()) else { return };
-        if unsafe { GetForegroundWindow() }.0 as isize != session.bar_hwnd {
+    let (label, focus_search) = {
+        let front = FocusTarget::of(unsafe { GetForegroundWindow() });
+        let mut current = CURRENT.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(session) = current.as_mut().filter(|s| s.token == token && s.retry_panel.is_some()) else { return };
+        if !session.accepts_panel_front(front) {
             return;
         }
         PANEL_TOKEN.store(token, Ordering::Release);
-        session.label.clone()
+        (session.label.clone(), session.unfocused_source.is_none())
     };
-    let _ = app.emit_to(label.as_str(), "taskbar://shell", PanelEvent { token, open: true, focus_search: true });
+    let _ = app.emit_to(label.as_str(), "taskbar://shell", PanelEvent { token, open: true, focus_search });
 }
 
 fn hotkey_target(token: usize) -> Option<HWND> {
@@ -467,7 +514,7 @@ pub(super) fn win_key(app: &AppHandle, close_token: usize, from: isize) {
     // The tap belongs to the panel that was open at key-down. If it has since
     // closed, the tap is consumed without reopening it.
     let mut current = CURRENT.lock().unwrap_or_else(|e| e.into_inner());
-    if current.as_ref().is_some_and(|session| session.panel && session.opening.is_none() && session.token == close_token) {
+    if current.as_ref().is_some_and(|session| session.matches_win_close(close_token)) {
         let session = take_session(&mut current).unwrap();
         drop(current);
         close(app, &session, true, true);
@@ -500,7 +547,7 @@ pub fn taskbar_shell_panel(window: WebviewWindow, token: usize, open: bool, rest
     let Some(session) = current.as_mut().filter(|s| s.panel && s.opening.is_none() && s.token == token && s.label == window.label()) else { return Ok(()) };
     if open {
         if !session.ack {
-            if unsafe { GetForegroundWindow() }.0 as isize != session.bar_hwnd {
+            if !session.accepts_panel_front(FocusTarget::of(unsafe { GetForegroundWindow() })) {
                 let session = take_session(&mut current).unwrap();
                 drop(current);
                 close(window.app_handle(), &session, true, false);
@@ -556,6 +603,7 @@ pub(super) fn tick(app: &AppHandle) {
         let foreground = unsafe { GetForegroundWindow() };
         let frame = foreground.0 as isize;
         let pid = display::window_pid(foreground);
+        let front = (pid != 0).then_some(FocusTarget { frame, pid });
         let own = pid == std::process::id();
         let down = hit_test::button_down();
         let clicked = down && !session.down;
@@ -569,7 +617,8 @@ pub(super) fn tick(app: &AppHandle) {
         if own {
             session.pointer_origin = None;
         }
-        let left = session.opening.is_none() && session.foreground_left(now, frame, pid, own);
+        let using_shell = if session.unfocused_source.is_some() { session.accepts_panel_front(front) } else { own };
+        let left = session.opening.is_none() && session.foreground_left(now, frame, pid, using_shell);
         let outside_press = clicked && !over;
         if expired(session.panel, session.ack, now, session.expires, left, outside_press) {
             let restore = !left && !outside_press && (session.panel || session.pointer_focus == Some(frame));
@@ -577,8 +626,8 @@ pub(super) fn tick(app: &AppHandle) {
         } else if crate::standby::asleep() || app.get_webview_window(&session.label).is_none() {
             (session.token, Tick::End { restore: false, lost_focus: None })
         } else if let Some(opening) = &session.opening {
-            let front = (pid != 0).then_some(FocusTarget { frame, pid });
-            if opening.step(now, front, session.bar_hwnd, down) == OpeningStep::Wait { return; }
+            let replacement = session.fullscreen_replacement(opening.source, front);
+            if opening.step(now, front, session.bar_hwnd, down, replacement) == OpeningStep::Wait { return; }
             (session.token, Tick::AdvanceOpening)
         } else if session.retry_panel.is_some_and(|retry| now >= retry) {
             session.retry_panel = Some(now + PANEL_RETRY);
@@ -642,7 +691,7 @@ mod tests {
     fn panel_session(now: Instant) -> Session {
         Session {
             label: "taskbar".into(), bar_hwnd: BAR.frame, token: 1, panel: true, ack: true, retry_panel: None, opening: None,
-            expires: now + PANEL_START, foreground: BAR.frame, fullscreen: false, left_since: None, return_to: Some(GAME),
+            unfocused_source: None, expires: now + PANEL_START, foreground: BAR.frame, fullscreen: false, left_since: None, return_to: Some(GAME),
             pointer_origin: None, pointer_focus: None, down: false, last_input: 0,
         }
     }
@@ -701,30 +750,78 @@ mod tests {
     }
 
     #[test]
-    fn the_menu_opens_only_for_the_selected_foreground_bar() {
+    fn the_menu_prefers_the_selected_foreground_bar_and_requests_the_hotkey_once() {
         let now = Instant::now();
         let mut opening = opening(now, FocusPhase::Direct);
-        assert_eq!(opening.step(now, Some(BAR), BAR.frame, false), OpeningStep::Open);
-        assert_eq!(opening.step(now, Some(GAME), BAR.frame, false), OpeningStep::RequestHotkey);
-        assert_eq!(opening.step(now, Some(GAME), BAR.frame, true), OpeningStep::Wait);
-        assert_eq!(opening.step(now, None, BAR.frame, false), OpeningStep::Wait);
-        assert_eq!(opening.step(now, Some(FocusTarget { frame: 4, ..BAR }), BAR.frame, false), OpeningStep::Cancel);
+        assert_eq!(opening.step(now, Some(BAR), BAR.frame, false, false), OpeningStep::Open { unfocused: None });
+        assert_eq!(opening.step(now, Some(GAME), BAR.frame, false, false), OpeningStep::RequestHotkey);
+        assert_eq!(opening.step(now, Some(GAME), BAR.frame, true, false), OpeningStep::Wait);
+        assert_eq!(opening.step(now, None, BAR.frame, false, false), OpeningStep::Wait);
+        assert_eq!(opening.step(now, Some(FocusTarget { frame: 4, ..BAR }), BAR.frame, false, false), OpeningStep::Cancel);
         opening.win_tap = false;
-        assert_eq!(opening.step(now, Some(GAME), BAR.frame, false), OpeningStep::Wait);
+        assert_eq!(opening.step(now, Some(GAME), BAR.frame, false, false), OpeningStep::Wait);
     }
 
     #[test]
-    fn refusing_focus_or_switching_apps_cancels_the_pending_menu() {
+    fn refusing_focus_opens_without_activation_if_the_source_stays_foreground() {
         let now = Instant::now();
-        let opening = opening(now, FocusPhase::Hotkey);
+        let mut opening = opening(now, FocusPhase::Hotkey);
         let other_app = FocusTarget { frame: 2, pid: 40 };
-        assert_eq!(opening.step(now, Some(GAME), BAR.frame, false), OpeningStep::Wait);
-        assert_eq!(opening.step(opening.deadline, Some(GAME), BAR.frame, false), OpeningStep::Cancel);
-        assert_eq!(opening.step(now, Some(other_app), BAR.frame, false), OpeningStep::Cancel);
+        assert_eq!(opening.step(now, Some(GAME), BAR.frame, false, false), OpeningStep::Wait);
+        assert_eq!(opening.step(opening.deadline, Some(GAME), BAR.frame, false, false), OpeningStep::Open { unfocused: Some(GAME) });
+        assert_eq!(opening.step(now, Some(other_app), BAR.frame, false, false), OpeningStep::Cancel);
+        assert_eq!(opening.step(opening.deadline, Some(other_app), BAR.frame, false, false), OpeningStep::Cancel);
+        assert_eq!(opening.step(opening.deadline, None, BAR.frame, false, false), OpeningStep::Cancel);
         let notch = FocusTarget { frame: 4, pid: std::process::id() };
-        assert_eq!(opening.step(now, Some(notch), BAR.frame, false), OpeningStep::Wait);
-        assert_eq!(opening.step(now, Some(BAR), BAR.frame, false), OpeningStep::Open);
+        assert_eq!(opening.step(now, Some(notch), BAR.frame, false, false), OpeningStep::Wait);
+        assert_eq!(opening.step(now, Some(BAR), BAR.frame, false, false), OpeningStep::Open { unfocused: None });
         assert!(!opening.accepts_hotkey(now, Some(other_app), false));
+
+        opening.phase = FocusPhase::Direct;
+        opening.win_tap = false;
+        assert_eq!(opening.step(opening.deadline, Some(GAME), BAR.frame, false, false), OpeningStep::Open { unfocused: Some(GAME) });
+    }
+
+    #[test]
+    fn a_recreated_fullscreen_window_can_keep_the_request_on_its_monitor() {
+        let now = Instant::now();
+        let opening = opening(now, FocusPhase::Direct);
+        let replacement = FocusTarget { frame: 2, ..GAME };
+        assert_eq!(opening.step(now, Some(replacement), BAR.frame, false, true), OpeningStep::Wait);
+        assert_eq!(opening.step(opening.deadline, Some(replacement), BAR.frame, false, true), OpeningStep::Open { unfocused: Some(replacement) });
+        assert_eq!(opening.step(opening.deadline, Some(replacement), BAR.frame, false, false), OpeningStep::Cancel);
+    }
+
+    #[test]
+    fn the_unfocused_panel_accepts_rendering_and_the_second_win_tap_for_its_token() {
+        let now = Instant::now();
+        let mut session = panel_session(now);
+        session.unfocused_source = Some(GAME);
+        session.ack = false;
+        assert!(session.accepts_panel_front(Some(GAME)));
+        assert_eq!(session.unfocused_source, Some(GAME));
+        assert!(session.matches_win_close(session.token));
+        assert!(!session.matches_win_close(session.token + 1));
+        let replacement = FocusTarget { frame: 2, ..GAME };
+        assert!(session.track_panel_front(replacement, true));
+        assert_eq!(session.return_to, Some(replacement));
+        let other_app = FocusTarget { frame: 4, pid: 40 };
+        assert!(!session.accepts_panel_front(Some(other_app)));
+        assert!(session.foreground_left(now, other_app.frame, other_app.pid, false));
+    }
+
+    #[test]
+    fn taking_focus_ends_the_unfocused_panel_exception() {
+        let now = Instant::now();
+        let mut session = panel_session(now);
+        session.unfocused_source = Some(GAME);
+        let using_shell = session.accepts_panel_front(Some(GAME));
+        assert!(!session.foreground_left(now, GAME.frame, GAME.pid, using_shell));
+        assert!(session.accepts_panel_front(Some(BAR)));
+        assert_eq!(session.unfocused_source, None);
+        assert!(session.return_to.unwrap().can_restore(BAR.frame, GAME.pid));
+        assert!(!session.accepts_panel_front(Some(GAME)));
+        assert!(session.foreground_left(now, GAME.frame, GAME.pid, false));
     }
 
     #[test]
@@ -747,9 +844,10 @@ mod tests {
         let mut opening = opening(now, FocusPhase::NativeStart);
         let native_start = FocusTarget { frame: 7, pid: 70 };
         opening.source = Some(native_start);
-        assert_eq!(opening.step(now, Some(native_start), BAR.frame, false), OpeningStep::Wait);
-        assert_eq!(opening.step(now, Some(GAME), BAR.frame, false), OpeningStep::NativeStartClosed(GAME));
-        assert_eq!(opening.step(now, Some(BAR), BAR.frame, false), OpeningStep::Open);
+        assert_eq!(opening.step(now, Some(native_start), BAR.frame, false, false), OpeningStep::Wait);
+        assert_eq!(opening.step(opening.deadline, Some(native_start), BAR.frame, false, false), OpeningStep::Cancel);
+        assert_eq!(opening.step(now, Some(GAME), BAR.frame, false, false), OpeningStep::NativeStartClosed(GAME));
+        assert_eq!(opening.step(now, Some(BAR), BAR.frame, false, false), OpeningStep::Open { unfocused: None });
     }
 
     #[test]
