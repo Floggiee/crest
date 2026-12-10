@@ -137,7 +137,7 @@ test("the Material hardware fills its rings and gauges from 0 on opening, and th
   const tiles = [part("Tiles"), ...(materialView.includes("\nfunction Tile(") ? [part("Tile")] : [])].join("\n");
   assert.ok(glides(tiles).length > 0, "the tiles glide");
   for (const l of glides(tiles)) assert.doesNotMatch(l, /, 0\)/, l);
-  assert.match(materialView, /<Ring\b[^>]*size=\{40\}[^>]*sweep=\{360\}|<Ring\b[^>]*sweep=\{360\}[^>]*size=\{40\}/);
+  assert.match(part("GaugeCard"), /<Ring\b[^>]*size=\{p\.line \? 28 : 40\}[^>]*sweep=\{360\}/);
   assert.match(materialView, /<Ring\b[^>]*sweep=\{270\}/);
 });
 
@@ -163,9 +163,21 @@ test("the load shape follows the gliding percent and stays readable in forced co
 });
 
 test("the Material network graph fills its card with its area on a rounded scale", () => {
-  const net = materialView.match(/<Trend\b[^>]*\/>/g) ?? [];
+  const net = part("NetCard").match(/<Trend\b[^>]*\/>/g) ?? [];
   assert.equal(net.length, 1);
   for (const s of ["area", "w={424}", "h={40}", "max={niceMax("]) assert.ok(net[0].includes(s), s);
+});
+
+test("with every GPU shown the CPU and GPU cards draw their minute instead of the shape, each GPU its own line (#194)", () => {
+  assert.ok(materialView.includes("const graph = p.others.length > 0;"), "only three cards or more");
+  for (const s of ["line={line(st.history.cpu)}", "line={line(st.history.gpu)}", "line={line(st.gpuLines[x.key] ?? [])}"]) assert.ok(materialView.includes(s), s);
+  const card = part("GaugeCard");
+  const graph = card.match(/<Trend\b[^>]*\/>/g) ?? [];
+  assert.equal(graph.length, 1);
+  for (const s of ["area", "max={100}", "values={p.line.values}"]) assert.ok(graph[0].includes(s), s);
+  // The percent moves next to the label, and the readings share one line without their bars.
+  assert.ok(card.includes("{p.line && ("), card);
+  assert.ok(materialView.includes("const bar = fit.tempBar && !graph;"));
 });
 
 test("the Material hardware uses none of the CSS the style avoids", () => {

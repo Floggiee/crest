@@ -719,7 +719,8 @@ fn agy_command(exe: &Path) -> std::process::Command {
     cmd.args(["-p", "/usage", "--output-format", "json", "--print-timeout", "30s"])
         // agy treats the working directory as its workspace; keep it out of ours.
         .current_dir(std::env::temp_dir())
-        .env("AGY_CLI_DISABLE_AUTO_UPDATE", "1")
+        // Only "true" counts: with "1" agy still started the updater.
+        .env("AGY_CLI_DISABLE_AUTO_UPDATE", "true")
         .stdin(std::process::Stdio::null());
     #[cfg(windows)]
     crate::convert::hide_console(&mut cmd);
@@ -1447,7 +1448,7 @@ mod tests {
         // Its updater opens `agy --version` in a console of its own, which Windows Terminal showed for half a second over
         // whatever was on screen (the CLI's own switch: "Auto-update disabled via environment variable").
         let cmd = agy_command(std::path::Path::new("agy"));
-        let set = cmd.get_envs().any(|(k, v)| k == "AGY_CLI_DISABLE_AUTO_UPDATE" && v == Some(std::ffi::OsStr::new("1")));
+        let set = cmd.get_envs().any(|(k, v)| k == "AGY_CLI_DISABLE_AUTO_UPDATE" && v == Some(std::ffi::OsStr::new("true")));
         assert!(set);
     }
 }

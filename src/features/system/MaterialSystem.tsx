@@ -89,32 +89,38 @@ export function MaterialSystemLayout(p: {
   const g = st.gpu;
   const cores = s.cores.length;
   const chips = fit.tiles === "chips";
+  // Three cards or more (every GPU shown, #193) leave no room for the shape: each card draws its minute as a line instead (#194).
+  const graph = p.others.length > 0;
+  const line = (values: number[]) => (graph ? { values, tick: st.tick } : undefined);
+  // The readings share one line under the graph: no room for their bars or icons, and the VRAM closes up.
+  const bar = fit.tempBar && !graph;
+  const vram = (used: number, total: number) => `${gigabytes(used)}${graph ? "/" : " / "}${gigabytes(total)} GB`;
 
   return (
     <div className="flex h-full px-4 pt-1 pb-2">
       <div ref={body} className="grid min-w-0 flex-1 grid-cols-[minmax(0,1.93fr)_minmax(0,1fr)] gap-2">
         <div className={`grid min-h-0 min-w-0 gap-2 ${chips ? "grid-rows-[minmax(100px,120fr)_minmax(64px,76fr)_28px]" : "grid-rows-[minmax(100px,min(150px,42%))_minmax(64px,1fr)_minmax(64px,min(74px,26%))]"}`}>
           <div className="grid min-h-0 gap-2" style={{ gridTemplateColumns: `repeat(${2 + p.others.length}, minmax(0, 1fr))` }}>
-            <GaugeCard i={0} icon={Cpu} hue="red" label="CPU" detail={p.cpuDetail} percent={s.cpu} tone={at(PRIMARY)} fit={fit}>
+            <GaugeCard i={0} icon={Cpu} hue="red" label="CPU" detail={p.cpuDetail} percent={s.cpu} tone={at(PRIMARY)} fit={fit} line={line(st.history.cpu)}>
               {st.cpuTemp !== null ? (
-                <Reading icon={Thermometer} text={`${degrees(st.cpuTemp)} °C`} color={tone(tempLevel("cpu", st.cpuTemp))} fraction={st.cpuTemp / 100} bar={fit.tempBar} title={st.cpuTempFrom ?? undefined} />
+                <Reading icon={Thermometer} text={`${degrees(st.cpuTemp)} °C`} color={tone(tempLevel("cpu", st.cpuTemp))} fraction={st.cpuTemp / 100} bar={bar} compact={graph} title={st.cpuTempFrom ?? undefined} />
               ) : (
-                p.noCpuTemp && <Reading icon={Thermometer} text="- °C" color="var(--color-label-3)" fraction={0} bar={false} title={p.noCpuTemp} label={p.noCpuTemp} />
+                p.noCpuTemp && <Reading icon={Thermometer} text="- °C" color="var(--color-label-3)" fraction={0} bar={false} compact={graph} title={p.noCpuTemp} label={p.noCpuTemp} />
               )}
               {fit.cores && cores > 0 && (
-                <div className="min-h-0 max-h-10 flex-1">
+                <div className={graph ? "h-4 min-w-0 flex-1" : "min-h-0 max-h-10 flex-1"}>
                   <CoreColumns cores={s.cores} tone={tone} fill />
                 </div>
               )}
             </GaugeCard>
-            <GaugeCard i={1} icon={GpuIcon} hue="emerald" label="GPU" detail={p.gpuDetail} badge={p.gpuBadge} percent={g?.usage ?? null} tone={at(TERTIARY)} fit={fit} onClick={p.onGpu}>
-              {st.gpuTemp !== null && <Reading icon={Thermometer} text={`${degrees(st.gpuTemp)} °C`} color={tone(tempLevel("gpu", st.gpuTemp))} fraction={st.gpuTemp / 100} bar={fit.tempBar} title={st.gpuTempFrom ?? undefined} />}
-              {g && g.memTotal > 0 && <Reading icon={RamIcon} text={`${gigabytes(g.memUsed)} / ${gigabytes(g.memTotal)} GB`} color={tone(ofShare((g.memUsed / g.memTotal) * 100))} fraction={g.memUsed / g.memTotal} bar={fit.tempBar} />}
+            <GaugeCard i={1} icon={GpuIcon} hue="emerald" label="GPU" detail={p.gpuDetail} badge={p.gpuBadge} percent={g?.usage ?? null} tone={at(TERTIARY)} fit={fit} onClick={p.onGpu} line={line(st.history.gpu)}>
+              {st.gpuTemp !== null && <Reading icon={Thermometer} text={`${degrees(st.gpuTemp)} °C`} color={tone(tempLevel("gpu", st.gpuTemp))} fraction={st.gpuTemp / 100} bar={bar} compact={graph} title={st.gpuTempFrom ?? undefined} />}
+              {g && g.memTotal > 0 && <Reading icon={RamIcon} text={vram(g.memUsed, g.memTotal)} color={tone(ofShare((g.memUsed / g.memTotal) * 100))} fraction={g.memUsed / g.memTotal} bar={bar} compact={graph} />}
             </GaugeCard>
             {p.others.map((x, n) => (
-              <GaugeCard key={x.key} i={2 + n} icon={GpuIcon} hue="emerald" label="GPU" detail={x.name} percent={x.usage} tone={at(TERTIARY)} fit={fit}>
-                {x.temp !== null && <Reading icon={Thermometer} text={`${degrees(x.temp)} °C`} color={tone(tempLevel("gpu", x.temp))} fraction={x.temp / 100} bar={fit.tempBar} />}
-                {x.memTotal > 0 && <Reading icon={RamIcon} text={`${gigabytes(x.memUsed)} / ${gigabytes(x.memTotal)} GB`} color={tone(ofShare((x.memUsed / x.memTotal) * 100))} fraction={x.memUsed / x.memTotal} bar={fit.tempBar} />}
+              <GaugeCard key={x.key} i={2 + n} icon={GpuIcon} hue="emerald" label="GPU" detail={x.name} percent={x.usage} tone={at(TERTIARY)} fit={fit} line={line(st.gpuLines[x.key] ?? [])}>
+                {x.temp !== null && <Reading icon={Thermometer} text={`${degrees(x.temp)} °C`} color={tone(tempLevel("gpu", x.temp))} fraction={x.temp / 100} bar={bar} compact={graph} />}
+                {x.memTotal > 0 && <Reading icon={RamIcon} text={vram(x.memUsed, x.memTotal)} color={tone(ofShare((x.memUsed / x.memTotal) * 100))} fraction={x.memUsed / x.memTotal} bar={bar} compact={graph} />}
               </GaugeCard>
             ))}
           </div>
@@ -140,8 +146,9 @@ export function MaterialSystemLayout(p: {
   );
 }
 
-/** CPU or GPU: a ring of the load around the icon, the name and detail, and in the corner the shape of the load with its percent. */
-function GaugeCard(p: { i: number; icon: Icon; hue: Hue; label: string; detail: string; badge?: string; percent: number | null; tone: (l: Level) => string; fit: Fit; onClick?: () => void; children?: ReactNode }) {
+/** CPU or GPU: a ring of the load around the icon, the name and detail, and in the corner the shape of the load with its percent; with
+ *  `line`, the percent over the minute's graph instead, the readings under it at full width. */
+function GaugeCard(p: { i: number; icon: Icon; hue: Hue; label: string; detail: string; badge?: string; percent: number | null; tone: (l: Level) => string; fit: Fit; onClick?: () => void; line?: { values: number[]; tick: number }; children?: ReactNode }) {
   const I = p.icon;
   const iconColor = useHue(p.hue);
   // From 0 on opening, so ring, number and shape fill together.
@@ -155,42 +162,60 @@ function GaugeCard(p: { i: number; icon: Icon; hue: Hue; label: string; detail: 
       title={p.onClick ? t("Klicken für die nächste GPU") : undefined}
       className={`relative flex min-h-0 min-w-0 flex-col rounded-[24px] bg-fill-1 p-3 ${p.onClick ? "pressable cursor-pointer" : ""}`}
     >
-      <div className="flex items-center gap-2">
-        <Ring size={40} stroke={4} sweep={360} arcs={[{ value: glided, color }]}>
-          <I size={18} weight="regular" className={iconColor ? "" : "text-label-2"} style={iconColor ? { color: iconColor } : undefined} />
+      {/* With the graph a smaller ring, so names like "GeForce MX550" fit the narrower card. */}
+      <div className={`flex items-center ${p.line ? "gap-1.5" : "gap-2"}`}>
+        <Ring size={p.line ? 28 : 40} stroke={p.line ? 3 : 4} sweep={360} arcs={[{ value: glided, color }]}>
+          <I size={p.line ? 15 : 18} weight="regular" className={iconColor ? "" : "text-label-2"} style={iconColor ? { color: iconColor } : undefined} />
         </Ring>
-        <div className={`flex min-w-0 flex-1 flex-col ${shape === 48 ? "pe-14" : ""}`}>
+        <div className={`flex min-w-0 flex-1 flex-col ${shape === 48 && !p.line ? "pe-14" : ""}`}>
           <span className="flex items-center gap-1.5">
             <span className="text-[15px] leading-5 font-medium text-label">{p.label}</span>
             {p.badge && <span className="tabular shrink-0 rounded-full bg-fill-2 px-1.5 text-[10px] text-label-2">{p.badge}</span>}
+            {p.line && (
+              <span className="ms-auto shrink-0 text-[15px] leading-5 font-semibold tabular" style={{ color: p.percent === null ? "var(--color-label-3)" : color }}>
+                {p.percent === null ? "-" : <Glide value={glided} format={percent} />}
+              </span>
+            )}
           </span>
           <span className="tabular truncate text-caption text-label-2" title={p.detail}>
             {p.detail}
           </span>
         </div>
       </div>
-      <div className="mt-2 flex min-h-0 flex-1 flex-col justify-end gap-1" style={{ marginInlineEnd: shape + 8 }}>
-        {p.children}
-      </div>
-      <div className="absolute end-3 bottom-3 flex items-center justify-center" style={{ width: shape, height: shape }}>
-        <LoadShape value={p.percent === null ? null : glided} size={shape} />
-        {p.percent === null ? (
-          <span className="relative text-[15px] leading-5 font-semibold text-on-secondary-container forced-colors:text-[CanvasText]">-</span>
-        ) : (
-          <Glide value={glided} format={percent} className="relative text-[15px] leading-5 font-semibold tabular text-on-secondary-container forced-colors:text-[CanvasText]" />
-        )}
-      </div>
+      {p.line ? (
+        <>
+          <div className="mt-1.5 min-h-0 flex-1">
+            <Trend area w={160} h={40} values={p.line.values} max={100} color={color} tick={p.line.tick} className="block size-full" />
+          </div>
+          <div className="mt-1.5 flex h-4 shrink-0 items-center gap-2.5 overflow-hidden">{p.children}</div>
+        </>
+      ) : (
+        <>
+          <div className="mt-2 flex min-h-0 flex-1 flex-col justify-end gap-1" style={{ marginInlineEnd: shape + 8 }}>
+            {p.children}
+          </div>
+          <div className="absolute end-3 bottom-3 flex items-center justify-center" style={{ width: shape, height: shape }}>
+            <LoadShape value={p.percent === null ? null : glided} size={shape} />
+            {p.percent === null ? (
+              <span className="relative text-[15px] leading-5 font-semibold text-on-secondary-container forced-colors:text-[CanvasText]">-</span>
+            ) : (
+              <Glide value={glided} format={percent} className="relative text-[15px] leading-5 font-semibold tabular text-on-secondary-container forced-colors:text-[CanvasText]" />
+            )}
+          </div>
+        </>
+      )}
     </motion.div>
   );
 }
 
 /** A reading under the gauge: icon, value in its level's colour, and with `bar` a bar filled to `fraction` from the start. */
-/** `label`: what a screen reader says instead of the icon and text, for a reading whose meaning is in its `title`. */
-function Reading({ icon: I, text, color, fraction, bar, title, label }: { icon: Icon; text: string; color: string; fraction: number; bar: boolean; title?: string; label?: string }) {
+/** `label`: what a screen reader says instead of the icon and text, for a reading whose meaning is in its `title`. `compact`: on one line
+ *  with the others under a graph, without the icon, the last one giving way when the card is narrow. */
+function Reading({ icon: I, text, color, fraction, bar, title, label, compact = false }: { icon: Icon; text: string; color: string; fraction: number; bar: boolean; title?: string; label?: string; compact?: boolean }) {
   return (
-    <div className="flex h-4 min-w-0 shrink-0 items-center gap-1.5" title={title} role={label ? "img" : undefined} aria-label={label}>
-      <I size={14} weight="regular" className="shrink-0 text-label-3" />
-      <span dir="ltr" className="tabular shrink-0 text-caption font-medium" style={{ color }}>
+    <div className={`flex h-4 min-w-0 shrink-0 items-center gap-1.5 ${compact ? "last:shrink" : ""}`} title={title} role={label ? "img" : undefined} aria-label={label}>
+      {!compact && <I size={14} weight="regular" className="shrink-0 text-label-3" />}
+      <span dir="ltr" className={`tabular text-caption font-medium ${compact ? "truncate" : "shrink-0"}`} style={{ color }}>
         {text}
       </span>
       {bar && (

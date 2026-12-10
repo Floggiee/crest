@@ -163,6 +163,8 @@ export function SystemView() {
             detail={gpuText(x)}
             temp={x.temp !== null ? { c: x.temp, level: tempLevel("gpu", x.temp) } : null}
             tone={tone}
+            values={st.gpuLines[x.key] ?? []}
+            max={100}
             value={x.usage == null ? "-" : `${Math.round(x.usage)} %`}
             level={ofShare(x.usage ?? 0)}
           />
