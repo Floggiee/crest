@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { animate, motion, useMotionValue } from "motion/react";
 import { useStill } from "../../design/still";
-import { glideCycle, planTurn, type Cycle } from "./cycles";
+import { cyclePlayback, glideCycle, planTurn, type Cycle } from "./cycles";
 import type { CarouselWindow } from "./layout";
 
 /**
@@ -9,30 +9,41 @@ import type { CarouselWindow } from "./layout";
  * animation, of the cycle's own time, so the curve stays the one in cycles.ts. Paused, it freezes where it is and later
  * goes on from there. A new cycle starts from 0. `done` (the title's laps) ends it at its start, or at the cycle's `doneAt`. With reduced motion there is no cycle: it stays at its start.
  */
-export function useCycle(wanted: Cycle | null, paused: boolean, done?: (played: number) => boolean) {
+export function useCycle<T extends HTMLElement>(wanted: Cycle | null, paused: boolean, laps?: number) {
   const cycle = useStill() ? null : wanted;
   const x = useMotionValue(0), opacity = useMotionValue(1), time = useMotionValue(0);
+  const target = useRef<T>(null);
   const played = useRef(0), last = useRef(cycle);
   if (last.current !== cycle) {
     last.current = cycle;
     played.current = 0;
   }
   useEffect(() => {
+    const node = target.current;
+    const done = (t: number) => laps !== undefined && cycle !== null && t >= laps * cycle.period - 1e-9;
     const show = (t: number) => {
       x.set(cycle ? cycle.shift(t) : 0);
       opacity.set(cycle ? cycle.opacity(t) : 1);
     };
     const offTime = time.on("change", show);
-    if (!cycle || paused) {
-      show(!cycle ? 0 : done?.(played.current) ? cycle.doneAt ?? 0 : played.current % cycle.period);
+    if (!cycle) {
+      node?.setAttribute("data-mirror-cycle", "");
+      show(0);
       return offTime;
     }
-    const origin = performance.now() / 1000 - played.current;
+    const started = performance.now();
+    const running = !paused && !done(played.current);
+    node?.setAttribute("data-mirror-cycle", JSON.stringify(cyclePlayback(cycle, played.current, laps, running ? performance.timeOrigin + started : null)));
+    if (!running) {
+      show(done(played.current) ? cycle.doneAt ?? 0 : played.current % cycle.period);
+      return offTime;
+    }
+    const origin = started / 1000 - played.current;
     let id = 0, anim: ReturnType<typeof animate> | undefined;
     const step = () => {
       anim?.stop();
       const t = (played.current = performance.now() / 1000 - origin);
-      if (done?.(t)) return show(cycle.doneAt ?? 0);
+      if (done(t)) return show(cycle.doneAt ?? 0);
       // The exact remainder, never a sum of stretches: a boundary off by an ulp would land in the stretch before.
       const at = t % cycle.period, now = cycle.stretch(at);
       let next = cycle.stretch(now.end);
@@ -54,18 +65,18 @@ export function useCycle(wanted: Cycle | null, paused: boolean, done?: (played: 
       if (last.current === cycle) played.current = performance.now() / 1000 - origin;
       offTime();
     };
-  }, [cycle, paused, done, x, opacity, time]);
-  return { x, opacity };
+  }, [cycle, paused, laps, x, opacity, time]);
+  return { x, opacity, target };
 }
 
 /** Rings or readings: the strip of whole items, gliding through its window when not all of them fit. */
 export function Carousel({ items, gap, window: win, width, paused }: { items: ReactNode[]; gap: number; window: CarouselWindow; width: number; paused: boolean }) {
   const rotating = win.count < items.length && win.travel > 0;
   const cycle = useMemo(() => (rotating ? glideCycle(win.travel) : null), [rotating, win.travel]);
-  const { x, opacity } = useCycle(cycle, paused);
+  const { x, opacity, target } = useCycle<HTMLDivElement>(cycle, paused);
   return (
     <div className="flex h-full items-center overflow-clip" style={{ width }}>
-      <motion.div className="flex shrink-0 items-center" style={{ gap, x, opacity }}>
+      <motion.div ref={target} data-mirror-cycle="" className="flex shrink-0 items-center" style={{ gap, x, opacity }}>
         {items}
       </motion.div>
     </div>

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { glideCycle, marqueeCycle, planTurn, stayCycle, type Cycle } from "./cycles.ts";
+import { cyclePlayback, glideCycle, marqueeCycle, playbackTime, planTurn, stayCycle, type Cycle } from "./cycles.ts";
 
 const near = (a: number, b: number, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, `${a} is not near ${b}`);
 
@@ -47,6 +47,31 @@ test("a lyric line scrolls once and stays at its end", () => {
   assert.equal(s.period, 5); assert.equal(s.done(4.9), false); assert.equal(s.done(5), true);
   near(s.shift(2.5), -24); assert.equal(s.shift(s.doneAt!), -48);
   assert.equal(marqueeCycle(48).doneAt, undefined);   // the title and notices still rest at their start
+});
+
+test("mirrors share the scrolling phase and the finite cycles' resting positions", () => {
+  const title = marqueeCycle(48);
+  const live = cyclePlayback(title, 1.5, title.laps, 5000);
+  assert.equal(live.duration, 5000);
+  assert.equal(live.laps, 3);
+  assert.deepEqual(live.frames.map(({ offset, x }) => [offset, x]), [[0, 0], [0.3, 0], [0.7, -48], [1, -48]]);
+  assert.equal(playbackTime(live, 5250), 1750);
+  assert.equal(playbackTime(cyclePlayback(title, 1.75, title.laps, null), 9000), 1750);
+  assert.equal(live.rest.x, 0);
+  const lyric = stayCycle(48);
+  assert.equal(cyclePlayback(lyric, 0, lyric.laps, 0).rest.x, -48);
+  assert.equal(cyclePlayback(title, 0, undefined, 0).laps, null);
+});
+
+test("the carousel resets its translation while the strip is invisible", () => {
+  const cycle = glideCycle(60);
+  const [, start, , , before, after] = cycle.frames;
+  assert.equal(start.easing, "cubic-bezier(0.4,0,0.6,1)");
+  assert.equal(before.offset, after.offset);
+  assert.equal(before.opacity, 0);
+  assert.equal(after.opacity, 0);
+  assert.equal(before.x, -60);
+  assert.equal(after.x, 0);
 });
 test("turn", () => {
   assert.deepEqual(planTurn({ moving: true, start: 2, end: 5 }, { moving: false, start: 5, end: 7 }, 3), { into: 1, wait: 2 });

@@ -508,8 +508,8 @@ export const autostart = {
 
 // ---------- Display ----------
 
-/** The closed notch as markup (mirror.rs Picture): the page's theme variables and style, and the `data:` images by index (null = unchanged). */
-export interface MirrorPicture { html: string; root: string; theme: string; design: string; lang: string; dir: string; images: string[] | null }
+type MirrorPicture = import("../mirror/protocol").MirrorPicture;
+type MirrorMotion = import("../mirror/protocol").MirrorMotion;
 
 export interface MonitorInfo {
   name: string;
@@ -575,9 +575,12 @@ export const display = {
     return () => void off.then((f) => f());
   },
   /** The closed notch for the copies on the other monitors (src/notch/mirror.ts); `rect` is its hit zone in the window, CSS px. */
-  mirror: (picture: MirrorPicture, rect: { x: number; y: number; w: number; h: number }) => {
-    if (isNative) void invoke("mirror_picture_set", { picture, rect });
-  },
+  mirror: (picture: MirrorPicture, rect: { x: number; y: number; w: number; h: number }): Promise<void> =>
+    invoke("mirror_picture_set", { picture, rect }),
+  mirrorMotion: (update: MirrorMotion): Promise<void> => invoke("mirror_motion_set", { update }),
+  mirrorActive: (): Promise<boolean> => invoke("mirror_active"),
+  onMirrorActive: (handler: (active: boolean) => void): Promise<() => void> =>
+    getCurrentWebviewWindow().listen<boolean>("notch://mirror-active", (e) => handler(e.payload)),
   fullscreen: (): Promise<boolean> => (isNative ? invoke<boolean>("display_fullscreen") : Promise.resolve(false)),
   /**
    * While an indicator shows everywhere (status alerts), brings out the window that a rule or the hide shortcut keeps hidden, without

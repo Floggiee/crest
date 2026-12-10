@@ -20,13 +20,14 @@
 //! monitor its bar (taskbar/screens.rs). Once such changes have been quiet for `SCREENS_SETTLE` it compares the monitors with
 //! the ones before and tells each that came or went (`status://display`, the status alert).
 
+use std::collections::BTreeMap;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, EventTarget, Manager, State, WebviewWindow, WebviewWindowBuilder};
 use windows::Win32::Devices::Display::{
     DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes, QueryDisplayConfig, DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, DISPLAYCONFIG_MODE_INFO,
     DISPLAYCONFIG_PATH_INFO, DISPLAYCONFIG_TARGET_DEVICE_NAME, QDC_ONLY_ACTIVE_PATHS,
@@ -52,6 +53,11 @@ const TEMPLATE: &str = "mirror";
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Picture {
+    #[serde(default)]
+    revision: u64,
+    /// The latest motion sample included here, so a delayed sample cannot move a mirror backwards.
+    #[serde(default)]
+    sequence: u64,
     html: String,
     root: String,
     theme: String,
@@ -61,13 +67,49 @@ pub struct Picture {
     /// The page's `lang` and `dir`, which pick the CJK glyphs and the direction of what is drawn.
     lang: String,
     dir: String,
+    #[serde(default)]
+    still: bool,
+    #[serde(default)]
+    image_revision: u64,
     /// The pictures' `data:` sources by index; None = as last sent.
     images: Option<Vec<String>>,
+    #[serde(default)]
+    motion: MotionSamples,
+}
+
+type MotionSamples = BTreeMap<u32, [String; 4]>;
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Motion {
+    revision: u64,
+    sequence: u64,
+    samples: MotionSamples,
+}
+
+impl Picture {
+    fn update_motion(&mut self, update: &Motion) -> bool {
+        if self.revision != update.revision || self.sequence >= update.sequence {
+            return false;
+        }
+        self.sequence = update.sequence;
+        self.motion.extend(update.samples.clone());
+        true
+    }
+}
+
+#[derive(Default)]
+struct Content {
+    picture: Picture,
+    visible: Vec<String>,
+}
+
+fn visible_target(visible: &[String], target: &EventTarget) -> bool {
+    matches!(target, EventTarget::WebviewWindow { label } if visible.contains(label))
 }
 
 #[derive(Default)]
 pub struct MirrorState {
-    picture: Mutex<Picture>,
+    content: Mutex<Content>,
     /// The closed notch's hit zone in the window, CSS px: over this spot on a mirror, the notch moves there.
     rect: Mutex<HitRect>,
     /// What the frontend was last told, for its start.
@@ -77,20 +119,49 @@ pub struct MirrorState {
 
 #[tauri::command]
 pub fn mirror_picture_set(picture: Picture, rect: HitRect, app: AppHandle, state: State<'_, MirrorState>) {
-    *state.rect.lock().unwrap() = rect;
-    {
-        let mut kept = state.picture.lock().unwrap();
-        let images = picture.images.clone().or_else(|| kept.images.take());
-        *kept = Picture { images, ..picture.clone() };
+    let visible = {
+        let mut content = state.content.lock().unwrap();
+        if content.picture.revision >= picture.revision {
+            return;
+        }
+        let images = picture.images.clone().or_else(|| content.picture.images.take());
+        content.picture = Picture { images, ..picture.clone() };
+        *state.rect.lock().unwrap() = rect;
+        content.visible.clone()
+    };
+    if !visible.is_empty() {
+        let _ = app.emit_filter("mirror://picture", &picture, |target| visible_target(&visible, target));
     }
-    // Only the mirror pages listen for it.
-    let _ = app.emit("mirror://picture", picture);
 }
 
-/// The latest picture with its images, for a mirror page that has just loaded.
 #[tauri::command]
-pub fn mirror_picture(state: State<'_, MirrorState>) -> Picture {
-    state.picture.lock().unwrap().clone()
+pub fn mirror_motion_set(update: Motion, app: AppHandle, state: State<'_, MirrorState>) {
+    let visible = {
+        let mut content = state.content.lock().unwrap();
+        if content.visible.is_empty() || !content.picture.update_motion(&update) {
+            return;
+        }
+        content.visible.clone()
+    };
+    let _ = app.emit_filter("mirror://motion", &update, |target| visible_target(&visible, target));
+}
+
+#[derive(Serialize)]
+pub struct MirrorView {
+    picture: Picture,
+    visible: bool,
+}
+
+/// A new or unhidden mirror starts with the latest complete markup, images and motion values.
+#[tauri::command]
+pub fn mirror_picture(window: WebviewWindow, state: State<'_, MirrorState>) -> MirrorView {
+    let content = state.content.lock().unwrap();
+    MirrorView { picture: content.picture.clone(), visible: content.visible.iter().any(|label| label == window.label()) }
+}
+
+#[tauri::command]
+pub fn mirror_active(state: State<'_, MirrorState>) -> bool {
+    !state.content.lock().unwrap().visible.is_empty()
 }
 
 #[tauri::command]
@@ -252,7 +323,7 @@ fn sync(app: &AppHandle, mirrors: &mut Vec<Mirror>) {
                 Ok(window) => mirrors.push(Mirror { window, monitor: String::new(), shown: false, zoom: 1.0 }),
                 Err(e) => {
                     eprintln!("mirror window: {e}");
-                    return;
+                    break;
                 }
             }
         }
@@ -278,6 +349,27 @@ fn sync(app: &AppHandle, mirrors: &mut Vec<Mirror>) {
                 let _ = m.window.hide();
             }
         }
+    }
+    tell_visible(app, mirrors.iter().filter(|m| m.shown).map(|m| m.window.label().to_owned()).collect());
+}
+
+fn tell_visible(app: &AppHandle, now: Vec<String>) {
+    let previous = {
+        let state = app.state::<MirrorState>();
+        let mut content = state.content.lock().unwrap();
+        if content.visible == now {
+            return;
+        }
+        std::mem::replace(&mut content.visible, now.clone())
+    };
+    for label in previous.iter().filter(|label| !now.contains(label)) {
+        let _ = app.emit_to(label.as_str(), "mirror://visible", false);
+    }
+    for label in now.iter().filter(|label| !previous.contains(label)) {
+        let _ = app.emit_to(label.as_str(), "mirror://visible", true);
+    }
+    if now.is_empty() != previous.is_empty() {
+        let _ = app.emit_to("notch", "notch://mirror-active", !now.is_empty());
     }
 }
 
@@ -518,6 +610,26 @@ mod tests {
         // As a notch from before the Style setting sends it; the mirror page draws an empty design as Crest.
         let picture: Picture = serde_json::from_str(r#"{"html":"<div></div>","root":"","theme":"dark","lang":"en","dir":"ltr","images":null}"#).unwrap();
         assert_eq!(picture.design, "");
+    }
+
+    #[test]
+    fn a_new_mirror_gets_the_current_motion_and_stale_updates_are_ignored() {
+        let mut picture = Picture { revision: 10, sequence: 10, ..Picture::default() };
+        let newest: Motion = serde_json::from_str(r#"{"revision":10,"sequence":12,"samples":{"5":["scaleY(0.4)","","",""]}}"#).unwrap();
+        assert!(picture.update_motion(&newest));
+        assert!(!picture.update_motion(&Motion { sequence: 11, ..newest.clone() }));
+        assert!(!picture.update_motion(&Motion { revision: 9, sequence: 13, ..newest.clone() }));
+        assert!(!picture.update_motion(&Motion { revision: 20, sequence: 21, ..newest }));
+        assert_eq!(picture.sequence, 12);
+        assert_eq!(picture.motion[&5][0], "scaleY(0.4)");
+    }
+
+    #[test]
+    fn visual_updates_target_only_visible_mirror_webviews() {
+        let visible = vec!["mirror-1".to_owned()];
+        assert!(visible_target(&visible, &EventTarget::webview_window("mirror-1")));
+        assert!(!visible_target(&visible, &EventTarget::webview_window("mirror-0")));
+        assert!(!visible_target(&visible, &EventTarget::webview_window("notch")));
     }
 
     #[test]

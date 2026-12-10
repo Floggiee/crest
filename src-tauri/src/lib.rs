@@ -182,7 +182,7 @@ const SETTINGS_DENIED: &[&str] = &[
     "display_apply", "keyboard_focus", "set_hit_rect", "set_pet_rect", "set_pinned", "set_passthrough", "notch_pointer", "memory_low", "hotkeys_apply",
     "launcher_shortcuts", "launcher_add_file", "clipboard_mode", "tray_texts", "media_pin", "status_configure", "status_bar", "notices_configure",
     "notices_banners", "notices_sounds", "discord_configure", "downloads_configure", "sharing_hide", "keep_awake_set",
-    "mirror_picture_set", "glass_backdrop", "glass_live_start", "glass_live_stop", "glass_live_exclude", "display_alert",
+    "mirror_picture_set", "mirror_motion_set", "mirror_active", "glass_backdrop", "glass_live_start", "glass_live_stop", "glass_live_exclude", "display_alert",
     "timer_window_open", "taskbar_apply", "taskbar_hit_rects", "taskbar_window", "taskbar_release", "taskbar_panel", "taskbar_ask",
     "taskbar_auto_hide", "taskbar_slid", "taskbar_shell", "taskbar_windows_pins", "taskbar_tray_on", "taskbar_tray_click",
     "taskbar_settings", "taskbar_wifi_scan", "taskbar_wifi_allow", "taskbar_wifi_focus", "taskbar_wifi_connect", "taskbar_wifi_disconnect", "taskbar_wifi_cancel",
@@ -515,6 +515,10 @@ pub fn run() {
             mirror::mirror_picture,
             #[cfg(windows)]
             mirror::mirror_picture_set,
+            #[cfg(windows)]
+            mirror::mirror_motion_set,
+            #[cfg(windows)]
+            mirror::mirror_active,
             shell::hotkeys_apply,
             shell::crash_log,
             #[cfg(windows)]
@@ -1604,6 +1608,9 @@ mod tests {
         assert!(ok("notch", "vault_reveal") && ok("notch", "terminal_write"));
         assert!(ok("timer", "timer_window_close") && !ok("timer", "terminal_write") && !ok("timer", "open_path"));
         assert!(ok("mirror-1", "mirror_picture") && !ok("mirror-1", "vault_reveal"));
+        for command in ["mirror_picture_set", "mirror_motion_set"] {
+            assert!(ok("notch", command) && !ok("mirror-1", command) && !ok("settings", command));
+        }
         assert!(!ok("plugin", "secret_set") && !ok("", "mirror_picture"));
         assert!(ok("settings", "secret_set") && ok("settings", "settings_window_section") && ok("settings", "notch_open"));
         assert!(!ok("settings", "display_apply") && !ok("settings", "keyboard_focus") && !ok("settings", "hotkeys_apply"));

@@ -374,7 +374,7 @@ export function Notch() {
   // "All monitors": the copies on the other monitors draw the closed notch as it is here.
   const rootRef = useRef<HTMLDivElement>(null);
   const shapeMoving = useRef(false);
-  useMirror(rootRef, mirrors && status === "closed" && screenBehavior === "normal" && !windowHidden, shapeMoving, topValue);
+  useMirror(rootRef, mirrors, status === "closed" && screenBehavior === "normal" && !windowHidden, shapeMoving, topValue);
 
   // Click outside closes (in the browser the fake desktop, in Tauri the window blur).
   const hitRef = useRef<HTMLDivElement>(null);
@@ -691,7 +691,7 @@ export function Notch() {
           {/* The closed parts keep the dark tokens on the black notch whatever the theme (src/features/themes), and their order on screen in any language. */}
           <div data-theme-ink dir="ltr" className="contents" style={{ ...closedInk, ...closedGlass, ...(inkFade && { transition: CLOSED_INK_FADE }) }}>
             {/* Laid out at their designed size and drawn at the content scale, from the edge (the column from its centre). */}
-            <div className="absolute inset-0" style={{ transform: `scale(${scale})`, transformOrigin: side ? "50% 50%" : "50% 0" }}>
+            <div data-mirror-widgets className="absolute inset-0" style={{ transform: `scale(${scale})`, transformOrigin: side ? "50% 50%" : "50% 0" }}>
               <AnimatePresence>
                 {side
                   ? showColumn && <CompactColumn key="column" parts={showRow} room={columnRoom(scale, span)} onSize={setColumn} />
