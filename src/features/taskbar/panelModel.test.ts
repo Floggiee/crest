@@ -3,29 +3,60 @@ import assert from "node:assert/strict";
 import { BAR_TOOLS, PANEL_TOOLS, PASSWORD_ROW, QUICK_PAGE_SIZE, QUICK_SIZE, quickChips, TRASH_ARM_MS, TRAY_SIZE, FOLDER_SIZE, folderCols, WIDGETS_SIZE, dragThreshold, dropSlot, fitPanel, fitShellPanel, gridSlot, opensInBar, pageAfter, panelKey, sameAnchor, sameContent, toolPanelSize, trashArmed, trashRest, withPanel, type PanelContent, CRYPTO_SIZE, DISKS_SIZE, CLOCK_CALENDAR, SEARCH_SIZE, fitClock, reportedTool, RECYCLE_SIZE, sysPanel, closes } from "./panelModel.ts";
 
 const tool = (id: string): PanelContent => ({ kind: "tool", tool: id });
+const overview = { w: 520, h: 230 }, launcher = { w: 520, h: 164 };
+const pinned = { count: 30, iconSize: "medium", names: true, offer: true } as const;
 
-test("Start fits six launcher columns at the usual width and grows for the rows at its fitted width", () => {
-  const overview = { w: 520, h: 230 }, launcher = { w: 520, h: 164 };
-  const grid = { count: 11, iconSize: "medium", names: true, footer: 32 } as const;
+test("Start fits six launcher columns at the usual width and uses the actual fitted width for rows", () => {
+  const grid = { ...pinned, count: 11 };
   assert.deepEqual(fitShellPanel(overview, launcher, grid, { w: 800, h: 800 }, 1), {
-    size: { w: 520, h: 578 }, launcherHeight: 252,
+    size: { w: 520, h: 574 }, columns: null, overviewHeight: 230, launcherHeight: 252, gridHeight: 172,
   });
   assert.deepEqual(fitShellPanel(overview, launcher, grid, { w: 496, h: 800 }, 1), {
-    size: { w: 496, h: 666 }, launcherHeight: 340,
+    size: { w: 496, h: 662 }, columns: null, overviewHeight: 230, launcherHeight: 340, gridHeight: 260,
   });
 });
 
-test("Start grows Launcher only into spare height after fitting at the current scale", () => {
-  const overview = { w: 520, h: 230 }, launcher = { w: 520, h: 164 };
-  const grid = { count: 19, iconSize: "medium", names: true, footer: 32 } as const;
-  assert.deepEqual(fitShellPanel(overview, launcher, grid, { w: 650, h: 650 }, 1.25), {
-    size: { w: 520, h: 520 }, launcherHeight: 194,
+test("Start grows the stacked menu for all four rows on 1080p and 960p desktops", () => {
+  for (const screen of [{ w: 1920, h: 1080 }, { w: 1707, h: 960 }]) {
+    // The native expansion leaves 32px clear and this bar's band, gap and edge take another 64px.
+    const room = { w: screen.w - 16, h: screen.h - 96 };
+    assert.deepEqual(fitShellPanel(overview, { ...launcher, h: 480 }, pinned, room, 1), {
+      size: { w: 520, h: 802 }, columns: null, overviewHeight: 230, launcherHeight: 480, gridHeight: 348,
+    });
+  }
+});
+
+test("Start moves Overview beside Launcher when stacking would cost rows at the current scale", () => {
+  const large = { ...pinned, iconSize: "large" } as const;
+  assert.deepEqual(fitShellPanel(overview, launcher, large, { w: 1691, h: 856 }, 1.25), {
+    size: { w: 1052, h: 560 }, columns: { overview: 520, launcher: 520 }, overviewHeight: 230, launcherHeight: 476, gridHeight: 396,
   });
-  assert.deepEqual(fitShellPanel(overview, launcher, grid, { w: 650, h: 500 }, 1.25), {
-    size: { w: 520, h: 400 }, launcherHeight: 164,
-  });
+  const noNames = fitShellPanel(overview, launcher, { ...large, names: false, offer: false }, { w: 1691, h: 905 }, 1.25);
+  assert.equal(noNames.columns, null);
+  assert.equal(noNames.gridHeight, 324);
+});
+
+test("Start gives space back to Overview when only whole rows fit on a narrow display", () => {
+  const four = fitShellPanel(overview, launcher, pinned, { w: 900, h: 740 }, 1.25);
+  assert.equal(four.columns, null);
+  assert.equal(four.gridHeight, 348);
+  assert.equal(four.overviewHeight, 72);
+  const three = fitShellPanel(overview, launcher, pinned, { w: 650, h: 650 }, 1.25);
+  assert.equal(three.gridHeight, 260);
+  assert.equal(three.launcherHeight, 340);
+  assert.equal(three.overviewHeight, 88);
+  assert.equal(three.size.h, 520);
+});
+
+test("Start keeps the picker in the same column and does not apply the grid cap to it", () => {
+  const room = { w: 1320, h: 650 };
+  const grid = fitShellPanel(overview, launcher, pinned, room, 1);
+  const picker = fitShellPanel(overview, launcher, pinned, room, 1, 374);
+  assert.deepEqual(picker.columns, grid.columns);
+  assert.equal(picker.launcherHeight, 374);
+  assert.equal(picker.gridHeight, undefined);
   assert.deepEqual(fitShellPanel(overview, launcher, null, { w: 800, h: 800 }, 1), {
-    size: { w: 520, h: 490 }, launcherHeight: 164,
+    size: { w: 520, h: 486 }, columns: null, overviewHeight: 230, launcherHeight: 164, gridHeight: undefined,
   });
 });
 

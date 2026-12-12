@@ -138,8 +138,10 @@ const ICON_PX: Record<LauncherIconSize, number> = { small: 24, medium: 32, large
 /** A saved icon size, medium for anything else. */
 export const normalizeIconSize = (raw: unknown): LauncherIconSize => (raw === "small" || raw === "large" ? raw : "medium");
 
-/** A Launcher cell: its icon and its width, CSS px. With the names, room for a short one under the icon; without, just around it. */
-export const launcherCell = (size: LauncherIconSize, names: boolean): { icon: number; width: number } => {
+export const LAUNCHER_GRID = { inset: 16, top: 4, bottom: 8, gap: 4, maxStartRows: 4, footer: 18, offer: 32 } as const;
+
+/** A Launcher cell in CSS px, including padding, its shortcut badge, and the optional name. */
+export const launcherCell = (size: LauncherIconSize, names: boolean): { icon: number; width: number; height: number } => {
   const icon = ICON_PX[size];
-  return { icon, width: icon + (names ? 44 : 20) };
+  return { icon, width: icon + (names ? 44 : 20), height: icon + 34 + (names ? 18 : 0) };
 };

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Calculator, Check, Clock, File, Folder, FolderOpen, GearSix, Globe, SlidersHorizontal, Sparkle, X, type Icon } from "../../../ui/iconset";
 import { Button, TextField } from "../../../ui/controls";
 import { english, locale, namesInEveryLanguage, t } from "../../../i18n";
@@ -17,6 +17,7 @@ import { allThemes } from "../../themes/store";
 import { effectiveBase } from "../../trading/base";
 import type { Rates } from "../../trading/portfolio";
 import { closePanel } from "../panel";
+import { SHELL_HOME } from "../panelModel";
 import { answerHit, needsRates } from "../search/answers";
 import { appHits, toolHits, toolLabel, widgetHits } from "../search/catalog";
 import { fileHits, latestSearch } from "../search/files";
@@ -64,7 +65,7 @@ function loadRecent(): Recent[] {
  * the selected one (search/run.ts), Ctrl+Enter its second action. Fixed in size, so it never jumps while the text changes; with no
  * text, what was run lately and examples to try, as lumabar's. What a setting changed shows under the field, with Rückgängig.
  */
-export function SearchPanel({ home, autoFocus = true }: { home?: { before: ReactNode; after: ReactNode }; autoFocus?: boolean } = {}) {
+export function SearchPanel({ home, autoFocus = true }: { home?: { overview: ReactNode; launcher: ReactNode; columns: { overview: number; launcher: number } | null }; autoFocus?: boolean } = {}) {
   const s = settings.use();
   const engine = barEngine(s.productivity.search);
   const [query, setQuery] = useState("");
@@ -265,8 +266,14 @@ export function SearchPanel({ home, autoFocus = true }: { home?: { before: React
 
   const tries = ["12*8.5", "100 usd to eur", "time in tokyo", t("Wetter"), `${t("Lautstärke")} 30`, `${t("Höhe")} 44`];
   const searching = Boolean(query.trim());
+  const showingHome = home !== undefined && !searching;
+  const columns = showingHome ? home?.columns : null;
   const searchField = (
-    <div className={`relative flex shrink-0 flex-col gap-2 overflow-clip rounded-[14px] bg-fill-2 p-2.5 ${home ? "mx-3" : ""}`}>
+    <div
+      key="search"
+      className={`relative flex shrink-0 flex-col justify-center gap-2 overflow-clip rounded-[14px] bg-fill-2 p-2.5 ${home ? "mx-3" : ""}`}
+      style={{ height: showingHome ? SHELL_HOME.searchHeight : undefined, gridColumn: columns ? "1 / -1" : undefined }}
+    >
       {s.taskbar.searchGlow && <SearchGlow />}
       <div className="relative flex items-center gap-2" onKeyDown={onKey}>
         <Sparkle size={14} weight="fill" className="shrink-0 text-accent material:text-primary" />
@@ -298,10 +305,19 @@ export function SearchPanel({ home, autoFocus = true }: { home?: { before: React
       )}
     </div>
   );
+  const overviewSection = <Fragment key="overview">{home?.overview}</Fragment>;
+  const launcherSection = <Fragment key="launcher">{home?.launcher}</Fragment>;
+  // Keep the search input and both sections keyed when their layout changes with the viewport.
+  const homeContent = showingHome
+    ? columns ? [searchField, overviewSection, launcherSection] : [overviewSection, searchField, launcherSection]
+    : [searchField];
   return (
-    <div className={`relative flex h-full flex-col gap-2 py-3 ${home ? "" : "px-3"}`}>
-      {home && !searching && home.before}
-      {home && searchField}
+    <div
+      className={`relative h-full ${columns ? "grid grid-rows-[auto_minmax(0,1fr)] items-start" : "flex flex-col"} ${home ? "" : "px-3"}`}
+      style={{ paddingBlock: SHELL_HOME.padding, rowGap: SHELL_HOME.rowGap, columnGap: columns ? SHELL_HOME.columnGap : undefined,
+        gridTemplateColumns: columns ? `${columns.overview}px ${columns.launcher}px` : undefined }}
+    >
+      {home && homeContent}
       {!home && <button
         type="button"
         aria-label={t("Schließen")}
@@ -311,7 +327,7 @@ export function SearchPanel({ home, autoFocus = true }: { home?: { before: React
       >
         <X size={14} weight="bold" />
       </button>}
-      {home && !searching ? home.after : (
+      {!showingHome && (
       <div ref={list} id="bar-search-results" role="listbox" aria-label={t("Suchergebnisse")} className={`min-h-0 flex-1 overflow-y-auto px-1 ${home ? "mx-2" : "-mx-1"}`}>
         {query.trim() ? (
           <>

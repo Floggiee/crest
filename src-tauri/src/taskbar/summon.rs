@@ -416,6 +416,7 @@ fn advance_opening(app: &AppHandle, token: usize) {
                 let _ = unsafe { ClipCursor(None) };
             }
             if let Some(window) = app.get_webview_window(&label) {
+                bar::expand_for_start(&window, token);
                 if unfocused.is_some() {
                     display::raise_topmost(&window);
                 }
@@ -537,12 +538,22 @@ fn close(app: &AppHandle, session: &Session, dismiss: bool, restore: bool) {
     if session.panel && dismiss {
         let _ = app.emit_to(session.label.as_str(), "taskbar://shell", PanelEvent { token: session.token, open: false, focus_search: false });
     }
+    // An opening that never rendered has no exit animation to finish.
+    if session.panel && !session.ack {
+        if let Some(window) = app.get_webview_window(&session.label) {
+            bar::finish_start_room(&window, session.token);
+        }
+    }
     sync(app, Some(&session.label), None);
 }
 
 #[tauri::command]
-pub fn taskbar_shell_panel(window: WebviewWindow, token: usize, open: bool, restore: Option<bool>) -> Result<(), String> {
+pub fn taskbar_shell_panel(window: WebviewWindow, token: usize, open: bool, restore: Option<bool>, finished: Option<bool>) -> Result<(), String> {
     bar::from_bar(&window)?;
+    if !open && finished.unwrap_or(false) {
+        bar::finish_start_room(&window, token);
+        return Ok(());
+    }
     let mut current = CURRENT.lock().unwrap_or_else(|e| e.into_inner());
     let Some(session) = current.as_mut().filter(|s| s.panel && s.opening.is_none() && s.token == token && s.label == window.label()) else { return Ok(()) };
     if open {

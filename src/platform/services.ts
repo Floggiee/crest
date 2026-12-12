@@ -1680,6 +1680,7 @@ export const taskbar = {
   panel: (open: string | null): Promise<void> => (isNative ? invoke("taskbar_panel", { open }) : Promise.resolve()),
   startPanel: (): Promise<void> => isNative ? invoke("taskbar_start_panel") : Promise.resolve(),
   shellPanel: (token: number, open: boolean, restore = false): Promise<void> => isNative ? invoke("taskbar_shell_panel", { token, open, restore }) : Promise.resolve(),
+  finishStartPanel: (token: number): Promise<void> => isNative ? invoke("taskbar_shell_panel", { token, open: false, finished: true }) : Promise.resolve(),
   onShellPanel(handler: (event: { token: number; open: boolean; focusSearch: boolean }) => void): () => void {
     if (!isNative) return () => {};
     const off = getCurrentWebviewWindow().listen<{ token: number; open: boolean; focusSearch: boolean }>("taskbar://shell", (e) => handler(e.payload));

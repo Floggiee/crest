@@ -11,7 +11,7 @@ import { launcher } from "../../platform/services";
 import { settings, updateSettings } from "../../settings/store";
 import { Button, Empty, Skeleton, TextField } from "../../ui/controls";
 import { t } from "../../i18n";
-import { aiKey, launcherCell, searchApps, toggleFavorite, type Favorite } from "./apps";
+import { aiKey, LAUNCHER_GRID, launcherCell, searchApps, toggleFavorite, type Favorite } from "./apps";
 import { AppIcon } from "./AppIcon";
 import { slotStatus, type SlotStatus } from "./shortcuts";
 import { addAppFromFile, hotkeysResting, launchError, launcherApps, loadApps, shortcutResult, showLaunchError, useIcons } from "./store";
@@ -28,7 +28,7 @@ const PICKER_LIMIT = 60;
  * detected AI apps first; a click pins or unpins. An app without one comes from its file: "Add from file", or
  * dropped on the open Launcher in the notch (`appDrop`).
  */
-export function LauncherView({ onLaunch }: { onLaunch?: () => void } = {}) {
+export function LauncherView({ onLaunch, gridHeight }: { onLaunch?: () => void; gridHeight?: number } = {}) {
   const { launcher: l, tools } = settings.use();
   // Alt+N works only while the tool is on in the notch (store.ts syncShortcuts); the bar's panel opens the Launcher either way.
   const keys = l.hotkeys && tools.some((x) => x.id === "launcher" && x.enabled);
@@ -92,7 +92,7 @@ export function LauncherView({ onLaunch }: { onLaunch?: () => void } = {}) {
   return (
     <>
       {actions}
-      <Grid favorites={favorites} status={slotStatus(favorites, keys, shortcuts)} onAdd={() => setPicking(true)} onLaunch={onLaunch} />
+      <Grid favorites={favorites} status={slotStatus(favorites, keys, shortcuts)} onAdd={() => setPicking(true)} onLaunch={onLaunch} gridHeight={gridHeight} />
     </>
   );
 }
@@ -130,11 +130,12 @@ function Footer() {
 
 export const HOTKEY_HINT = "Solange an, fehlen diese Tasten anderen Apps wie VS Code, JetBrains oder Office.";
 
-function Grid({ favorites, status, onAdd, onLaunch }: { favorites: Favorite[]; status: SlotStatus[]; onAdd: () => void; onLaunch?: () => void }) {
+function Grid({ favorites, status, onAdd, onLaunch, gridHeight }: { favorites: Favorite[]; status: SlotStatus[]; onAdd: () => void; onLaunch?: () => void; gridHeight?: number }) {
   const icons = useIcons(favorites.map((f) => f.id));
   // The icon size and the names, from Settings, Tools, Launcher (#87).
   const { iconSize, names } = settings.use().launcher;
   const cell = launcherCell(iconSize, names);
+  const tileSize = { width: cell.width, height: gridHeight === undefined ? undefined : cell.height };
 
   /** An app already open comes forward; Shift or the middle button starts a new copy, as on Windows' taskbar (#64). */
   const start = (f: Favorite, fresh: boolean) => {
@@ -143,8 +144,8 @@ function Grid({ favorites, status, onAdd, onLaunch }: { favorites: Favorite[]; s
   };
 
   return (
-    <div className="flex h-full flex-col px-4 pt-1 pb-2">
-      <div className="flex min-h-0 flex-1 flex-wrap content-start gap-1 overflow-y-auto [scrollbar-width:none]">
+    <div className="flex h-full flex-col" style={{ paddingInline: LAUNCHER_GRID.inset, paddingTop: LAUNCHER_GRID.top, paddingBottom: LAUNCHER_GRID.bottom }}>
+      <div className="flex min-h-0 flex-1 flex-wrap content-start overflow-y-auto [scrollbar-width:none]" style={{ gap: LAUNCHER_GRID.gap, maxHeight: gridHeight }}>
         {favorites.map((f, i) => (
           <motion.button
             key={f.id}
@@ -155,7 +156,7 @@ function Grid({ favorites, status, onAdd, onLaunch }: { favorites: Favorite[]; s
             title={f.name}
             aria-label={names ? undefined : f.name}
             className="pressable flex flex-col items-center gap-1 rounded-[12px] px-1 pt-2 pb-1.5 hover:bg-fill-2"
-            style={{ width: cell.width }}
+            style={tileSize}
             initial={{ opacity: 0, transform: "translateY(4px)" }}
             animate={{ opacity: 1, transform: "translateY(0px)" }}
             transition={{ ...content.enter, delay: 0.03 * i }}
@@ -170,7 +171,7 @@ function Grid({ favorites, status, onAdd, onLaunch }: { favorites: Favorite[]; s
           aria-label={t("Apps hinzufügen")}
           title={t("Apps hinzufügen")}
           className="pressable flex flex-col items-center gap-1 rounded-[12px] px-1 pt-2 pb-1.5 text-label-3 hover:bg-fill-2 hover:text-label-2"
-          style={{ width: cell.width }}
+          style={tileSize}
         >
           <span className="flex items-center justify-center rounded-[9px] border border-dashed border-current" style={{ width: cell.icon, height: cell.icon }}>
             <Plus size={14} weight="bold" />
@@ -178,7 +179,7 @@ function Grid({ favorites, status, onAdd, onLaunch }: { favorites: Favorite[]; s
           {names && <span className="text-caption">{t("Hinzufügen")}</span>}
         </button>
       </div>
-      <Footer />
+      <div className="shrink-0"><Footer /></div>
     </div>
   );
 }

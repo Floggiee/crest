@@ -2,7 +2,7 @@
 // the bar lands. Pure, so they can be tested without the app around them.
 
 import { DOCK_HEIGHT, HEADER_HEIGHT } from "../../notch/geometry.ts";
-import { launcherCell, type LauncherIconSize } from "../launcher/apps.ts";
+import { LAUNCHER_GRID, launcherCell, type LauncherIconSize } from "../launcher/apps.ts";
 import type { Size } from "../window/panelSize.ts";
 import type { SysId } from "./model.ts";
 
@@ -198,29 +198,69 @@ export const fitPanel = (size: { w: number; h: number }, room: { w: number; h: n
   h: Math.floor(Math.min(size.h, room.h / zoom)),
 });
 
-const SHELL_SEARCH_HEIGHT = 96;
+export const SHELL_HOME = { padding: 12, rowGap: 8, columnGap: 12, searchHeight: 52 } as const;
+const SHELL_HEADER = HEADER_HEIGHT + 4;
+type LauncherGrid = { count: number; iconSize: LauncherIconSize; names: boolean; offer: boolean };
 
-/** Grow Start for Launcher rows only from space left after its usual layout fits. */
+function startGrid(width: number, grid: LauncherGrid | null) {
+  if (!grid?.count) return null;
+  const { inset, top, bottom, gap, maxStartRows, footer, offer } = LAUNCHER_GRID;
+  const cell = launcherCell(grid.iconSize, grid.names);
+  const columns = Math.max(1, Math.floor((width - 2 * inset + gap) / (cell.width + gap)));
+  const rows = Math.min(maxStartRows, Math.ceil((grid.count + 1) / columns));
+  const chrome = SHELL_HEADER + top + bottom + (grid.offer ? offer : footer);
+  const fullHeight = rows * (cell.height + gap) - gap;
+  return { chrome, rows, fullHeight, pitch: cell.height + gap, gap };
+}
+
+/** Grow the stacked Start panel first. When space is tight, give Launcher its full rows before Overview. */
 export function fitShellPanel(
   overview: Size,
   launcher: Size,
-  grid: { count: number; iconSize: LauncherIconSize; names: boolean; footer: number } | null,
+  grid: LauncherGrid | null,
   room: Size,
   zoom: number,
-): { size: Size; launcherHeight: number } {
-  const base = { w: Math.max(overview.w, launcher.w), h: overview.h + launcher.h + SHELL_SEARCH_HEIGHT };
-  const size = fitPanel(base, room, zoom);
-  if (!grid?.count || size.h < base.h) return { size, launcherHeight: launcher.h };
+  pickerHeight?: number,
+) {
+  const { padding, rowGap, columnGap, searchHeight } = SHELL_HOME;
+  const maxWidth = Math.max(0, Math.floor(room.w / zoom));
+  const maxHeight = Math.max(0, Math.floor(room.h / zoom));
+  const stackedWidth = Math.min(maxWidth, Math.max(overview.w, launcher.w));
+  const stackedChrome = 2 * padding + 2 * rowGap + searchHeight;
+  const stackedGrid = startGrid(stackedWidth, grid);
+  const stackedLauncher = stackedGrid ? stackedGrid.chrome + stackedGrid.fullHeight : launcher.h;
+  const splitWidth = overview.w + columnGap + launcher.w;
+  const columns = splitWidth <= maxWidth && stackedChrome + overview.h + stackedLauncher > maxHeight
+    ? { overview: overview.w, launcher: launcher.w }
+    : null;
+  const chrome = columns ? stackedChrome - rowGap : stackedChrome;
+  const available = Math.max(0, maxHeight - chrome);
+  const gridFit = columns ? startGrid(launcher.w, grid) : stackedGrid;
+  const gridPreferred = gridFit ? gridFit.chrome + gridFit.fullHeight : launcher.h;
+  const preferred = pickerHeight ?? Math.max(launcher.h, gridPreferred);
 
-  const cell = launcherCell(grid.iconSize, grid.names);
-  // LauncherView uses 16 px on either side and gaps of 4 px. The last tile adds apps.
-  const columns = Math.max(1, Math.floor((size.w - 32 + 4) / (cell.width + 4)));
-  const rows = Math.min(4, Math.ceil((grid.count + 1) / columns));
-  // A row has 14 px of padding, two 4 px gaps, a 16 px shortcut badge, and an optional 14 px name.
-  const tileHeight = cell.icon + 38 + (grid.names ? 14 : 0);
-  const preferred = HEADER_HEIGHT + 4 + 12 + grid.footer + rows * tileHeight + (rows - 1) * 4;
-  const extra = Math.max(0, Math.min(preferred - launcher.h, Math.floor(room.h / zoom) - base.h));
-  return { size: { w: size.w, h: size.h + extra }, launcherHeight: launcher.h + extra };
+  // On a narrow display, keep Overview's title and room to scroll its controls. The launcher can use the rest.
+  const normalOverviewMinimum = SHELL_HEADER + 44;
+  const overviewWithFullGrid = available - gridPreferred;
+  const overviewMinimum = columns ? 0 : Math.min(overview.h, normalOverviewMinimum,
+    gridFit && pickerHeight === undefined && overviewWithFullGrid >= SHELL_HEADER + 20 ? overviewWithFullGrid : normalOverviewMinimum);
+  const launcherRoom = Math.max(0, available - overviewMinimum);
+  let launcherHeight = Math.min(launcherRoom, pickerHeight !== undefined || columns ? preferred
+    : Math.max(gridPreferred, Math.min(preferred, available - overview.h)));
+
+  let gridHeight: number | undefined;
+  if (pickerHeight === undefined && gridFit) {
+    const body = Math.max(0, launcherHeight - gridFit.chrome);
+    const rows = Math.min(gridFit.rows, Math.floor((body + gridFit.gap) / gridFit.pitch));
+    gridHeight = rows > 0 ? rows * gridFit.pitch - gridFit.gap : body;
+    if (rows > 0 && rows < gridFit.rows) launcherHeight = gridFit.chrome + gridHeight;
+  }
+  const overviewHeight = Math.min(overview.h, columns ? available : Math.max(0, available - launcherHeight));
+  const bodyHeight = columns ? Math.max(overviewHeight, launcherHeight) : overviewHeight + launcherHeight;
+  return {
+    size: { w: columns ? splitWidth : stackedWidth, h: Math.min(maxHeight, chrome + bodyHeight) },
+    columns, overviewHeight, launcherHeight, gridHeight,
+  };
 }
 
 /** The clock's Calendar half at 100 %: the Calendar's own panel (its notch size, 560 x 340, less the tool bar), as the month needs all of it. */
