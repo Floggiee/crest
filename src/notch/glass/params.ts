@@ -2,7 +2,7 @@
 
 import { PADDING } from "../geometry.ts";
 import type { Edge } from "../edge.ts";
-import type { GlassZone as Zone } from "../../platform/native";
+import type { GlassEdge, GlassZone as Zone } from "../../platform/native";
 import { parseColor } from "../../features/themes/color.ts";
 
 /** band: the rim that bends (the panel's padding, so no content sits on it but a floating panel's header, under its round top); lod: blur levels at scale 1 (lodFor); hair: the outline's strength. */
@@ -168,8 +168,13 @@ export function parseTint(text: string | undefined): [number, number, number, nu
   return c && [c.r / 255, c.g / 255, c.b / 255, c.a];
 }
 
-/** What comes with a live frame (capture/glass_live.rs LiveMeta): its session and number in it, the zone inside the window, the window. */
-export interface LiveMeta { kind: "glass-live"; gen: number; seq: number; x: number; y: number; w: number; h: number; ww: number; wh: number }
+/** A live frame's session, sequence, zone and window dimensions in physical pixels. A taskbar zone counts from its edge. */
+export interface LiveMeta { kind: "glass-live"; gen: number; seq: number; x: number; y: number; w: number; h: number; ww: number; wh: number; edge?: GlassEdge }
+
+/** Convert between viewport coordinates and a distance from the taskbar edge, in physical pixels. */
+export function glassEdgeZone(zone: Zone, height: number, edge: GlassEdge): Zone {
+  return edge === "bottom" ? { ...zone, y: height - zone.y - zone.h } : zone;
+}
 
 /** What Rust sends next to a buffer of `byteLength` bytes, checked at the border: `kind`, whole `ids`, an area inside the window that the bytes hold. */
 function frameOk(meta: unknown, byteLength: number, kind: string, ids: string[]): boolean {
@@ -187,7 +192,9 @@ export function metaOk(meta: unknown, byteLength: number): meta is SnapshotMeta 
 
 /** A live frame (capture/glass_live.rs), checked at the border. */
 export function liveMetaOk(meta: unknown, byteLength: number): meta is LiveMeta {
-  return frameOk(meta, byteLength, "glass-live", ["gen", "seq"]);
+  if (!frameOk(meta, byteLength, "glass-live", ["gen", "seq"])) return false;
+  const { edge } = meta as LiveMeta;
+  return edge === undefined || edge === "top" || edge === "bottom";
 }
 
 /** Whether a buffer is the copy being waited for: well formed, for the latest request, and of the window at its size now (`windowPx`). */
@@ -197,11 +204,13 @@ export function takes(state: { seq: number; pending: boolean }, meta: unknown, w
 
 /**
  * Whether a live frame is drawn: well formed, while a zone is wanted, of a session not older than `floor`, newer than `last`, of the
- * window at its size now. `floor` lets a new session's first frame through before the answer to its start (live.ts).
+ * window at its size now. A crop anchored to the bar's edge only needs to fit the new height. `floor` lets the first frame
+ * through before the answer to its start (live.ts).
  */
-export function liveAccepts(s: { want: boolean; floor: number; last: { gen: number; seq: number } }, meta: unknown, windowPx: readonly [number, number], byteLength: number): meta is LiveMeta {
+export function liveAccepts(s: { want: boolean; floor: number; last: { gen: number; seq: number }; edge?: GlassEdge }, meta: unknown, windowPx: readonly [number, number], byteLength: number): meta is LiveMeta {
   return s.want && liveMetaOk(meta, byteLength) && meta.gen >= s.floor && (meta.gen > s.last.gen || (meta.gen === s.last.gen && meta.seq > s.last.seq)) &&
-    Math.abs(meta.ww - windowPx[0]) <= 2 && Math.abs(meta.wh - windowPx[1]) <= 2;
+    meta.edge === s.edge && Math.abs(meta.ww - windowPx[0]) <= 2 &&
+    (meta.edge ? meta.y + meta.h <= windowPx[1] + 2 : Math.abs(meta.wh - windowPx[1]) <= 2);
 }
 
 /**

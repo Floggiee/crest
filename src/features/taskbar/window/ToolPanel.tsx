@@ -6,12 +6,11 @@ import { createStore } from "../../../lib/store";
 import { HEADER_HEIGHT } from "../../../notch/geometry";
 import { SlotScope, ToolScope, activeTool, headerSlot } from "../../../notch/header";
 import { sizeExtra, sizeOverride } from "../../../notch/size";
-import { taskbar } from "../../../platform/services";
 import { settings } from "../../../settings/store";
 import { ResizeHandles, useToolSize } from "../../window/panel";
 import { CLOCK_CALENDAR, fitShellPanel, TOOL_FALLBACK, toolPanelSize } from "../panelModel";
 import type { Size } from "../../window/panelSize";
-import { closePanel, panel } from "../panel";
+import { closePanel } from "../panel";
 import { LauncherView } from "../../launcher/LauncherView";
 import { SearchPanel } from "./SearchPanel";
 import { useBarEdge } from "./barEdge";
@@ -134,13 +133,8 @@ export function useShellPanelSections(load: boolean, room: Size, zoom: number) {
   return { overview, launcher, overviewNaturalHeight: overviewHeight, ...layout };
 }
 
-export function ShellPanel({ sections, focusSearch, token }: { sections: NonNullable<ReturnType<typeof useShellPanelSections>>; focusSearch: boolean; token: number }) {
+export function ShellPanel({ sections, focusSearch }: { sections: NonNullable<ReturnType<typeof useShellPanelSections>>; focusSearch: boolean }) {
   const { overview, launcher, overviewHeight, overviewNaturalHeight, launcherHeight, gridHeight, columns } = sections;
-  useEffect(() => () => {
-    const current = panel.get()?.content;
-    // Strict Mode also runs effect cleanup while the menu is still mounted.
-    if (token && !(current?.kind === "shell" && current.token === token)) void taskbar.finishStartPanel(token).catch(() => {});
-  }, [token]);
   return (
     <SearchPanel autoFocus={focusSearch} home={{
       columns,

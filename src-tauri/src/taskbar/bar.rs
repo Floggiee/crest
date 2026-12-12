@@ -17,14 +17,15 @@
 //!
 //! Async on purpose: creating a window from a sync command deadlocks on Windows.
 
-use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, WebviewWindow, WebviewWindowBuilder, WindowEvent};
-use windows::Win32::Foundation::RECT;
-use windows::Win32::UI::WindowsAndMessaging::{SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER};
+use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::Graphics::Gdi::{MonitorFromWindow, MONITOR_DEFAULTTONEAREST};
+use windows::Win32::UI::HiDpi::GetDpiForWindow;
+use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
 
 use super::explorer::{self, Mode};
 use crate::display;
@@ -44,8 +45,8 @@ const WINDOW_BAND: f64 = MAX_HEIGHT + 2.0 * GAP;
 const ROOM: f64 = 560.0;
 /// Keep the far edge clear while the Start panel uses more of the work area, CSS px.
 const START_MARGIN: f64 = 32.0;
-/// The Start token for each expanded bar, held through its panel's exit animation.
-static START_ROOMS: Mutex<BTreeMap<String, usize>> = Mutex::new(BTreeMap::new());
+/// Size the shared WebView for Start before it opens. Moving a bottom bar during a resize can briefly show its old frame higher up.
+static START_ENABLED: AtomicBool = AtomicBool::new(false);
 /// How long `take_down` waits for a window to go: 300 steps of 10 ms, 3 s in all.
 const GONE_STEP: Duration = Duration::from_millis(10);
 const GONE_STEPS: usize = 300;
@@ -110,6 +111,30 @@ pub(crate) fn top() -> bool {
     TOP.load(Ordering::SeqCst)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct GlassPlacement {
+    monitor: isize,
+    dpi: u32,
+    top: bool,
+    left: i32,
+    edge: i32,
+    width: i32,
+}
+
+fn glass_placement(rect: RECT, top: bool, monitor: isize, dpi: u32) -> GlassPlacement {
+    GlassPlacement { monitor, dpi, top, left: rect.left, edge: if top { rect.top } else { rect.bottom }, width: rect.right - rect.left }
+}
+
+fn read_glass_placement(hwnd: isize) -> Option<GlassPlacement> {
+    let hwnd = HWND(hwnd as _);
+    let mut rect = RECT::default();
+    unsafe {
+        GetWindowRect(hwnd, &mut rect).ok()?;
+        let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST).0 as isize;
+        Some(glass_placement(rect, top(), monitor, GetDpiForWindow(hwnd)))
+    }
+}
+
 /// A work area's top and height (the notch's CSS px) with the bar's band taken off the edge it stands on.
 pub(crate) fn band_off(top: bool, (work_top, height): (f64, f64), band: f64) -> (f64, f64) {
     (if top { work_top + band } else { work_top }, height - band)
@@ -137,7 +162,7 @@ fn strip(height: f64, docked: bool, keep_clear: bool, band_gap: Option<f64>) -> 
 /// calls it on every step. One call at a time (`APPLYING`), and the notch sends the next only once this one has returned
 /// (store.ts), so they run in their order.
 #[tauri::command]
-pub async fn taskbar_apply(enabled: bool, height: f64, docked: Option<bool>, edge: Option<String>, keep_clear: Option<bool>, band_gap: Option<f64>, app: AppHandle) -> Result<(), String> {
+pub async fn taskbar_apply(enabled: bool, height: f64, docked: Option<bool>, edge: Option<String>, keep_clear: Option<bool>, band_gap: Option<f64>, start_enabled: Option<bool>, app: AppHandle) -> Result<(), String> {
     // To the end of the call, which never awaits.
     let _applying = APPLYING.lock().unwrap_or_else(|e| e.into_inner());
     if !enabled {
@@ -154,6 +179,7 @@ pub async fn taskbar_apply(enabled: bool, height: f64, docked: Option<bool>, edg
         super::stop();
         return Ok(());
     }
+    START_ENABLED.store(start_enabled.unwrap_or(false), Ordering::SeqCst);
     ENABLED.store(true, Ordering::SeqCst);
     let top = edge.as_deref() == Some("top");
     let moved = TOP.swap(top, Ordering::SeqCst) != top;
@@ -237,10 +263,11 @@ pub(super) fn build(app: &AppHandle, label: &str, on_destroyed: impl Fn() + Send
     // other windows are.
     crate::capture::exclude_if_capturing(app);
     let (handle, label) = (app.clone(), label.to_owned());
+    let hwnd = window.hwnd().ok().map_or(0, |hwnd| hwnd.0 as isize);
+    let glass = Mutex::new(read_glass_placement(hwnd));
     window.on_window_event(move |event| match event {
         WindowEvent::Destroyed => {
             on_destroyed();
-            START_ROOMS.lock().unwrap_or_else(|e| e.into_inner()).remove(&label);
             forget_slid(&label);
             super::preview::clear(&label);
             crate::capture::glass_live::forget(&handle, &label);
@@ -248,9 +275,16 @@ pub(super) fn build(app: &AppHandle, label: &str, on_destroyed: impl Fn() + Send
             // needed. The payload is `taskbar_panel`'s (panel.rs).
             let _ = handle.emit_to("notch", "bar://panel", serde_json::json!({ "label": label, "open": null }));
         }
-        // The thumbnails sit where the page's slots were: a move, a new size (the card's own observer does not see the window
-        // change) or a new scale gives the page nothing to send others.
-        WindowEvent::Moved(_) | WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => super::preview::clear(&label),
+        WindowEvent::Moved(_) | WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+            super::preview::clear(&label);
+            // Only a move of the capture edge, a scale change or a new monitor changes the glass placement.
+            if let Some(next) = read_glass_placement(hwnd) {
+                let prev = glass.lock().unwrap_or_else(|e| e.into_inner()).replace(next);
+                if prev != Some(next) {
+                    let _ = handle.emit_to(label.as_str(), "taskbar://glass-placement", ());
+                }
+            }
+        }
         _ => {}
     });
     Ok(window)
@@ -429,31 +463,9 @@ fn window_rect(window: &WebviewWindow, monitor: &tauri::Monitor) -> (i32, i32, u
     let area = monitor.work_area();
     let work = (area.position.x, area.position.y, area.size.width, area.size.height);
     let scale = monitor.scale_factor() * crate::text_scale::get();
-    let start = START_ROOMS.lock().unwrap_or_else(|e| e.into_inner()).contains_key(window.label());
+    let start = START_ENABLED.load(Ordering::SeqCst);
     let top = top();
     bar_rect(ground(work, super::reserve::strip(window.label()), top), scale, top, band_css(), start)
-}
-
-pub(super) fn expand_for_start(window: &WebviewWindow, token: usize) {
-    START_ROOMS.lock().unwrap_or_else(|e| e.into_inner()).insert(window.label().to_owned(), token);
-    resize_start_room(window);
-}
-
-pub(super) fn finish_start_room(window: &WebviewWindow, token: usize) {
-    let mut rooms = START_ROOMS.lock().unwrap_or_else(|e| e.into_inner());
-    if rooms.get(window.label()) != Some(&token) {
-        return;
-    }
-    rooms.remove(window.label());
-    drop(rooms);
-    resize_start_room(window);
-}
-
-fn resize_start_room(window: &WebviewWindow) {
-    let (Ok(Some(monitor)), Ok(hwnd)) = (window.current_monitor(), window.hwnd()) else { return };
-    let (x, y, w, h) = window_rect(window, &monitor);
-    // Resize and move together so the visible bar stays anchored on either edge. The Start handoff owns activation.
-    let _ = unsafe { SetWindowPos(hwnd, None, x, y, w as i32, h as i32, SWP_NOACTIVATE | SWP_NOZORDER) };
 }
 
 /// The work area has changed (the taskbar thread, mod.rs): the bars move now, and the notch reads the monitors again (an
@@ -694,6 +706,24 @@ mod tests {
         assert_eq!(bar_rect((0, 0, 1920, 1080), 1.0, true, WINDOW_BAND, true), (0, 0, 1920, 1048));
         assert_eq!(bar_rect((40, 10, 1707, 960), 1.25, false, WINDOW_BAND, true), (40, 50, 1707, 920));
         assert_eq!(bar_rect((40, 10, 1707, 960), 1.25, true, WINDOW_BAND, true), (40, 10, 1707, 920));
+    }
+
+    #[test]
+    fn start_resizing_keeps_capture_placement_but_real_moves_change_it() {
+        let screen = (-1920, -180, 1920, 1080);
+        for top in [true, false] {
+            let rect = |expanded| {
+                let (x, y, w, h) = bar_rect(screen, 1.0, top, WINDOW_BAND, expanded);
+                RECT { left: x, top: y, right: x + w as i32, bottom: y + h as i32 }
+            };
+            let ordinary = rect(false);
+            let original = glass_placement(ordinary, top, 1, 96);
+            assert_eq!(glass_placement(rect(true), top, 1, 96), original);
+            let shifted = RECT { top: ordinary.top + 10, bottom: ordinary.bottom + 10, ..ordinary };
+            assert_ne!(glass_placement(shifted, top, 1, 96), original);
+            assert_ne!(glass_placement(ordinary, top, 2, 96), original);
+            assert_ne!(glass_placement(ordinary, top, 1, 120), original);
+        }
     }
 
     #[test]

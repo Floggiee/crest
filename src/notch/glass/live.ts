@@ -5,7 +5,7 @@
 // bar is drawn as the taskbar's Liquid Glass + over a session around it (liveForDock).
 
 import { createStore } from "../../lib/store";
-import { glassLive, noWinApis, isNative, onGlassLiveStop, onSessionState, type GlassLiveSupport, type GlassZone } from "../../platform/native";
+import { glassLive, noWinApis, isNative, onGlassLiveStop, onSessionState, type GlassEdge, type GlassLiveSupport, type GlassZone } from "../../platform/native";
 import { settings } from "../../settings/store";
 import { viewZoom } from "../viewZoom";
 import { GLASS, LIVE_SETTLE_MS, liveAccepts, liveMetaOk, liveStep, liveZone, sameZone, zoneHolds, type LiveMeta, type LiveStep } from "./params";
@@ -24,11 +24,19 @@ let renderer: LiveRenderer | null = null;
 type Api = typeof glassLive;
 let api: Api | null = isNative ? glassLive : null;
 
+type Viewport = Pick<GlassZone, "w" | "h">;
+type CaptureView = Viewport & { anchor?: { edge: GlassEdge; dpr: number } };
+type Request = { zone: GlassZone | null; viewport?: CaptureView };
+const captureViewport = (): Viewport => ({ w: Math.round(innerWidth * devicePixelRatio), h: Math.round(innerHeight * devicePixelRatio) });
+const sameCaptureView = (a: CaptureView | undefined, b: CaptureView | undefined) => a?.w === b?.w &&
+  a?.anchor?.edge === b?.anchor?.edge && (a?.anchor ? a.anchor.dpr === b?.anchor?.dpr : a?.h === b?.h);
+
 // The exclusion wanted, the one Rust has (null: not known yet, as at load) and a refusal of it.
 let exclude = false, excluded: boolean | null = null, refused = false;
-// The zone wanted, the one running and a refusal that waits for something to change. A session started by the page before a reload may
-// still run, so `have` starts as one: the first step after the exclusion stops or replaces it.
-let want: GlassZone | null = null, have: GlassZone | null = { x: 0, y: 0, w: 0, h: 0 }, blocked = false;
+// Taskbar requests use the anchored region, which can stay the same as the viewport changes height. Keep the running
+// zone separately so an obsolete start can still be stopped, including one a page before the reload may have left behind.
+let want: Request = { zone: null }, started = want;
+let have: GlassZone | null = { x: 0, y: 0, w: 0, h: 0 }, blocked = false;
 // The newest gen seen, the oldest whose frames count, the newest Rust stopped on its own, the last frame drawn.
 let maxGen = 0, floor = 1, ended = 0, last = { gen: 0, seq: 0 };
 // A command in flight, a restart asked for meanwhile, a zone change waiting, a restart that waits for that change, a start sent in
@@ -61,20 +69,29 @@ export function liveForBar(on: boolean) {
 }
 
 /** The zone to run a session for: none while nothing can draw its frames (the canvas gone, its WebGL context lost). */
-const zone = () => (renderer ? want : null);
+const zone = () => (renderer ? want.zone : null);
+const viewportMatches = (viewport: Viewport) => {
+  const view = want.viewport;
+  return !view || (view.w === viewport.w && (view.anchor ? view.anchor.dpr === devicePixelRatio : view.h === viewport.h));
+};
 /** Between two askings whether the live glass can run, when Rust could not tell. */
 const SUPPORT_RETRY_MS = 5000;
 
 /** One command at a time: a start in flight never crosses a stop or the exclusion. */
 function pump() {
   if (busy || !api || !liveSupport.get()) return;
-  const step = liveStep({ exclude: exclude && !refused, excluded, want: zone(), have, blocked });
+  const desired = zone();
+  const running = desired && excluded && started !== want ? null : have;
+  const step = liveStep({ exclude: exclude && !refused, excluded, want: desired, have: running, blocked });
   if (!step) return;
-  busy = true;
   if (step.do === "start") {
+    // A native move can reach the page before or after a resize. Start only with bounds measured in the current viewport.
+    if (!viewportMatches(captureViewport())) return;
+    started = want;
     fresh = true;
     queueMicrotask(() => (fresh = false));
   }
+  busy = true;
   void run(api, step).finally(() => {
     busy = false;
     // A new session only for a zone still wanted; with none, the session just started must still be stopped. Nor without the
@@ -88,10 +105,10 @@ function pump() {
   });
 }
 
-/** No session runs and none starts until something changes; the closed shapes take their colour. */
+/** A failure blocks the request it belongs to. New geometry can still start a session. */
 function gone() {
   have = null;
-  blocked = true;
+  blocked = started === want;
   dropLive();
 }
 
@@ -110,7 +127,7 @@ async function run(call: Api, step: NonNullable<LiveStep>) {
   } else if (step.do === "start") {
     floor = maxGen + 1;
     // Whole: Rust reads no other, and the other windows adopt a hand edit as saved.
-    await call.start(step.zone, Math.round(settings.get().themes.glassFps)).then(
+    await call.start(step.zone, Math.round(settings.get().themes.glassFps), started.viewport?.anchor?.edge).then(
       (r) => {
         maxGen = Math.max(maxGen, r.gen);
         floor = Math.max(floor, r.gen);
@@ -138,13 +155,16 @@ async function run(call: Api, step: NonNullable<LiveStep>) {
   }
 }
 
-/** The zone the closed shape needs (params.ts liveNeed) or the open tool bar (dockNeed), or null: a session for it, moved once the shape has settled, or none. */
-export function wantLive(need: GlassZone | null) {
+/** Request a zone or stop capturing. The bounds and viewport are measured together, with the zone relative to the anchor if given. */
+export function wantLive(need: GlassZone | null, viewport?: CaptureView) {
   window.clearTimeout(settle);
   settle = 0;
-  const win = { w: Math.round(innerWidth * devicePixelRatio), h: Math.round(innerHeight * devicePixelRatio) };
-  const next = need && liveZone(need, want, Math.round(GLASS.zoneSlack * viewZoom() * devicePixelRatio), win);
-  if (sameZone(next, want)) {
+  const resized = !sameCaptureView(viewport, want.viewport);
+  const bounds = viewport ?? captureViewport();
+  const previous = !resized && want.zone && zoneHolds({ x: 0, y: 0, ...bounds }, want.zone) ? want.zone : null;
+  const fitted = need && liveZone(need, previous, Math.round(GLASS.zoneSlack * viewZoom() * devicePixelRatio), bounds);
+  const next = fitted && fitted.w > 0 && fitted.h > 0 ? fitted : null;
+  if (!resized && sameZone(next, want.zone)) {
     // The window moved while a zone change waited, and the change came to nothing.
     if (moved) restartLive();
     return;
@@ -152,19 +172,20 @@ export function wantLive(need: GlassZone | null) {
   const apply = () => {
     settle = 0;
     moved = false;
-    want = next;
+    want = { zone: next, viewport };
     blocked = false;
+    if (resized) dropLive();
     pump();
   };
   // A first session, a stop and a zone the shape has outgrown, at once: past the running zone the glass shows its veil alone. A
   // running one moves to a zone inside its own once nothing changed for LIVE_SETTLE_MS.
-  if (next && want && zoneHolds(want, next)) settle = window.setTimeout(apply, LIVE_SETTLE_MS);
+  if (next && previous && zoneHolds(previous, next)) settle = window.setTimeout(apply, LIVE_SETTLE_MS);
   else apply();
 }
 
 /** A new session for the zone wanted, whose first frame comes even on a still screen: the window moved, the texture was lost. */
 export function restartLive() {
-  if (!zone()) return;
+  if (!zone() || !viewportMatches(captureViewport())) return;
   // A zone change on its way opens a new session anyway.
   if (settle) return void (moved = true);
   moved = false;
@@ -175,6 +196,15 @@ export function restartLive() {
     blocked = false;
     pump();
   }
+}
+
+/** The taskbar's screen anchor moved. Any in-flight capture still belongs to the old position. */
+export function moveLive() {
+  if (!want.zone) return;
+  want = { ...want };
+  blocked = false;
+  dropLive();
+  pump();
 }
 
 /** The live copy goes from the texture; the closed shapes take their colour again. */
@@ -196,8 +226,10 @@ export function setLiveRenderer(r: LiveRenderer | null) {
 export function receiveLive(meta: unknown, data: ArrayBuffer) {
   if (!liveMetaOk(meta, data.byteLength)) return;
   maxGen = Math.max(maxGen, meta.gen);
-  const win = [Math.round(innerWidth * devicePixelRatio), Math.round(innerHeight * devicePixelRatio)] as const;
-  if (!renderer || !liveAccepts({ want: want !== null, floor, last }, meta, win, data.byteLength)) return;
+  const viewport = captureViewport();
+  const edge = want.viewport?.anchor?.edge;
+  if (!renderer || started !== want || !viewportMatches(viewport) ||
+      !liveAccepts({ want: want.zone !== null, floor, last, edge }, meta, [viewport.w, viewport.h], data.byteLength)) return;
   if (!renderer.uploadLive(meta, new Uint8Array(data, 0, meta.w * meta.h * 4))) return;
   last = { gen: meta.gen, seq: meta.seq };
   if (!liveFrame.get()) liveFrame.set(true);

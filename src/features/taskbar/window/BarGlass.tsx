@@ -2,17 +2,17 @@
 // with the closed notch's thin glass (Glass) or the widgets' (Liquid Glass +, glassPlusShader.ts), under the veil of the bar's surface.
 // Nothing runs at rest: the canvas draws for a frame from Rust, new props, a change of the glass's look or of the theme, never in a loop.
 
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { cancelFrame, frame, motion, useReducedMotion, type MotionStyle } from "motion/react";
 import { design } from "../../../design/design";
 import { createStore } from "../../../lib/store";
+import { isTaskbarWindow } from "../../../lib/windowKind";
 import { freeCopy, storeCopy, type Copy } from "../../../notch/glass/copy";
 import { dropLive, liveFrame, liveSupport, setLiveRenderer, wantLive } from "../../../notch/glass/live";
 import { contrastMore, reducedTransparency } from "../../../notch/glass/media";
-import { GLASS, lodFor, parseTint, textureMap } from "../../../notch/glass/params";
+import { GLASS, glassEdgeZone, lodFor, parseTint, textureMap, type LiveMeta } from "../../../notch/glass/params";
 import { DOWN_FS, program } from "../../../notch/glass/shader";
-import { viewMetrics } from "../../../notch/viewZoom";
-import type { GlassZone } from "../../../platform/native";
+import { isNative } from "../../../platform/native";
 import { status } from "../../../platform/services";
 import { settings } from "../../../settings/store";
 import { activeTheme, darkInk, forcedColors, useClosedInk } from "../../themes/store";
@@ -44,8 +44,10 @@ document.addEventListener("visibilitychange", () => pageShown.set(document.visib
 /** Energy saver is on (sysevents.rs): the glass stops, as all of it does. The notch keeps its own in the status alerts, which run only there. */
 const saver = createStore(false);
 status.onPower((p) => saver.set(p.saver === true));
+const anchored = isNative && isTaskbarWindow;
 
-interface Props { shape: BarShape; boxes: Box[]; radius: number; veil: number; dark: boolean; look: BarLook }
+export interface BarGlassGeometry { boxes: Box[]; width: number; height: number; dpr: number }
+interface Props { shape: BarShape; geometry: BarGlassGeometry; radius: number; veil: number; dark: boolean; look: BarLook }
 
 /**
  * The bar's surface (design 6.2, 6.3) for the shape's boxes (the bar, the capsule or the tiles): the CSS background to draw, the veil
@@ -61,8 +63,9 @@ interface Props { shape: BarShape; boxes: Box[]; radius: number; veil: number; d
 export const demoClearest = createStore<number | null>(null);
 
 export function useBarSurface(
-  boxes: Box[],
+  geometry: BarGlassGeometry,
   slid: boolean,
+  edge: BarEdge,
 ): { look: BarLook; background: string; plain: string; ink: Record<string, string> | undefined; radius: number; panel: PanelSurface | undefined; glass: Props | null } {
   const { taskbar, themes, behavior } = settings.use();
   const { shape, surface, transparency, glass, height } = taskbar;
@@ -72,7 +75,7 @@ export function useBarSurface(
   const lessTransparency = reducedTransparency.use(), moreContrast = contrastMore.use(), forced = forcedColors.use();
   const reduced = lessTransparency || moreContrast || forced;
   const page = pageShown.use(), bar = barShown.use(), saving = saver.use(), live = liveFrame.use();
-  const { dpr } = viewMetrics.use();
+  const { boxes, width, height: viewHeight, dpr } = geometry;
   const appDesign = design.use();
   const look = barLook(taskbar, supported, appDesign);
   // Liquid Glass +: the closed notch's ink whatever the theme and the background, white content as on the widgets, over the glass and over its fallback veil.
@@ -83,20 +86,23 @@ export function useBarSurface(
   if (floor !== null) veils.clearest = Math.min(veils.clearest, floor);
   const veil = barVeil({ transparency, glass: glass && supported, reduced, ...veils });
   const on = glass && supported && !reduced && page && bar && !slid && !saving;
-  const need = on ? barNeed(boxes, dpr) : null;
+  const need = on ? barNeed(boxes, dpr, anchored && edge === "bottom" ? viewHeight : undefined) : null;
   const needKey = JSON.stringify(need);
-  useEffect(() => wantLive(need), [needKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pixelWidth = Math.round(width * dpr), pixelHeight = Math.round(viewHeight * dpr);
+  useLayoutEffect(() => wantLive(need, {
+    w: pixelWidth, h: pixelHeight, anchor: anchored ? { edge, dpr } : undefined,
+  }), [needKey, pixelWidth, pixelHeight, edge, dpr]); // eslint-disable-line react-hooks/exhaustive-deps
   const color = surface === "notch" ? "var(--notch-closed)" : "var(--color-notch)";
   const plain = `color-mix(in srgb, ${color} ${veil * 100}%, transparent)`;
   return {
     look,
-    background: on && live ? "transparent" : plain,
+    background: need && live ? "transparent" : plain,
     plain,
     ink,
     radius,
     // One device px inside the panel's zoom (Crest's Scale); no white ring over forced colours' own.
     panel: look === "plus" ? { ink, rim: (!forced && plusPanelRim(themes.glassRim, 1 / (dpr * (behavior.scale / 100)))) || undefined } : undefined,
-    glass: on && boxes.length ? { shape, boxes, radius, veil, dark, look } : null,
+    glass: need ? { shape, geometry, radius, veil, dark, look } : null,
   };
 }
 
@@ -108,7 +114,6 @@ export function BarGlass({ style, ...props }: Props & { style?: MotionStyle }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const reduced = useReducedMotion() === true;
   const edge = useBarEdge();
-  const { dpr } = viewMetrics.use();
   // Read by the drawing, which runs outside React.
   const now = useRef({ ...props, reduced, edge });
   now.current = { ...props, reduced, edge };
@@ -123,10 +128,11 @@ export function BarGlass({ style, ...props }: Props & { style?: MotionStyle }) {
       g.stop();
     };
   }, [props.look === "plus"]);
-  const { shape, boxes, radius, veil, dark, look } = props;
+  const { shape, geometry, radius, veil, dark, look } = props;
   // A new look's first paint finds no copy and clears, so the old look's last frame goes at once.
-  useLayoutEffect(() => redraw.current(), [shape, boxes, radius, veil, dark, reduced, dpr, look, edge]);
-  return <motion.canvas ref={canvas} aria-hidden width={1} height={1} className="pointer-events-none absolute left-0" style={style} />;
+  useLayoutEffect(() => redraw.current(), [shape, geometry, radius, veil, dark, reduced, look, edge]);
+  const pin = anchored ? edge === "top" ? "top-0" : "bottom-0" : "";
+  return <motion.canvas ref={canvas} aria-hidden width={1} height={1} className={`pointer-events-none absolute left-0 ${pin}`} style={style} />;
 }
 
 type Tint = NonNullable<ReturnType<typeof parseTint>>;
@@ -165,25 +171,30 @@ function startBarGlass(canvas: HTMLCanvasElement, now: { current: Props & { redu
       tokens = tint && rim ? { tint, rim } : null;
       stale = false;
     }
-    const { shape, boxes, radius, veil, dark, reduced, look, edge } = now.current;
+    const { shape, geometry: { boxes, width, height, dpr }, radius, veil, dark, reduced, look, edge } = now.current;
     const plus = look === "plus";
     const drawn = plus ? plusShapes(shape, boxes, edge) : { rects: glassShapes(shape, boxes, edge).rects, dock: 0 };
     const shapes = drawn.rects.slice(0, MAX_RECTS);
     // No shapes (every box zero-sized) would put the top at Infinity.
     if (!shapes.length) return clear();
     // Sized here, when the shapes change: never per frame.
-    const dpr = devicePixelRatio, { top, h } = glassArea(edge, shapes, innerHeight, GLASS.zoneMargin);
-    const pw = Math.round(innerWidth * dpr), ph = Math.max(1, Math.round(h * dpr));
+    const { top, h } = glassArea(edge, shapes, height, GLASS.zoneMargin);
+    const pw = Math.round(width * dpr), ph = Math.max(1, Math.round(h * dpr));
     // The shapes are in the page's px; the canvas sits in its container, which starts at 0 in the bar's window and lower in the browser
     // demo, where the bar is a layer along the bottom of the notch's page (src/dev/demoBar.tsx).
-    const at = top - (canvas.offsetParent?.getBoundingClientRect().top ?? 0);
-    if (canvas.width !== pw || canvas.height !== ph || canvas.style.top !== `${at}px`) {
-      canvas.width = pw;
-      canvas.height = ph;
-      Object.assign(canvas.style, { top: `${at}px`, width: `${innerWidth}px`, height: `${h}px` });
+    if (!anchored) {
+      const cssTop = `${top - (canvas.offsetParent?.getBoundingClientRect().top ?? 0)}px`;
+      if (canvas.style.top !== cssTop) canvas.style.top = cssTop;
+    }
+    if (canvas.width !== pw) canvas.width = pw;
+    if (canvas.height !== ph) canvas.height = ph;
+    const cssWidth = `${width}px`, cssHeight = `${h}px`;
+    if (canvas.style.width !== cssWidth || canvas.style.height !== cssHeight) {
+      Object.assign(canvas.style, { width: cssWidth, height: cssHeight });
     }
     if (!copy.meta || !tokens) return clear();
-    const { u, p } = gpu.main, map = textureMap({ left: 0, top }, 1, dpr, copy.meta), sliders = settings.get().themes;
+    const zone = anchored ? glassEdgeZone(copy.meta, height * dpr, edge) : copy.meta;
+    const { u, p } = gpu.main, map = textureMap({ left: 0, top }, 1, dpr, zone), sliders = settings.get().themes;
     rects.fill(0);
     shapes.forEach((r, i) => rects.set([r.x, r.y - top, r.w, r.h], i * 4));
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -234,7 +245,7 @@ function startBarGlass(canvas: HTMLCanvasElement, now: { current: Props & { redu
     }
   };
 
-  const uploadLive = (m: GlassZone, bytes: Uint8Array) => {
+  const uploadLive = (m: LiveMeta, bytes: Uint8Array) => {
     if (!gpu || gl.isContextLost() || Math.max(m.w, m.h) > maxSize) return false;
     storeCopy(gl, gpu, copy, m, bytes);
     frame.render(draw);

@@ -96,7 +96,7 @@ pub struct Support {
     reason: Option<&'static str>,
 }
 
-/// A session started: its gen and the zone as kept inside the window and its monitor, px in the window.
+/// A session started: its gen and the zone as kept inside the window and its monitor, in the requested coordinates.
 #[derive(Serialize)]
 pub struct Started {
     gen: u32,
@@ -106,8 +106,24 @@ pub struct Started {
     h: i32,
 }
 
+#[derive(Clone, Copy, serde::Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum GlassEdge {
+    Top,
+    Bottom,
+}
+
+/// Between page coordinates and the crop's distance from the edge. For a bottom bar the window can grow up without
+/// changing that distance or the part of the monitor being captured.
+fn edge_zone(zone: Rect, height: i32, edge: Option<GlassEdge>) -> Rect {
+    match edge {
+        Some(GlassEdge::Bottom) => Rect { y: height.saturating_sub(zone.y.saturating_add(zone.h)), ..zone },
+        _ => zone,
+    }
+}
+
 /// What the page gets with each frame (`sharedbufferreceived`): the session, the frame's number in it, the zone inside the
-/// window and the window, px. BGRA rows of `w * 4` bytes.
+/// window and the window, px. For an anchored taskbar the zone is relative to its edge. BGRA rows of `w * 4` bytes.
 #[derive(Serialize)]
 struct LiveMeta {
     kind: &'static str,
@@ -119,6 +135,8 @@ struct LiveMeta {
     h: i32,
     ww: i32,
     wh: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    edge: Option<GlassEdge>,
 }
 
 #[tauri::command]
@@ -143,16 +161,17 @@ pub async fn glass_live_exclude(on: bool, app: AppHandle, window: WebviewWindow)
     tauri::async_runtime::spawn_blocking(move || switch(&app, &label, HWND(hwnd as _), on)).await.unwrap_or(Err("failed")).map_err(String::from)
 }
 
-/// The live copy of `zone` (px inside the calling window, as in backdrop.rs), in a new session that replaces that window's
+/// The live copy of `zone` (physical px, from the calling window's top or the taskbar's `edge`), replacing that window's
 /// other one: also the way to change the zone, since at a still screen only a new session sends a frame. Resolves with its gen
 /// and the zone as kept; the frames follow, the first one possibly before this answer. `fps` is the rate set in Settings, 10 to
 /// 30 (`interval`); none is 10. Rejects with a short code (`refusal`, then `begin`).
 #[tauri::command]
-pub async fn glass_live_start(zone: Rect, fps: Option<u32>, app: AppHandle, window: WebviewWindow) -> Result<Started, String> {
+pub async fn glass_live_start(zone: Rect, fps: Option<u32>, edge: Option<GlassEdge>, app: AppHandle, window: WebviewWindow) -> Result<Started, String> {
     let hwnd = own(&app, &window)?;
     let support = support(&window).await;
     let every = interval(fps);
-    tauri::async_runtime::spawn_blocking(move || begin(&app, &window, hwnd, zone, every, support)).await.unwrap_or(Err("failed")).map_err(String::from)
+    let edge = edge.filter(|_| window.label() != "notch");
+    tauri::async_runtime::spawn_blocking(move || begin(&app, &window, hwnd, zone, every, edge, support)).await.unwrap_or(Err("failed")).map_err(String::from)
 }
 
 /// Stops the calling window's live copy, if it runs; the window stays out of captures while the switch is on.
@@ -333,7 +352,7 @@ fn clip(zone: Rect, window: Rect, monitor: Rect) -> Option<(Rect, Rect, SizeInt3
     Some((Rect { x: on.x - window.x, y: on.y - window.y, ..on }, there, SizeInt32 { Width: there.right(), Height: there.bottom() }))
 }
 
-fn begin(app: &AppHandle, window: &WebviewWindow, hwnd: isize, zone: Rect, every: i64, support: Option<&'static str>) -> Result<Started, &'static str> {
+fn begin(app: &AppHandle, window: &WebviewWindow, hwnd: isize, zone: Rect, every: i64, edge: Option<GlassEdge>, support: Option<&'static str>) -> Result<Started, &'static str> {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let _ = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -358,7 +377,7 @@ fn begin(app: &AppHandle, window: &WebviewWindow, hwnd: isize, zone: Rect, every
         return Err(why);
     }
     let (win, monitor, handle) = backdrop::placement(HWND(hwnd as _)).ok_or("no-window")?;
-    let (at, zone, size) = clip(zone, win, monitor).ok_or("no-window")?;
+    let (at, zone, size) = clip(edge_zone(zone, win.h, edge), win, monitor).ok_or("no-window")?;
     if let Some(why) = support {
         return Err(why);
     }
@@ -367,7 +386,8 @@ fn begin(app: &AppHandle, window: &WebviewWindow, hwnd: isize, zone: Rect, every
     }
     let gen = GEN.fetch_add(1, Ordering::SeqCst).wrapping_add(1);
     let alive = Arc::new(AtomicBool::new(true));
-    let sink = to_page(window.clone(), alive.clone(), gen, at, win);
+    let at = edge_zone(at, win.h, edge);
+    let sink = to_page(window.clone(), alive.clone(), gen, at, win, edge);
     let session = open(handle, zone, size, every, gen, alive, sink, halt_later(app.clone(), gen))?;
     // The window may have moved to a monitor on another GPU. Read back, as the frame handler may have made the device again.
     let luid = lock(&session.frames).gpu.luid;
@@ -635,10 +655,10 @@ fn halt_later(app: AppHandle, gen: u32) -> Fault {
 }
 
 /// Frames for the page, posted from the main thread.
-fn to_page(window: WebviewWindow, alive: Arc<AtomicBool>, gen: u32, at: Rect, win: Rect) -> Sink {
+fn to_page(window: WebviewWindow, alive: Arc<AtomicBool>, gen: u32, at: Rect, win: Rect, edge: Option<GlassEdge>) -> Sink {
     let waiting = Arc::new(Waiting::default());
     Box::new(move |seq, pixels| {
-        let meta = LiveMeta { kind: "glass-live", gen, seq, x: at.x, y: at.y, w: at.w, h: at.h, ww: win.w, wh: win.h };
+        let meta = LiveMeta { kind: "glass-live", gen, seq, x: at.x, y: at.y, w: at.w, h: at.h, ww: win.w, wh: win.h, edge };
         let Ok(meta) = serde_json::to_string(&meta) else { return };
         if !waiting.put((pixels, meta)) {
             return;
@@ -898,6 +918,23 @@ mod tests {
     }
 
     #[test]
+    fn an_edge_relative_crop_samples_the_same_monitor_pixels_through_start_resizes() {
+        let monitor = Rect { x: -1920, y: -180, w: 1920, h: 1080 };
+        let zone = Rect { x: 700, y: 7, w: 520, h: 64 };
+        for (edge, anchor) in [(GlassEdge::Top, monitor.y), (GlassEdge::Bottom, monitor.bottom())] {
+            let place = |height| {
+                let y = if matches!(edge, GlassEdge::Bottom) { anchor - height } else { anchor };
+                let win = Rect { y, h: height, ..monitor };
+                let local = edge_zone(zone, height, Some(edge));
+                let (at, on_monitor, _) = clip(local, win, monitor).unwrap();
+                assert_eq!(edge_zone(at, height, Some(edge)), zone);
+                on_monitor
+            };
+            assert_eq!(place(632), place(1048));
+        }
+    }
+
+    #[test]
     fn only_a_changed_zone_counts_and_the_first_always() {
         // Two rows of 2 px (8 bytes) in a mapping 12 bytes apart: 4 bytes of padding after the first row.
         let mut mapped = vec![1u8; 20];
@@ -980,9 +1017,11 @@ mod tests {
 
     #[test]
     fn meta_and_answers_as_the_page_reads_them() {
-        let meta = LiveMeta { kind: "glass-live", gen: 3, seq: 41, x: 470, y: 0, w: 600, h: 120, ww: 1520, wh: 1120 };
+        let meta = LiveMeta { kind: "glass-live", gen: 3, seq: 41, x: 470, y: 0, w: 600, h: 120, ww: 1520, wh: 1120, edge: None };
         let sent = r#"{"kind":"glass-live","gen":3,"seq":41,"x":470,"y":0,"w":600,"h":120,"ww":1520,"wh":1120}"#;
         assert_eq!(serde_json::to_string(&meta).unwrap(), sent);
+        let anchored = LiveMeta { edge: Some(GlassEdge::Bottom), ..meta };
+        assert_eq!(serde_json::to_value(anchored).unwrap()["edge"], "bottom");
         assert_eq!(serde_json::to_string(&Started { gen: 3, x: 470, y: 0, w: 600, h: 120 }).unwrap(), r#"{"gen":3,"x":470,"y":0,"w":600,"h":120}"#);
         let yes = Support { supported: true, reason: None };
         assert_eq!(serde_json::to_string(&yes).unwrap(), r#"{"supported":true,"reason":null}"#);

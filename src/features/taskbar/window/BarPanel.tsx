@@ -347,7 +347,7 @@ function Panel({
                   exit={{ opacity: 0, transition: content.exit }}
                 >
                   {shell && open.content.kind === "shell" ? (
-                    <ShellPanel sections={shell} focusSearch={open.content.focusSearch} token={open.content.token} />
+                    <ShellPanel sections={shell} focusSearch={open.content.focusSearch} />
                   ) : open.content.kind === "input" ? (
                     <InputPanel key={open.content.keyboard ? "keyboard-input" : "input"} keyboard={open.content.keyboard} />
                   ) : open.content.kind === "tray" ? (

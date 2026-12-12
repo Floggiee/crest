@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type Dispatch, type DragEvent, type MouseEventHandler, type RefObject, type SetStateAction } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type DragEvent, type MouseEventHandler, type RefObject } from "react";
 import { AnimatePresence, motion, useMotionValue, useReducedMotion } from "motion/react";
 import { DotsThree, SquaresFour } from "../../../ui/iconset";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
@@ -7,6 +7,7 @@ import { springs } from "../../../design/motion";
 import { t } from "../../../i18n";
 import { partInfo } from "../../../notch/row/partInfo";
 import type { PartId } from "../../../notch/row/parts";
+import { viewMetrics } from "../../../notch/viewZoom";
 import { isNative } from "../../../platform/native";
 import { BarRest } from "./BarRest";
 import { postFiles } from "../../../platform/drop";
@@ -42,7 +43,7 @@ import { splitTray } from "../trayModel";
 import { hasWidgetMenu, isSys, isTool, isWidget, shownZones, sysOf, sysPrimaryOnly, toolOf, trashable, weatherWanted, widgetPanel, widgetScale, widgetTool } from "../widgets";
 import { toolInfo } from "../toolInfo";
 import { useHue } from "../../themes/hues";
-import { BarGlass, useBarSurface } from "./BarGlass";
+import { BarGlass, useBarSurface, type BarGlassGeometry } from "./BarGlass";
 import { Capsule } from "./Capsule";
 import { AppsPanel, FolderIcon } from "./AppsPanel";
 import { AppMenu, BarMenu, CrestMenu, FolderMenu, GroupMenu, MoveMenu, RecycleMenu, WindowList, WindowMenu, closeWindows, type HitRect } from "./BarMenu";
@@ -191,8 +192,6 @@ export function TaskbarWindow() {
       ),
     [],
   );
-  // The shape's boxes, for its glass: new ones only when they change, so a hover does not draw the glass again.
-  const [boxes, setBoxes] = useState<Box[]>([]);
   const reduced = useReducedMotion() === true;
   // Once the window lets the pointer through, the page sees no pointerleave: Rust says when the pointer left the bar.
   useEffect(
@@ -326,7 +325,7 @@ export function TaskbarWindow() {
   // The tiles' boxes move without the bar resizing when a button comes or goes, or the icons change size (a tile is size + 16 wide).
   // An open menu or panel holds the bar up, and so does an app asking for attention.
   const layout = `${laid.map((b) => b.key)}|${JSON.stringify(zones)}|${size}|${trayVisible.map((i) => i.key)}|${fit.mode}:${fit.visible}:${fit.trayBack}:${fit.hide}|${glyphs}`;
-  const { down, place: placeMenuZone, placePreview } = useHitZone(bar, shape, edge, gap, setBoxes, layout, {
+  const { down, place: placeMenuZone, placePreview, glassGeometry } = useHitZone(bar, shape, edge, gap, layout, {
     open: menu !== null || open !== null || preview !== null || focusIn,
     attention: buttons.some((b) => indicator(b, active, flashing) === "attention"),
     dragging,
@@ -350,7 +349,7 @@ export function TaskbarWindow() {
   // Whether the shape has finished fading out: until then, under Slide and fade, the glass stays to fade with it.
   const [faded, setFaded] = useState(false);
   // Slid off the screen, the bar runs no glass, as when it hides.
-  const look = useBarSurface(boxes, down && (!fadeHide || faded));
+  const look = useBarSurface(glassGeometry, down && (!fadeHide || faded), edge);
   const appDesign = design.use();
   // The shape slides out of its still box by its height and the gap at the edge, off the screen (useAutoHide).
   const slide = {
@@ -1383,12 +1382,12 @@ function useHitZone(
   shape: BarShape,
   edge: BarEdge,
   gap: number,
-  setBoxes: Dispatch<SetStateAction<Box[]>>,
   layout: string,
   hold: { open: boolean; attention: boolean; dragging: boolean },
 ) {
   const on = settings.use().taskbar.autoHide;
   const [band, setBand] = useState<Rect | null>(null);
+  const [glassGeometry, setGlassGeometry] = useState<BarGlassGeometry>(() => ({ boxes: [], ...viewMetrics.get() }));
   // A drag keeps the bar up.
   const { down, aside } = useAutoHide({ band, open: hold.open || hold.dragging, attention: hold.attention });
   const menu = useRef<HitRect | null>(null);
@@ -1401,8 +1400,9 @@ function useHitZone(
   const report = useCallback(() => {
     const el = ref.current;
     if (!el || el.offsetWidth <= 0 || el.offsetHeight <= 0) return;
+    const { innerWidth: width, innerHeight: height, devicePixelRatio: dpr } = window;
     const rest = boxOf(el);
-    const box = gap > LOOK.gap ? rest : toEdge(edge, rest, window.innerHeight);
+    const box = gap > LOOK.gap ? rest : toEdge(edge, rest, height);
     setBand((b) => (b?.x === box.x && b.y === box.y && b.w === box.w && b.h === box.h ? b : box));
     // The sliding layer inside the still box: how far down it is now, which the tiles' boxes give back.
     const layer = el.firstElementChild;
@@ -1414,15 +1414,18 @@ function useHitZone(
     const groups = shape === "tiles" && layer ? [...layer.children].map((zone) => [...zone.querySelectorAll("[data-tile]")].map(tile)) : [[rest]];
     // A wide Capsule gap lets clicks through. Auto-hide still bridges it so the pointer can move up from the reveal strip.
     const surfaces = groupBoxes(groups);
-    const bands = gap > LOOK.gap && !now.current.on ? surfaces : hitBoxes(surfaces, window.innerHeight, edge);
+    const bands = gap > LOOK.gap && !now.current.on ? surfaces : hitBoxes(surfaces, height, edge);
     if (shape === "notch") {
       bands.push({ x: rest.x - NOTCH_EAR, y: edge === "top" ? rest.y : rest.y + rest.h - NOTCH_EAR, w: rest.w + 2 * NOTCH_EAR, h: NOTCH_EAR });
     }
-    const open = [...(menu.current ? [menu.current] : []), ...(preview.current ? [preview.current] : []), ...(drag.current ? [{ x: 0, y: 0, w: window.innerWidth, h: window.innerHeight }] : [])];
-    void taskbar.hitRects(hitZones({ bands, open, ...now.current, edge, width: window.innerWidth, height: window.innerHeight }));
-    const next = groups.flat();
-    setBoxes((b) => (JSON.stringify(b) === JSON.stringify(next) ? b : next));
-  }, [ref, shape, edge, gap, setBoxes]);
+    const open = [...(menu.current ? [menu.current] : []), ...(preview.current ? [preview.current] : []), ...(drag.current ? [{ x: 0, y: 0, w: width, h: height }] : [])];
+    void taskbar.hitRects(hitZones({ bands, open, ...now.current, edge, width, height }));
+    // Measure bounds and viewport together. A top bar's boxes can stay put while its viewport changes.
+    const boxes = groups.flat();
+    const glassHeight = isNative ? document.documentElement.getBoundingClientRect().height : height;
+    setGlassGeometry((g) => g.width === width && g.height === glassHeight && g.dpr === dpr && JSON.stringify(g.boxes) === JSON.stringify(boxes)
+      ? g : { boxes, width, height: glassHeight, dpr });
+  }, [ref, shape, edge, gap]);
   useLayoutEffect(report, [report, layout]);
   useEffect(() => {
     const el = ref.current;
@@ -1431,11 +1434,11 @@ function useHitZone(
     observer.observe(el);
     // A widget's tile changes width with what it shows (a temperature, a caption) inside a bar that keeps its size, moving its neighbours.
     if (shape === "tiles") el.querySelectorAll("[data-tile]").forEach((tile) => observer.observe(tile));
-    // Another monitor or scale can move the bar without resizing it.
-    window.addEventListener("resize", report);
+    // The viewport or DPI can change without resizing the bar element itself.
+    const offMetrics = viewMetrics.subscribe(report);
     return () => {
       observer.disconnect();
-      window.removeEventListener("resize", report);
+      offMetrics();
     };
   }, [ref, report, shape, layout]);
   // Down or up, the option on or off: other zones over the same still box.
@@ -1461,7 +1464,7 @@ function useHitZone(
     },
     [report],
   );
-  return { down, place, placePreview };
+  return { down, place, placePreview, glassGeometry };
 }
 
 /**

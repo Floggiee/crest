@@ -1,8 +1,9 @@
-import { changedSample, MOTION_STYLES, SAMPLE_MS, type MirrorMotion, type MirrorPicture, type MotionSamples, type MotionStyles } from "./protocol";
+import { changedSample, MOTION_STYLES, SAMPLE_MS, type MirrorMotion, type MirrorPicture, type MotionSamples, type MotionStyles } from "./protocol.ts";
 
 const PICTURE_MS = 250;
 const WIDGETS = "[data-mirror-widgets] *";
 const CYCLE = "data-mirror-cycle";
+const EMPTY: MotionStyles = ["", "", "", ""];
 let sequence = Math.floor(performance.timeOrigin * 1000);
 
 type Styled = HTMLElement | SVGElement;
@@ -78,8 +79,8 @@ export type MirrorTransport = {
   motion: (update: MirrorMotion) => Promise<void>;
 };
 
-/** Publishes while there is a settled source and at least one visible mirror. */
-export function publishMirror(el: Element, ids: WeakMap<Element, string>, nextId: () => string, settled: () => boolean, still: boolean, transport: MirrorTransport): () => void {
+/** Publishes the closed notch while at least one mirror is visible. */
+export function publishMirror(el: Element, ids: WeakMap<Element, string>, nextId: () => string, still: boolean, transport: MirrorTransport, paused: boolean) {
   let last: { key: string; revision: number; imageRevision: number; images: string[] } | null = null;
   let tracked = new Map<Styled, Tracked>(), sentMotion: MotionSamples = {};
   let dirtyPicture = true, retryPictureAt = 0;
@@ -89,7 +90,7 @@ export function publishMirror(el: Element, ids: WeakMap<Element, string>, nextId
 
   const take = async (): Promise<boolean> => {
     const hit = el.querySelector("[data-notch-hit]");
-    if (!settled() || !hit || el.querySelector("[data-open-panel]")) return false;
+    if (!hit || el.querySelector("[data-open-panel]")) return false;
     const next = picture(el, ids, nextId);
     tracked = next.tracked;
     const doc = document.documentElement;
@@ -98,7 +99,13 @@ export function publishMirror(el: Element, ids: WeakMap<Element, string>, nextId
     const key = JSON.stringify([theme, design, lang, dir, css, still, x, y, w, h, next.html]);
     const sameImages = last !== null && next.images.length === last.images.length
       && next.images.every((src, i) => src === last?.images[i]);
-    if (key === last?.key && sameImages) return true;
+    if (key === last?.key && sameImages) {
+      // Motion can change while the observers are disconnected and leave the markup identical.
+      for (const [node, { id, cycle }] of tracked) {
+        if (!cycle && changedSample(sentMotion[id], next.motion[id] ?? EMPTY)) dirtyMotion.add(node);
+      }
+      return true;
+    }
 
     const revision = ++sequence;
     const imageRevision = sameImages && last ? last.imageRevision : revision;
@@ -132,7 +139,7 @@ export function publishMirror(el: Element, ids: WeakMap<Element, string>, nextId
   const pictureDue = () => dirtyPicture ? Math.max(pictureAt + PICTURE_MS, retryPictureAt) : Infinity;
   const sampleDue = () => dirtyMotion.size && last ? sampleAt + SAMPLE_MS : Infinity;
   const schedule = () => {
-    if (!live || busy) return;
+    if (!live || paused || busy) return;
     const now = performance.now();
     const due = Math.max(now, Math.min(pictureDue(), sampleDue()));
     if (due >= scheduledAt) return;
@@ -144,6 +151,7 @@ export function publishMirror(el: Element, ids: WeakMap<Element, string>, nextId
   const flush = async () => {
     const now = performance.now();
     scheduledAt = Infinity;
+    if (!live || paused) return;
     busy = true;
     try {
       if (now >= pictureDue()) {
@@ -153,13 +161,12 @@ export function publishMirror(el: Element, ids: WeakMap<Element, string>, nextId
         if (taken) pictureAt = now;
         else retryPictureAt = now + SAMPLE_MS;
       }
-      if (live && now >= sampleDue()) {
+      if (live && !paused && now >= sampleDue()) {
         sampleAt = now;
         await sample();
       }
     } catch {
-      // A later DOM change can publish again if the native window is still running.
-      dirtyPicture = false;
+      // Another DOM change or a resume can still publish after a transport failure.
     } finally {
       busy = false;
       schedule();
@@ -167,6 +174,7 @@ export function publishMirror(el: Element, ids: WeakMap<Element, string>, nextId
   };
 
   const observer = new MutationObserver((mutations) => {
+    if (!live || paused) return;
     const styles = new Set<Styled>();
     for (const mutation of mutations) {
       if (mutation.attributeName === "style" && styled(mutation.target)) styles.add(mutation.target);
@@ -179,16 +187,40 @@ export function publishMirror(el: Element, ids: WeakMap<Element, string>, nextId
     }
     schedule();
   });
-  observer.observe(el, { subtree: true, childList: true, characterData: true, attributes: true });
-  observer.observe(document.documentElement, { attributeFilter: ["style", "lang", "dir", "data-theme", "data-design"] });
-  const size = new ResizeObserver(() => { dirtyPicture = true; schedule(); });
-  const hit = el.querySelector("[data-notch-hit]");
-  if (hit) size.observe(hit);
-  schedule();
-  return () => {
-    live = false;
+  const size = new ResizeObserver(() => {
+    if (!live || paused) return;
+    dirtyPicture = true;
+    schedule();
+  });
+  const observe = () => {
+    observer.observe(el, { subtree: true, childList: true, characterData: true, attributes: true });
+    observer.observe(document.documentElement, { attributeFilter: ["style", "lang", "dir", "data-theme", "data-design"] });
+    const hit = el.querySelector("[data-notch-hit]");
+    if (hit) size.observe(hit);
+    schedule();
+  };
+  const disconnect = () => {
     observer.disconnect();
     size.disconnect();
     window.clearTimeout(timer);
+    scheduledAt = Infinity;
+  };
+  if (!paused) observe();
+  return {
+    setPaused(next: boolean) {
+      if (!live || next === paused) return;
+      paused = next;
+      if (paused) {
+        disconnect();
+        dirtyPicture = true;
+        dirtyMotion.clear();
+      } else {
+        observe();
+      }
+    },
+    stop() {
+      live = false;
+      disconnect();
+    },
   };
 }

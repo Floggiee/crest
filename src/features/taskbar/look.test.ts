@@ -147,6 +147,11 @@ test("the zone the bar's copy needs", () => {
   assert.deepEqual(liveZone(barNeed([{ x: 596, y: 600, w: 248, h: 44 }], 2)!, run, 48, win), run);
 });
 
+test("the bottom glass crop stays fixed across fractional viewport sizes", () => {
+  const crop = (bottom: number) => barNeed([{ x: 100, y: bottom - 48, w: 500, h: 44 }], 1.25, bottom);
+  assert.deepEqual(crop(631.796875), crop(1048.203125));
+});
+
 test("one box per group of tiles, empty groups dropped", () => {
   const a = { x: 10, y: 600, w: 40, h: 44 }, b = { x: 56, y: 600, w: 40, h: 44 }, c = { x: 900, y: 600, w: 40, h: 44 }, empty = { x: 0, y: 0, w: 0, h: 0 };
   assert.deepEqual(groupBoxes([[a, b], [], [c, empty]]), [{ x: 10, y: 600, w: 86, h: 44 }, c]);

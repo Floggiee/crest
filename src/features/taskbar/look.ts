@@ -153,12 +153,13 @@ export function glassArea(edge: BarEdge, shapes: Box[], height: number, margin: 
   return { top, h: height - top };
 }
 
-/** The zone the bar's live copy needs: the boxes' union with GLASS.zoneMargin around it, physical px at `dpr`, rounded outwards; null without boxes. */
-export function barNeed(boxes: Box[], dpr: number): GlassZone | null {
+/** The boxes' union with GLASS.zoneMargin around it, in physical px and rounded outwards. For a bottom anchor, `bottom` is the viewport height in CSS px. */
+export function barNeed(boxes: Box[], dpr: number, bottom?: number): GlassZone | null {
   const u = union(boxes);
   if (!u) return null;
-  const m = GLASS.zoneMargin, x = Math.floor((u.x - m) * dpr), y = Math.floor((u.y - m) * dpr);
-  return { x, y, w: Math.ceil((u.x + u.w + m) * dpr) - x, h: Math.ceil((u.y + u.h + m) * dpr) - y };
+  const top = bottom === undefined ? u.y : bottom - (u.y + u.h);
+  const m = GLASS.zoneMargin, x = Math.floor((u.x - m) * dpr), y = Math.floor((top - m) * dpr);
+  return { x, y, w: Math.ceil((u.x + u.w + m) * dpr) - x, h: Math.ceil((top + u.h + m) * dpr) - y };
 }
 
 function union(all: Box[]): Box | null {

@@ -6,8 +6,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
-import type { GlassZone } from "../../platform/native";
-import { LIVE_SETTLE_MS, type LiveMeta } from "./params.ts";
+import type { GlassEdge, GlassZone } from "../../platform/native";
+import { LIVE_SETTLE_MS, glassEdgeZone, textureMap, type LiveMeta } from "./params.ts";
 
 const LIVE = new URL("./live.ts", import.meta.url).href;
 registerHooks({
@@ -45,7 +45,7 @@ export const settings = { get: () => page.settings.get(), subscribe: (l: () => v
 export const glassLive: typeof import("../../platform/native").glassLive = {
   supported: async () => ({ supported: true, reason: null }),
   exclude: (on) => command("exclude", on),
-  start: (zone, fps) => command("start", zone, fps),
+  start: (zone, fps, edge) => command("start", zone, fps, edge),
   stop: () => command("stop"),
 };
 export function onGlassLiveStop(handler: typeof page.stopped) {
@@ -59,7 +59,7 @@ export function onSessionState(handler: typeof page.session) {
 
 // ---------- The fake Rust and the page ----------
 
-interface Call { name: "exclude" | "start" | "stop"; arg?: unknown; fps?: unknown; resolve(value?: unknown): void; reject(code: string): void }
+interface Call { name: "exclude" | "start" | "stop"; arg?: unknown; fps?: unknown; edge?: GlassEdge; resolve(value?: unknown): void; reject(code: string): void }
 interface Themes { glass: boolean; glassLive: boolean; glassFps?: number }
 const page = {
   settings: createStore<{ themes: Themes }>({ themes: { glass: true, glassLive: true } }),
@@ -70,10 +70,10 @@ const page = {
   stopped: (_: { gen: number; reason: string }) => {},
   session: (_: { locked: boolean; remote: boolean; asleep: boolean }) => {},
 };
-function command<T>(name: Call["name"], arg?: unknown, fps?: unknown): Promise<T> {
+function command<T>(name: Call["name"], arg?: unknown, fps?: unknown, edge?: GlassEdge): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     page.log.push(name === "exclude" ? `exclude ${arg}` : name);
-    page.calls.push({ name, arg, fps, resolve: resolve as Call["resolve"], reject });
+    page.calls.push({ name, arg, fps, edge, resolve: resolve as Call["resolve"], reject });
   });
 }
 
@@ -89,6 +89,7 @@ let pages = 0;
 /** A page just loaded with Glass and the switch as given: a new copy of live.ts, a glass layer that draws, Rust saying it can run. */
 async function load(themes: Themes = { glass: true, glassLive: true }, wants?: () => boolean) {
   Object.assign(page, { settings: createStore({ themes }), calls: [], log: [] });
+  Object.assign(globalThis, { innerWidth: 760, innerHeight: 532, devicePixelRatio: 2 });
   const live = (await import(`./live.ts?page=${++pages}`)) as typeof import("./live");
   const drawn: LiveMeta[] = [];
   const layer = { uploadLive: (meta: LiveMeta) => (drawn.push(meta), true), freeLive() {} };
@@ -110,8 +111,12 @@ async function load(themes: Themes = { glass: true, glassLive: true }, wants?: (
       take(name).reject(code);
       await flush();
     },
-    frame: (gen: number, seq: number, zone: GlassZone = ZONE) =>
-      live.receiveLive({ kind: "glass-live", gen, seq, ...zone, ww: 1520, wh: 1064 }, new ArrayBuffer(zone.w * zone.h * 4)),
+    frame: (gen: number, seq: number, zone: GlassZone = ZONE, view: { w: number; h: number; anchor?: { edge: GlassEdge } } = { w: 1520, h: 1064 }) =>
+      live.receiveLive({ kind: "glass-live", gen, seq, ...zone, ww: view.w, wh: view.h, edge: view.anchor?.edge }, new ArrayBuffer(zone.w * zone.h * 4)),
+    resize: (height: number) => {
+      Object.assign(globalThis, { innerHeight: height / devicePixelRatio });
+      return { w: 1520, h: height };
+    },
     /** Past the exclusion and the stop of the session a page before may have left. */
     async ready() {
       await answer("exclude");
@@ -239,6 +244,155 @@ test("a restart asked for during a start that is refused: a new start all the sa
   t.live.restartLive();
   await t.refuse("start", "transparency-off");
   assert.equal(last()?.name, "start");
+});
+
+test("closing Start replaces a bottom taskbar capture whose old zone is outside the smaller window", async () => {
+  const t = await load();
+  await t.ready();
+  const expanded = t.resize(1048);
+  const openZone = { x: 0, y: 984, w: 1520, h: 64 };
+  t.live.wantLive(openZone, expanded);
+  await t.answer("start", { gen: 3, ...openZone });
+  t.frame(3, 1, openZone, expanded);
+  assert.equal(t.live.liveFrame.get(), true);
+
+  // The native move can reach the page before WebView2 has measured the shorter viewport.
+  t.live.restartLive();
+  assert.deepEqual(last()?.arg, openZone);
+  const compact = t.resize(632);
+  const closedZone = { ...openZone, y: 568 };
+  t.live.wantLive(closedZone, compact);
+  assert.equal(page.calls.length, 1);
+  const showingFallback = !t.live.liveFrame.get();
+  await t.refuse("start", "no-window");
+  assert.deepEqual(last()?.arg, closedZone);
+  assert.equal(showingFallback, true);
+  await t.answer("start", { gen: 5, ...closedZone });
+  t.frame(5, 1, closedZone, compact);
+  assert.equal(t.live.liveFrame.get(), true);
+  assert.equal(page.calls.length, 0);
+});
+
+test("a top taskbar starts a new capture for the same zone when Start resizes its window", async () => {
+  const t = await load();
+  await t.ready();
+  const compact = t.resize(632);
+  const zone = { x: 0, y: 0, w: 1520, h: 64 };
+  t.live.wantLive(zone, compact);
+  await t.answer("start", { gen: 3, ...zone });
+  t.frame(3, 1, zone, compact);
+
+  const expanded = t.resize(1048);
+  // The resize has reached the viewport but the taskbar has yet to report its bounds.
+  t.live.restartLive();
+  assert.equal(page.calls.length, 0);
+  t.live.wantLive(zone, expanded);
+  assert.equal(t.live.liveFrame.get(), false);
+  assert.deepEqual(last()?.arg, zone);
+  t.frame(4, 1, zone, compact);
+  assert.equal(t.live.liveFrame.get(), false);
+  t.frame(5, 1, zone, expanded);
+  assert.equal(t.live.liveFrame.get(), true);
+  await t.answer("start", { gen: 5, ...zone });
+  assert.equal(page.calls.length, 0);
+});
+
+test("rapid Start resizes discard the intervening capture even when the window returns to its first size", async () => {
+  const t = await load();
+  await t.ready();
+  const compact = t.resize(632);
+  const zone = { x: 0, y: 0, w: 1520, h: 64 };
+  t.live.wantLive(zone, compact);
+  await t.answer("start", { gen: 3, ...zone });
+  t.frame(3, 1, zone, compact);
+
+  t.live.wantLive(zone, t.resize(1048));
+  t.live.wantLive(zone, t.resize(632));
+  // A stale request can reach Rust after the window has already returned to its original size.
+  t.frame(4, 1, zone, compact);
+  assert.deepEqual(t.drawn.map((m) => m.gen), [3]);
+  await t.answer("start", { gen: 4, ...zone });
+  assert.deepEqual(last()?.arg, zone);
+  t.frame(4, 2, zone, compact);
+  assert.equal(t.live.liveFrame.get(), false);
+  t.frame(5, 1, zone, compact);
+  assert.equal(t.live.liveFrame.get(), true);
+  await t.answer("start", { gen: 5, ...zone });
+  assert.equal(page.calls.length, 0);
+
+  // Auto-hide while a new capture is starting: the result still needs to be stopped.
+  t.live.wantLive(zone, t.resize(1048));
+  t.live.wantLive(null, t.resize(632));
+  await t.answer("start", { gen: 6, ...zone });
+  await t.answer("stop");
+  assert.equal(page.calls.length, 0);
+});
+
+for (const edge of ["top", "bottom"] as const) {
+  test(`Start keeps the ${edge} taskbar's glass live in the same capture session`, async () => {
+    const t = await load();
+    await t.ready();
+    const crop = { x: 0, y: 0, w: 1520, h: 64 };
+    const view = (height: number) => ({ ...t.resize(height), anchor: { edge, dpr: 2 } });
+    const compact = view(632);
+    const local = glassEdgeZone(crop, compact.h, edge);
+    t.live.wantLive(crop, compact);
+    assert.deepEqual([last()?.arg, last()?.edge], [crop, edge]);
+    t.frame(3, 1, crop, compact);
+    await t.answer("start", { gen: 3, ...crop });
+    const original = textureMap({ left: 0, top: local.y / 2 }, 1, 2, local);
+
+    for (const [i, height] of [1048, 632, 1048, 632].entries()) {
+      const current = view(height);
+      const currentZone = glassEdgeZone(crop, height, edge);
+      t.live.wantLive(crop, current);
+      assert.equal(t.live.liveFrame.get(), true);
+      t.frame(3, 99, crop, { ...compact, anchor: { edge: edge === "top" ? "bottom" : "top" } });
+      t.frame(3, 2 + i, crop, compact);
+      assert.equal(t.drawn.at(-1)?.seq, 2 + i);
+      assert.deepEqual(textureMap({ left: 0, top: currentZone.y / 2 }, 1, 2, glassEdgeZone(t.drawn.at(-1)!, height, edge)), original);
+    }
+    assert.deepEqual(page.log, ["exclude true", "stop", "start"]);
+
+    t.live.wantLive(null, compact);
+    await t.answer("stop");
+    assert.equal(page.calls.length, 0);
+  });
+}
+
+test("a real taskbar move invalidates an in-flight capture even when the crop has not changed", async () => {
+  const t = await load();
+  await t.ready();
+  const viewport = { ...t.resize(632), anchor: { edge: "bottom", dpr: 2 } } as const;
+  const crop = { x: 0, y: 0, w: 1520, h: 64 };
+  t.live.wantLive(crop, viewport);
+  t.live.moveLive();
+  t.frame(3, 1, crop, viewport);
+  assert.equal(t.drawn.length, 0);
+  await t.answer("start", { gen: 3, ...crop });
+  assert.equal(last()?.name, "start");
+  t.frame(3, 2, crop, viewport);
+  t.frame(4, 1, crop, viewport);
+  assert.deepEqual(t.drawn.map((m) => m.gen), [4]);
+  await t.answer("start", { gen: 4, ...crop });
+  assert.equal(page.calls.length, 0);
+});
+
+test("a scale change replaces an anchored capture even when the physical window size is the same", async () => {
+  const t = await load();
+  await t.ready();
+  const viewport = { ...t.resize(632), anchor: { edge: "top", dpr: 2 } } as const;
+  const crop = { x: 0, y: 0, w: 1520, h: 64 };
+  t.live.wantLive(crop, viewport);
+  await t.answer("start", { gen: 3, ...crop });
+  t.frame(3, 1, crop, viewport);
+  Object.assign(globalThis, { innerWidth: 1520, innerHeight: 632, devicePixelRatio: 1 });
+  t.live.wantLive(crop, { ...viewport, anchor: { edge: "top", dpr: 1 } });
+  assert.equal(t.live.liveFrame.get(), false);
+  assert.deepEqual([last()?.arg, last()?.edge], [crop, "top"]);
+  await t.answer("start", { gen: 4, ...crop });
+  t.frame(4, 1, crop, viewport);
+  assert.equal(t.live.liveFrame.get(), true);
 });
 
 test("Rust ends a session before its start has answered: the answer counts as a refusal, and nothing is asked until something changes", async () => {

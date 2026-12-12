@@ -137,12 +137,14 @@ export function startTaskbar() {
     const bandGap = barBandGap(shape, capsuleGap);
     // Another shape keeps its room only when asked (#108).
     const clear = !docked && keepClear;
-    const key = `${enabled}|${height}|${docked}|${position}|${clear}|${bandGap}`;
+    const { taskbar: { startMenu }, behavior: { shellPanelEnabled, hotkeys } } = settings.get();
+    const startEnabled = startMenu === "crest" || (shellPanelEnabled && Boolean(hotkeys.shellPanel));
+    const key = `${enabled}|${height}|${docked}|${position}|${clear}|${bandGap}|${startEnabled}`;
     if (key !== last) {
       last = key;
       // One change at a time, in their order: Rust finishes each (an Off once its window is gone) before the next is sent, after a
       // failed one too.
-      const apply = () => taskbar.apply(enabled, height, docked, position, clear, bandGap);
+      const apply = () => taskbar.apply(enabled, height, docked, position, clear, bandGap, startEnabled);
       queue = queue.then(apply, apply);
     }
     // The notch off only while the bar is on (#137), after the bar's change so the bar is there first.

@@ -373,8 +373,7 @@ export function Notch() {
   useEffect(() => notchBusy.set(busy), [busy]);
   // "All monitors": the copies on the other monitors draw the closed notch as it is here.
   const rootRef = useRef<HTMLDivElement>(null);
-  const shapeMoving = useRef(false);
-  useMirror(rootRef, mirrors, status === "closed" && screenBehavior === "normal" && !windowHidden, shapeMoving, topValue);
+  const holdMirror = useMirror(rootRef, mirrors, status === "closed" && screenBehavior === "normal" && !windowHidden, topValue);
 
   // Click outside closes (in the browser the fake desktop, in Tauri the window blur).
   const hitRef = useRef<HTMLDivElement>(null);
@@ -675,7 +674,7 @@ export function Notch() {
       >
         <NotchShape
           geometry={shape}
-          moving={shapeMoving}
+          holdMirror={holdMirror}
           transition={transition}
           elevated={status === "open"}
           edge={edge}
@@ -698,7 +697,7 @@ export function Notch() {
                   : showRow && <CompactRow key="row" room={rowRoom(surface, scale, span)} scale={scale} covered={notice !== null} onWidth={setRowWidth} />}
               </AnimatePresence>
               {/* The notch's insets are the larger ones, so a notice fits either surface. */}
-              <AnimatePresence>{showNotices && <NoticeLayer key="notices" max={rowRoom("notch", scale, span)} scale={scale} onSize={setNoticeSize} urgentOnly={!showRow} breakAnyway={breakOut} mono={hud && hudGlass && liveAllowed} />}</AnimatePresence>
+              <AnimatePresence>{showNotices && <NoticeLayer key="notices" max={rowRoom("notch", scale, span)} scale={scale} onSize={setNoticeSize} urgentOnly={!showRow} breakAnyway={breakOut} mono={hud && hudGlass && liveAllowed} holdMirror={holdMirror} />}</AnimatePresence>
               {/* Closed, the dots are the row's last part; dimmed for focus there is no row, and under a notice the row is faded out, so they stand on their own (beside the notice, in the shape's inset). */}
               {(focus || (showRow && notice)) && status !== "open" && !line && (
                 <PrivacyDots centered={side} beside={!focus && notice ? (notice.width / 2 + (surface === "capsule" ? ROW.insetCapsule : ROW.insetNotch) / 2) / (exact ? scale : 1) : undefined} />

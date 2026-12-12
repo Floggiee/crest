@@ -5,7 +5,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import "../../../styles/global.css";
 import { settings } from "../../../settings/store";
 import { language, startLanguage } from "../../../i18n";
-import { receiveLive, restartLive, startGlassLive } from "../../../notch/glass/live";
+import { moveLive, receiveLive, startGlassLive } from "../../../notch/glass/live";
 import { isNative, onSharedBuffer, noWinApis } from "../../../platform/native";
 import { startThemes } from "../../themes/store";
 import { startCrashLog } from "../../window/store";
@@ -63,8 +63,7 @@ if (isNative && !noWinApis) {
   onSharedBuffer((meta, data) => {
     if ((meta as { kind?: unknown } | null)?.kind === "glass-live") receiveLive(meta, data);
   });
-  // The copy's zone is in the window, its capture in the monitor: the bar moved with the work area, a new session.
-  void getCurrentWindow().onMoved(restartLive);
+  void getCurrentWindow().listen("taskbar://glass-placement", moveLive);
 }
 
 /** Re-renders on a language change, as the notch's root does. */

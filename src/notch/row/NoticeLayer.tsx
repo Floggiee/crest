@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { AnimatePresence, motion, useIsPresent } from "motion/react";
 import { AlarmIcon, CheckCircle, FilmStrip, Pause, Play, Stop, Waveform, ArrowSquareOut, ImageSquare } from "../../ui/iconset";
 import { batteryWidth } from "../../ui/glyphModel";
 import { BatteryGlyph } from "../../ui/glyphs";
@@ -130,7 +130,7 @@ function useTrackCaption(on: boolean): string | null {
  * of those waits (`urgentOnly`: the others wait).
  * Drawn `scale` times its designed size like the row; `max` is the widest it gets at that size.
  */
-export function NoticeLayer({ max, scale, onSize, urgentOnly, breakAnyway = false, mono = false }: { max: number; scale: number; onSize: (content: { width: number; height: number; exact: boolean } | null) => void; urgentOnly: boolean; breakAnyway?: boolean; mono?: boolean }) {
+export function NoticeLayer({ max, scale, onSize, urgentOnly, breakAnyway = false, mono = false, holdMirror }: { max: number; scale: number; onSize: (content: { width: number; height: number; exact: boolean } | null) => void; urgentOnly: boolean; breakAnyway?: boolean; mono?: boolean; holdMirror: () => () => void }) {
   fontEpoch.use();
   const timerHover = useNoticeHover();
   const { closed, productivity } = settings.use();
@@ -345,20 +345,40 @@ export function NoticeLayer({ max, scale, onSize, urgentOnly, breakAnyway = fals
     <motion.div className="pointer-events-none absolute inset-0" exit={{ opacity: 0, transition: content.exit }}>
       <AnimatePresence>
         {kind && (
-          <motion.div
+          <NoticeTransition
             key={key}
+            holdMirror={holdMirror}
             className="absolute top-0 left-1/2 flex items-center justify-center"
             style={{ width, height, marginLeft: -width / 2, ...(exact && { transformOrigin: "50% 0" }) }}
             // A card waits for the notch to grow, then comes in from a little smaller with a soft overshoot; a status alert settles
             // in from a touch smaller and softer while the shape springs to its size.
-            initial={card ? { opacity: 0, transform: "scale(0.94)" } : exact ? { opacity: 0, transform: `scale(${0.96 * k})`, filter: "blur(2px)" } : { opacity: 0 }}
-            animate={card ? { opacity: 1, transform: "scale(1)", transition: cardIn } : exact ? { opacity: 1, transform: `scale(${k})`, filter: "blur(0px)", transition: content.enter } : { opacity: 1, transition: content.enter }}
-            exit={{ opacity: 0, transition: content.exit }}
+            variants={{
+              start: card ? { opacity: 0, transform: "scale(0.94)" } : exact ? { opacity: 0, transform: `scale(${0.96 * k})`, filter: "blur(2px)" } : { opacity: 0 },
+              enter: card ? { opacity: 1, transform: "scale(1)", transition: cardIn } : exact ? { opacity: 1, transform: `scale(${k})`, filter: "blur(0px)", transition: content.enter } : { opacity: 1, transition: content.enter },
+              leave: { opacity: 0, transition: content.exit },
+            }}
           >
             {body}
-          </motion.div>
+          </NoticeTransition>
         )}
       </AnimatePresence>
     </motion.div>
   );
+}
+
+/** Entering and leaving cards hold independently, including while a new notification replaces one. */
+function NoticeTransition({ holdMirror, ...props }: ComponentProps<typeof motion.div> & { holdMirror: () => () => void }) {
+  const present = useIsPresent();
+  const release = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    const done = holdMirror();
+    release.current = done;
+    return () => {
+      release.current = null;
+      done();
+    };
+  }, [holdMirror, present]);
+  return <motion.div {...props} initial="start" animate="enter" exit="leave" onAnimationComplete={(phase) => {
+    if (phase === (present ? "enter" : "leave")) release.current?.();
+  }} />;
 }

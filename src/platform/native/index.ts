@@ -234,12 +234,13 @@ export function glassBackdrop(seq: number): Promise<void> {
 export interface GlassLiveSupport { supported: boolean; reason: string | null }
 /** An area of the notch window in whole physical px, the space of the glass's copies (src/notch/glass/params.ts). */
 export interface GlassZone { x: number; y: number; w: number; h: number }
+export type GlassEdge = "top" | "bottom";
 
 /** The live glass's commands (capture/glass_live.rs, src/notch/glass/live.ts); each rejects with a short code. */
 export const glassLive = {
   supported: (): Promise<GlassLiveSupport> => invoke("glass_live_supported"),
   exclude: (on: boolean): Promise<void> => invoke("glass_live_exclude", { on }),
-  start: (zone: GlassZone, fps?: number): Promise<GlassZone & { gen: number }> => invoke("glass_live_start", { zone, fps }),
+  start: (zone: GlassZone, fps?: number, edge?: GlassEdge): Promise<GlassZone & { gen: number }> => invoke("glass_live_start", { zone, fps, edge }),
   stop: (): Promise<void> => invoke("glass_live_stop"),
 };
 
