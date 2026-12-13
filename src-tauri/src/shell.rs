@@ -169,7 +169,7 @@ pub async fn hotkeys_apply(config: HotkeyConfig, app: AppHandle, state: State<'_
     let (mut open, mut hide, mut resize, mut find, mut mic, mut search, mut todo_done) = (None, None, Vec::new(), None, None, None, None);
     let (mut shell_panel, mut reveal_shell) = (None, None);
     #[cfg(windows)]
-    let tap = crate::taskbar::win_tap::configure(&app, config.shell_panel == "Win", config.input_switcher);
+    let tap = crate::taskbar::win_tap::configure(config.shell_panel == "Win", config.input_switcher);
     #[cfg(not(windows))]
     let tap = false;
     let mut status = HotkeyStatus {
@@ -325,32 +325,19 @@ pub fn on_shortcut(app: &AppHandle, shortcut: &Shortcut, event: ShortcutEvent) {
     } else if todo_done {
         // Completes the bar's current Next to-do objective in the notch window without unhiding or opening anything.
         let _ = app.emit_to("notch", "notch://todo-done", ());
-    } else if shell_panel {
-        open_tool(app, "start", None);
-    } else if reveal_shell {
+    } else if shell_panel || reveal_shell {
         #[cfg(windows)]
-        crate::taskbar::summon::trigger(app);
+        crate::taskbar::summon::trigger(app, shell_panel);
     } else if let Some(tool) = tool {
-        open_tool(app, &tool, None);
-    }
-}
-
-/// The same reveal and focus path for every tool shortcut.
-pub(crate) fn open_tool(app: &AppHandle, tool: &str, from: Option<&str>) {
-    #[cfg(windows)]
-    if let Some(notch) = app.get_webview_window("notch") {
-        // Showing a hidden webview can activate it before the page asks for focus.
-        crate::remember_foreground(&notch);
-        if tool == "start" {
-            if let Ok(hwnd) = notch.hwnd() {
-                crate::taskbar::summon::start_bar(app, hwnd.0 as isize, from);
+        #[cfg(all(windows, debug_assertions))]
+        if tool == "launcher" {
+            if let Some(hwnd) = app.get_webview_window("notch").and_then(|window| window.hwnd().ok()) {
+                crate::taskbar::summon::trace_launcher_open(hwnd);
             }
         }
+        display::unhide(app);
+        let _ = app.emit("notch://tool", tool);
     }
-    #[cfg(not(windows))]
-    let _ = from;
-    display::unhide(app);
-    let _ = app.emit_to("notch", "notch://tool", tool);
 }
 
 /// Tray "Open": bring Crest back if hidden, then open (on `tab`).
@@ -361,13 +348,8 @@ pub fn open(app: &AppHandle, tab: Option<&str>) {
 
 /// Opens the notch from another window (on `tab`), as the tray does.
 #[tauri::command]
-pub fn notch_open(tab: Option<String>, toggle: Option<bool>, window: tauri::WebviewWindow) {
-    let app = window.app_handle();
-    if let Some(tool) = tab.as_deref().filter(|_| toggle.unwrap_or(false)) {
-        open_tool(app, tool, Some(window.label()));
-    } else {
-        open(app, tab.as_deref());
-    }
+pub fn notch_open(tab: Option<String>, app: AppHandle) {
+    open(&app, tab.as_deref());
 }
 
 /// A second launch of Crest brings back a Crest hidden with the shortcut and opens the settings window. The notch does

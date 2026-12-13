@@ -1,7 +1,6 @@
 /** All tool IDs in default order. Must match `src/notch/tabs.ts`. */
 export const TOOL_IDS = [
   "overview",
-  "start",
   "media",
   "timer",
   "todos",

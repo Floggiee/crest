@@ -28,7 +28,7 @@ export const settingsWindow = {
     return () => void off.then((f) => f());
   },
   /** Opens the notch from another window, on a tool, as the tray does. */
-  notchOpen: (tab: string | null, toggle = false): Promise<void> => (isNative ? invoke("notch_open", { tab, toggle }) : Promise.resolve()),
+  notchOpen: (tab: string | null): Promise<void> => (isNative ? invoke("notch_open", { tab }) : Promise.resolve()),
   /** The theme's background ("#rrggbb"), which the next settings window opens in instead of black. */
   background: (color: string): Promise<void> => (isNative ? invoke("settings_window_background", { color }) : Promise.resolve()),
 };

@@ -121,12 +121,12 @@ fn on_physical_key(key: Key, down: bool) -> bool {
         } else {
             state.tap.pending.is_some() && signalled(&state.armed)
         };
-        state.tap.event(key, down, ready, modified)
+        state.tap.event(key, down, ready, 0, modified)
     });
     match action {
         Action::Pass => false,
         Action::Suppress => true,
-        Action::Summon => LISTENER.with_borrow(|slot| slot.as_ref().is_some_and(|state| unsafe {
+        Action::Summon(_) => LISTENER.with_borrow(|slot| slot.as_ref().is_some_and(|state| unsafe {
             let _ = AllowSetForegroundWindow(state.parent);
             SetEvent(handle(&state.signal)).is_ok()
         })),

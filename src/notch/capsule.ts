@@ -17,9 +17,9 @@ export function capsuleY(y: number, h: number, monitorH: number): number {
 }
 
 /** The top of the window: at the screen's top for the notch, the line and a bridged capsule (the strip up to the work area's top has to lie inside the window), else just above the capsule and kept inside the monitor (at 0 on a monitor shorter than the window). */
-export function windowYFor(style: Style, y: number, monitorH: number, workTop = 0, windowH: number = CAPSULE.windowH): number {
+export function windowYFor(style: Style, y: number, monitorH: number, workTop = 0): number {
   if (Number.isNaN(y) || hasBridge(style, y, workTop)) return 0;
-  return clamp(y - CAPSULE.panelLift, 0, Math.max(0, safe(monitorH) - windowH));
+  return clamp(y - CAPSULE.panelLift, 0, Math.max(0, safe(monitorH) - CAPSULE.windowH));
 }
 
 /** Whether the strip from the surface up to the screen edge senses the pointer: always for the notch and the line, for the capsule while it stays within bridgeMax of the work area's top. */
@@ -63,6 +63,6 @@ export function snapCapsule(x: number, y: number, w: number, h: number, monitorW
 }
 
 /** The panel's top inside the window: from the capsule's top, moved up as far as it takes to fit (0 for a panel taller than the window). */
-export function panelTop(capsuleTopInWindow: number, panelH: number, windowH: number = CAPSULE.windowH): number {
-  return clamp(Number.isFinite(capsuleTopInWindow) ? capsuleTopInWindow : 0, 0, Math.max(0, windowH - safe(panelH)));
+export function panelTop(capsuleTopInWindow: number, panelH: number): number {
+  return clamp(Number.isFinite(capsuleTopInWindow) ? capsuleTopInWindow : 0, 0, Math.max(0, CAPSULE.windowH - safe(panelH)));
 }

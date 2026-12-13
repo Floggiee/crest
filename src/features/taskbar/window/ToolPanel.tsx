@@ -1,20 +1,25 @@
-import { useEffect, useLayoutEffect } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { content } from "../../../design/motion";
 import { t } from "../../../i18n";
 import { createStore } from "../../../lib/store";
 import { HEADER_HEIGHT } from "../../../notch/geometry";
-import { ToolScope, activeTool, headerSlot } from "../../../notch/header";
-import { ToolSection } from "../../../notch/ToolSection";
-import { sizeOverride } from "../../../notch/size";
+import { SlotScope, ToolScope, activeTool, headerSlot } from "../../../notch/header";
+import { sizeExtra, sizeOverride } from "../../../notch/size";
 import { settings } from "../../../settings/store";
 import { ResizeHandles, useToolSize } from "../../window/panel";
-import { CLOCK_CALENDAR, TOOL_FALLBACK } from "../panelModel";
+import { CLOCK_CALENDAR, fitShellPanel, TOOL_FALLBACK, toolPanelSize } from "../panelModel";
+import type { Size } from "../../window/panelSize";
+import { closePanel } from "../panel";
+import { LauncherView } from "../../launcher/LauncherView";
+import { SearchPanel } from "./SearchPanel";
 import { useBarEdge } from "./barEdge";
 import { CoverBackdrop, coverBackdrop } from "../../now-playing/CoverBackdrop";
 import { inkTheme } from "../../themes/store";
+import { SEARCH_LINE_H } from "../../overview/SearchLine";
 
 type Tabs = typeof import("../../../notch/tabs");
+type NotchTab = import("../../../notch/tabs").NotchTab;
 
 /** The notch's tool registry once it has loaded, kept for the page's life. */
 const registry = createStore<Tabs | null>(null);
@@ -104,6 +109,50 @@ export function ToolPanel({ tool, resizable }: { tool: string; resizable?: boole
 
 /** The ids of the clock panel's two titles, which name it for screen readers. */
 export const CLOCK_TITLE_IDS = "bar-panel-notices-title bar-panel-calendar-title";
+const ShellOverview = lazy(() => import("../../overview/OverviewView").then(({ OverviewView }) => ({ default: OverviewView })));
+
+export function useShellPanelSections(load: boolean, room: Size, zoom: number) {
+  const tabs = useTabs(load);
+  const overview = tabs?.findTab("overview");
+  const launcher = tabs?.findTab("launcher");
+  const override = sizeOverride.use();
+  const extra = sizeExtra.use();
+  // The tabs' default sizes are derived from settings and can change while the panel is open.
+  const { launcher: { favorites, iconSize, names, hotkeys, hotkeyOffer }, productivity: { search } } = settings.use();
+  const overviewSize = useToolSize("overview", overview?.size ?? TOOL_FALLBACK);
+  const launcherSize = useToolSize("launcher", launcher?.size ?? { w: 520, h: 210 });
+  if (!load) return null;
+  const overviewNatural = toolPanelSize(override?.tabId === "overview" ? override : {
+    ...overviewSize, h: overviewSize.h + (extra?.tabId === "overview" ? extra.h : 0),
+  });
+  // Start already has its own search field, so its Overview omits the tool's search row.
+  const overviewHeight = overviewNatural.h - (overview && search !== "off" ? SEARCH_LINE_H : 0);
+  const pickerHeight = override?.tabId === "launcher" ? toolPanelSize(override).h : undefined;
+  const grid = { count: favorites?.length ?? 0, iconSize, names, offer: !hotkeys && hotkeyOffer };
+  const layout = fitShellPanel({ w: overviewSize.w, h: overviewHeight }, toolPanelSize(launcherSize), grid, room, zoom, pickerHeight);
+  return { overview, launcher, overviewNaturalHeight: overviewHeight, ...layout };
+}
+
+export function ShellPanel({ sections, focusSearch }: { sections: NonNullable<ReturnType<typeof useShellPanelSections>>; focusSearch: boolean }) {
+  const { overview, launcher, overviewHeight, overviewNaturalHeight, launcherHeight, gridHeight, columns } = sections;
+  return (
+    <SearchPanel autoFocus={focusSearch} home={{
+      columns,
+      overview: overview && (
+        <Half tab={overview} id="bar-panel-overview-title" height={overviewHeight} className="min-h-0 shrink-0"
+          scrolls={overviewHeight < overviewNaturalHeight} bodyMinHeight={overviewNaturalHeight - HEADER_HEIGHT - 4}>
+          <Suspense fallback={null}><ShellOverview showSearch={false} /></Suspense>
+        </Half>
+      ),
+      launcher: launcher && (
+        <Half tab={launcher} id="bar-panel-launcher-title" height={launcherHeight} className="min-h-0 shrink-0">
+          <LauncherView onLaunch={closePanel} gridHeight={gridHeight} />
+        </Half>
+      ),
+    }} />
+  );
+}
+
 /**
  * The main bar's clock's panel: Crest's Notices over its Calendar, the order Windows 11 has, each with its own title and header
  * buttons (SlotScope). The Calendar keeps its own panel's height, which its month needs; the Notices take what is left and scroll.
@@ -115,8 +164,35 @@ export function ClockPanel() {
   if (!notices || !calendar) return null;
   return (
     <div className="flex h-full flex-col">
-      <ToolSection tab={notices} id="bar-panel-notices-title" className="min-h-0 flex-1" scrolls />
-      <ToolSection tab={calendar} id="bar-panel-calendar-title" className="shrink-0" height={CLOCK_CALENDAR.h} />
+      <Half tab={notices} id="bar-panel-notices-title" className="min-h-0 flex-1" scrolls />
+      <Half tab={calendar} id="bar-panel-calendar-title" className="shrink-0" height={CLOCK_CALENDAR.h} />
+    </div>
+  );
+}
+
+/**
+ * One half of the clock's panel: ToolPanel's header and body, with a header slot of its own. A half that `scrolls` can get shorter
+ * than its view's empty state (CLOCK_NOTICES_MIN), which then scrolls instead of losing its top and its button.
+ */
+function Half({ tab, id, className, height, scrolls, bodyMinHeight, children }: { tab: NotchTab; id: string; className: string; height?: number; scrolls?: boolean; bodyMinHeight?: number; children?: ReactNode }) {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  return (
+    <div className={`flex flex-col ${className}`} style={{ height }}>
+      <div className="flex shrink-0 items-center justify-between gap-3 ps-5 pe-3" style={{ height: HEADER_HEIGHT + 4 }}>
+        <h2 id={id} className="min-w-0 flex-1 truncate text-title font-semibold">
+          {t(tab.label)}
+        </h2>
+        <div ref={setSlot} className="grid" />
+      </div>
+      <div className={`relative min-h-0 flex-1 ${scrolls ? "overflow-y-auto [scrollbar-width:none]" : "overflow-clip"}`}>
+        <div className="absolute inset-0" style={{ minHeight: bodyMinHeight }}>
+          <SlotScope.Provider value={slot}>
+            <ToolScope.Provider value={tab.id}>
+              {children ?? <tab.View />}
+            </ToolScope.Provider>
+          </SlotScope.Provider>
+        </div>
+      </div>
     </div>
   );
 }

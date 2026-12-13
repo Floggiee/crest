@@ -78,10 +78,8 @@ test("hotkeys: missing open takes the default, an empty one stays unset, invalid
   assert.equal(normalizeWindow({}).hotkeys.todoDone, "");
   assert.equal(normalizeWindow({ hotkeys: { todoDone: "ctrl+alt+KeyD" } }).hotkeys.todoDone, "Ctrl+Alt+KeyD");
   assert.equal(normalizeWindow({ hotkeys: { todoDone: "KeyD" } }).hotkeys.todoDone, "");
-  assert.equal(normalizeWindow({}).startShortcutMode, "taskbar");
-  assert.equal(normalizeWindow({ shellPanelEnabled: true }).startShortcutMode, "taskbar");
-  assert.equal(normalizeWindow({ startShortcutMode: "always", shellPanelEnabled: false }).startShortcutMode, "always");
-  assert.equal(normalizeWindow({ shellPanelEnabled: false }).startShortcutMode, "off");
+  assert.equal(normalizeWindow({}).shellPanelEnabled, true);
+  assert.equal(normalizeWindow({ shellPanelEnabled: false }).shellPanelEnabled, false);
   assert.equal(normalizeWindow({}).hotkeys.shellPanel, "Win");
   assert.equal(normalizeWindow({ hotkeys: { shellPanel: "" } }).hotkeys.shellPanel, "");
   assert.equal(normalizeWindow({ hotkeys: { revealShell: "Win" } }).hotkeys.revealShell, "");

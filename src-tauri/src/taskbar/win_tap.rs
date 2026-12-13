@@ -1,11 +1,10 @@
-//! A lone Windows key opens Crest Start. Hold its first key-down until we know whether it starts a chord.
+//! A lone Windows key goes to the shell panel. Hold its first key-down until we know whether it starts a chord.
 
 use std::cell::RefCell;
-use std::sync::{mpsc, Mutex, OnceLock, atomic::{AtomicBool, AtomicU8, Ordering}};
+use std::sync::{mpsc, Mutex, atomic::{AtomicBool, AtomicU8, Ordering}};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use tauri::{AppHandle, Manager};
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -16,14 +15,13 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VK_RSHIFT, VK_SHIFT, VK_SPACE, KEYEVENTF_KEYUP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, GetForegroundWindow, GetMessageW, PeekMessageW, PostThreadMessageW, SetWindowsHookExW, UnhookWindowsHookEx, HHOOK,
+    CallNextHookEx, GetMessageW, PeekMessageW, PostThreadMessageW, SetWindowsHookExW, UnhookWindowsHookEx, HHOOK,
     HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_EXTENDED, LLKHF_INJECTED, MSG, PM_NOREMOVE, WH_KEYBOARD_LL,
     WM_KEYDOWN, WM_KEYUP, WM_QUIT, WM_SYSKEYDOWN, WM_SYSKEYUP,
 };
 
 use crate::win_key::{key_down, key_input, pressed, send, Action, Key, Win, WinTap, REPLAY, WIN_KEYS};
 
-static APP: OnceLock<AppHandle> = OnceLock::new();
 static HOOK: Mutex<Option<(u32, JoinHandle<()>)>> = Mutex::new(None);
 static SHELL_TAP: AtomicBool = AtomicBool::new(false);
 static INPUT_SWITCHER: AtomicBool = AtomicBool::new(false);
@@ -135,8 +133,7 @@ fn legacy_setting(name: PCWSTR) -> Option<u8> {
     u8::try_from(value[0]).ok()?.checked_sub(b'0')
 }
 
-pub(crate) fn configure(app: &AppHandle, shell: bool, input: bool) -> bool {
-    let _ = APP.set(app.clone());
+pub(crate) fn configure(shell: bool, input: bool) -> bool {
     SHELL_TAP.store(shell, Ordering::Relaxed);
     INPUT_SWITCHER.store(input, Ordering::Relaxed);
     super::win_helper::refresh();
@@ -217,6 +214,7 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
             // modifier across a foreground change or a missed key-up.
             let modified = win && down && [VK_SHIFT, VK_CONTROL, VK_MENU].into_iter().any(pressed);
             let shell = SHELL_TAP.load(Ordering::Relaxed);
+            let close_token = if shell && win && down { super::summon::panel_token() } else { 0 };
             let ready = super::bar::ready();
             if win && down {
                 // A release can be missed while a higher-integrity window owns the keyboard.
@@ -277,8 +275,8 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
                     InputAction::Pass => {}
                 }
             }
-            let action = TAP.with_borrow_mut(|tap| tap.win.event(key, down, shell, modified));
-            if handle_tap(action, key, dispatch) {
+            let action = TAP.with_borrow_mut(|tap| tap.win.event(key, down, ready && shell, close_token, modified));
+            if handle_tap(action, key, super::summon_key) {
                 return LRESULT(1);
             }
         }
@@ -286,12 +284,12 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
     unsafe { CallNextHookEx(None, code, wparam, lparam) }
 }
 
-fn handle_tap(action: Action, key: Key, summon: impl FnOnce()) -> bool {
+fn handle_tap(action: Action, key: Key, summon: impl FnOnce(usize)) -> bool {
     match action {
         Action::Pass => false,
         Action::Suppress => true,
-        Action::Summon => {
-            summon();
+        Action::Summon(token) => {
+            summon(token);
             true
         }
         Action::Chord(i, first) => {
@@ -305,22 +303,6 @@ fn handle_tap(action: Action, key: Key, summon: impl FnOnce()) -> bool {
             sent == inputs.len() as u32
         }
     }
-}
-
-pub(super) fn dispatch() {
-    let Some(app) = APP.get() else { return };
-    let foreground = unsafe { GetForegroundWindow() }.0 as isize;
-    let handle = app.clone();
-    let _ = app.run_on_main_thread(move || {
-        if !shell_enabled() {
-            return;
-        }
-        let current = unsafe { GetForegroundWindow() }.0 as isize;
-        let notch = handle.get_webview_window("notch").and_then(|window| window.hwnd().ok());
-        if current == foreground || notch.is_some_and(|hwnd| hwnd.0 as isize == current) {
-            crate::shell::open_tool(&handle, "start", None);
-        }
-    });
 }
 
 fn mask_menu() -> bool {
@@ -342,22 +324,22 @@ mod tests {
     #[test]
     fn a_missed_forwarded_release_does_not_consume_the_next_win_tap() {
         let mut tap = Tap::default();
-        assert_eq!(tap.win.event(LEFT, true, false, false), Action::Pass);
+        assert_eq!(tap.win.event(LEFT, true, false, 0, false), Action::Pass);
         tap.win.sync_forwarded(|_| false);
-        assert_eq!(tap.win.event(LEFT, true, true, false), Action::Suppress);
+        assert_eq!(tap.win.event(LEFT, true, true, 0, false), Action::Suppress);
         tap.win.sync_forwarded(|_| false);
-        assert_eq!(tap.win.event(LEFT, false, true, false), Action::Summon);
+        assert_eq!(tap.win.event(LEFT, false, true, 0, false), Action::Summon(0));
     }
 
     #[test]
     fn win_space_cycles_without_leaking_a_lone_win_tap() {
         let mut tap = Tap::default();
-        assert_eq!(tap.win.event(LEFT, true, true, false), Action::Suppress);
+        assert_eq!(tap.win.event(LEFT, true, true, 0, false), Action::Suppress);
         assert_eq!(tap.input(SPACE, true, true, Some(1)), InputAction::Cycle(1));
         assert_eq!(tap.input(SPACE, false, true, None), InputAction::Suppress);
         assert_eq!(tap.input(SPACE, true, true, Some(-1)), InputAction::Cycle(-1));
         assert_eq!(tap.input(LEFT, false, true, None), InputAction::Pass);
-        assert_eq!(tap.win.event(LEFT, false, true, false), Action::Suppress);
+        assert_eq!(tap.win.event(LEFT, false, true, 0, false), Action::Suppress);
         assert_eq!(tap.input(SPACE, false, true, None), InputAction::Suppress);
     }
 
@@ -375,36 +357,45 @@ mod tests {
     fn neither_half_of_a_windows_tap_reaches_start() {
         let mut tap = Tap::default();
         for key in [LEFT, RIGHT] {
-            assert_eq!(tap.win.event(key, true, true, false), Action::Suppress);
-            assert_eq!(tap.win.event(key, true, true, false), Action::Suppress); // Auto-repeat.
-            assert_eq!(tap.win.event(key, false, true, false), Action::Summon);
-            assert_eq!(tap.win.event(key, false, true, false), Action::Pass);
+            assert_eq!(tap.win.event(key, true, true, 0, false), Action::Suppress);
+            assert_eq!(tap.win.event(key, true, true, 0, false), Action::Suppress); // Auto-repeat.
+            assert_eq!(tap.win.event(key, false, true, 0, false), Action::Summon(0));
+            assert_eq!(tap.win.event(key, false, true, 0, false), Action::Pass);
         }
+    }
+
+    #[test]
+    fn a_second_tap_is_bound_to_the_open_panel_even_if_readiness_changes() {
+        let mut tap = Tap::default();
+        assert_eq!(tap.win.event(LEFT, true, true, 0, false), Action::Suppress);
+        assert_eq!(tap.win.event(LEFT, false, true, 0, false), Action::Summon(0));
+        assert_eq!(tap.win.event(LEFT, true, false, 42, false), Action::Suppress);
+        assert_eq!(tap.win.event(LEFT, false, false, 0, false), Action::Summon(42));
     }
 
     #[test]
     fn chords_forward_the_original_windows_key_and_both_releases() {
         let mut tap = Tap::default();
         for second in [SPACE, ALT, RIGHT] {
-            assert_eq!(tap.win.event(LEFT, true, true, false), Action::Suppress);
-            assert_eq!(tap.win.event(second, true, true, false), Action::Chord(0, LEFT));
+            assert_eq!(tap.win.event(LEFT, true, true, 0, false), Action::Suppress);
+            assert_eq!(tap.win.event(second, true, true, 0, false), Action::Chord(0, LEFT));
             tap.win.held[0] = Win::Forwarded;
-            assert_eq!(tap.win.event(second, false, true, false), Action::Pass);
-            assert_eq!(tap.win.event(LEFT, false, true, false), Action::Pass);
+            assert_eq!(tap.win.event(second, false, true, 0, false), Action::Pass);
+            assert_eq!(tap.win.event(LEFT, false, true, 0, false), Action::Pass);
         }
-        assert_eq!(tap.win.event(RIGHT, true, true, true), Action::Pass);
-        assert_eq!(tap.win.event(RIGHT, false, true, false), Action::Pass);
+        assert_eq!(tap.win.event(RIGHT, true, true, 42, true), Action::Pass);
+        assert_eq!(tap.win.event(RIGHT, false, true, 0, false), Action::Pass);
     }
 
     #[test]
-    fn a_failed_chord_replay_or_disabled_shortcut_does_not_turn_into_start() {
+    fn a_failed_chord_replay_or_disappearing_bar_does_not_turn_into_start() {
         let mut tap = Tap::default();
-        assert_eq!(tap.win.event(RIGHT, true, true, false), Action::Suppress);
-        assert_eq!(tap.win.event(SPACE, true, true, false), Action::Chord(1, RIGHT));
-        assert_eq!(tap.win.event(RIGHT, false, true, false), Action::Suppress);
-        assert_eq!(tap.win.event(LEFT, true, true, false), Action::Suppress);
-        assert_eq!(tap.win.event(LEFT, false, false, false), Action::Suppress);
-        assert_eq!(tap.win.event(LEFT, true, false, false), Action::Pass);
-        assert_eq!(tap.win.event(LEFT, false, true, false), Action::Pass);
+        assert_eq!(tap.win.event(RIGHT, true, true, 0, false), Action::Suppress);
+        assert_eq!(tap.win.event(SPACE, true, true, 0, false), Action::Chord(1, RIGHT));
+        assert_eq!(tap.win.event(RIGHT, false, true, 0, false), Action::Suppress);
+        assert_eq!(tap.win.event(LEFT, true, true, 0, false), Action::Suppress);
+        assert_eq!(tap.win.event(LEFT, false, false, 0, false), Action::Suppress);
+        assert_eq!(tap.win.event(LEFT, true, false, 0, false), Action::Pass);
+        assert_eq!(tap.win.event(LEFT, false, true, 0, false), Action::Pass);
     }
 }

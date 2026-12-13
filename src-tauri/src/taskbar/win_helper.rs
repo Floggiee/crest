@@ -12,7 +12,7 @@ use windows::Win32::System::TaskScheduler::{TASK_RUN_USE_SESSION_ID, TASK_STATE_
 use windows::Win32::System::Threading::{GetCurrentProcess, ResetEvent, SetEvent, WaitForMultipleObjects};
 use windows::Win32::System::Variant::VARIANT;
 
-use super::win_tap;
+use super::{bar, win_tap};
 use crate::win_key_task::{create, handle, installed_task, signalled, user_sid, with_folder};
 
 static SESSION: Mutex<Option<Arc<Session>>> = Mutex::new(None);
@@ -27,7 +27,7 @@ struct Session {
 }
 
 fn enabled() -> bool {
-    win_tap::shell_enabled() && !STOPPING.load(Ordering::Acquire)
+    bar::ready() && win_tap::shell_enabled() && !STOPPING.load(Ordering::Acquire)
 }
 
 fn update_armed(session: &Session) {
@@ -95,7 +95,7 @@ fn run() -> windows::core::Result<()> {
                 let event = unsafe { WaitForMultipleObjects(&events, false, 5000) };
                 if event == WAIT_EVENT(WAIT_OBJECT_0.0 + 1) {
                     if enabled() && !signalled(&session.stop) {
-                        win_tap::dispatch();
+                        super::summon_key(super::summon::panel_token());
                     }
                 } else if event == WAIT_TIMEOUT {
                     if !unsafe { running.Refresh().and_then(|_| running.State()) }

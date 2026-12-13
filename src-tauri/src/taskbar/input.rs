@@ -103,7 +103,7 @@ pub(super) fn cycle_picker(app: &AppHandle, step: i32) {
         .map(|(label, hwnd)| (label, super::tasks::monitor_of(HWND(hwnd as _)))).collect();
     let Some(label) = super::keys::target(super::tasks::monitor_of(foreground), &bars) else { return };
     if !bar::shown(&label) {
-        super::summon::trigger(app);
+        super::summon::trigger(app, false);
     }
     let _ = app.emit_to(label.as_str(), "taskbar://input-cycle", step);
 }

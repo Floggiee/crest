@@ -8,7 +8,6 @@ import { noWinApis, isNative } from "./platform/native";
 import { startDropListener } from "./platform/drop";
 import { clipboard } from "./platform/clipboard";
 import { settings } from "./settings/store";
-import { startViewport } from "./features/start/store";
 import { applyDisplay, placementKey, roomStrips } from "./notch/drag";
 import { closedLive } from "./notch/ClosedResize";
 import { focusMode, startFocusMode } from "./notch/focus";
@@ -109,7 +108,6 @@ monitor.subscribe(syncDisplay);
 monitors.subscribe(syncDisplay);
 focusMode.subscribe(syncDisplay);
 closedLive.subscribe(syncDisplay);
-startViewport.subscribe(syncDisplay);
 screen.subscribe(syncDisplay);
 
 // Clipboard history only records what an enabled tool uses (Ask: the latest text).

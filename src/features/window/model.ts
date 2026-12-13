@@ -26,7 +26,7 @@ export interface WindowSettings {
   rules: Record<ScreenContext, Behavior> & { background: boolean };
   apps: AppRule[];
   hotkeys: Record<HotkeyKind, string>;
-  startShortcutMode: "taskbar" | "always" | "off";
+  shellPanelEnabled: boolean;
   /** A shortcut per tool id that opens the notch on that tool; tools without one are not listed. */
   toolHotkeys: Record<string, string>;
   /** Open size per tool id, dragged at the panel's edges; missing = the tool's default. */
@@ -71,7 +71,7 @@ export const WINDOW_DEFAULTS: WindowSettings = {
   rules: { maximized: "normal", borderless: "normal", exclusive: "normal", background: true },
   apps: [],
   hotkeys: { open: "Ctrl+Alt+Space", hide: "", resize: "", find: "Ctrl+Alt+Shift+KeyF", mic: "", search: "", todoDone: "", shellPanel: "Win", revealShell: "" },
-  startShortcutMode: "taskbar",
+  shellPanelEnabled: true,
   toolHotkeys: {},
   sizes: {},
   textSizes: {},
@@ -146,7 +146,7 @@ export function normalizeWindow(saved: unknown, legacyVisibility?: string): Wind
     // The old setting only looked at the window in front; an F11 browser behind another app didn't hide the notch.
     return { ...d, rules: { ...d.rules, borderless: hide ? "hide" : "normal", exclusive: hide ? "hide" : "normal", background: !hide } };
   }
-  const s = saved as Partial<Record<keyof WindowSettings | "shellPanelEnabled", unknown>>;
+  const s = saved as Partial<Record<keyof WindowSettings, unknown>>;
   const r = (s.rules ?? {}) as Record<string, unknown>;
   const h = (s.hotkeys ?? {}) as Record<string, unknown>;
   let apps: AppRule[] = [];
@@ -163,8 +163,7 @@ export function normalizeWindow(saved: unknown, legacyVisibility?: string): Wind
       background: bool(r.background, d.rules.background),
     },
     apps,
-    startShortcutMode: s.startShortcutMode === "always" || s.startShortcutMode === "off" || s.startShortcutMode === "taskbar"
-      ? s.startShortcutMode : s.shellPanelEnabled === false ? "off" : d.startShortcutMode,
+    shellPanelEnabled: bool(s.shellPanelEnabled, d.shellPanelEnabled),
     hotkeys: {
       // A saved empty text is "unset" on purpose; only a missing one takes the default.
       open: typeof h.open === "string" ? normalize("open", h.open) : d.hotkeys.open,
