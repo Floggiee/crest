@@ -17,7 +17,7 @@ import { allThemes } from "../../themes/store";
 import { effectiveBase } from "../../trading/base";
 import type { Rates } from "../../trading/portfolio";
 import { closePanel } from "../panel";
-import { SHELL_HOME } from "../panelModel";
+import { START_HOME } from "../../start/layout";
 import { answerHit, needsRates } from "../search/answers";
 import { appHits, toolHits, toolLabel, widgetHits } from "../search/catalog";
 import { fileHits, latestSearch } from "../search/files";
@@ -65,7 +65,11 @@ function loadRecent(): Recent[] {
  * the selected one (search/run.ts), Ctrl+Enter its second action. Fixed in size, so it never jumps while the text changes; with no
  * text, what was run lately and examples to try, as lumabar's. What a setting changed shows under the field, with Rückgängig.
  */
-export function SearchPanel({ home, autoFocus = true }: { home?: { overview: ReactNode; launcher: ReactNode; columns: { overview: number; launcher: number } | null }; autoFocus?: boolean } = {}) {
+export function SearchPanel({ home, onClose = closePanel, onTool }: {
+  home?: { overview: ReactNode; launcher: ReactNode; columns: { overview: number; launcher: number } | null };
+  onClose?: () => void;
+  onTool?: (id: string) => void;
+} = {}) {
   const s = settings.use();
   const engine = barEngine(s.productivity.search);
   const [query, setQuery] = useState("");
@@ -210,13 +214,13 @@ export function SearchPanel({ home, autoFocus = true }: { home?: { overview: Rea
     }
   }, [keys, preview]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const show = (out: RunOutcome) => (out.close ? closePanel() : setOutcome(out.done || out.error ? out : null));
+  const show = (out: RunOutcome) => (out.close ? onClose() : setOutcome(out.done || out.error ? out : null));
   const run = async (i: number, alt = false) => {
     const action = alt ? hits[i]?.alt : hits[i]?.action;
     if (!action) return;
     keepRecent({ text: query, ai: action.do === "understand" });
     if (action.do === "understand") return understand(action);
-    show(await runAction(action, engine));
+    show(await runAction(action, engine, onTool));
   };
   // Capisci: Ask says what the sentence means, and it runs as if its row had been picked, with the same limits and Rückgängig.
   const understand = async (action: Extract<SearchAction, { do: "understand" }>) => {
@@ -230,7 +234,7 @@ export function SearchPanel({ home, autoFocus = true }: { home?: { overview: Rea
     setThinking(false);
     if ("error" in answer) return setOutcome({ error: answer.error });
     if (!answer.action) return setOutcome({ error: t("Das habe ich nicht verstanden") });
-    show(await runAction(answer.action, engine));
+    show(await runAction(answer.action, engine, onTool));
   };
   const keepRecent = (r: Recent) => {
     const next = remember(recent, r);
@@ -243,7 +247,7 @@ export function SearchPanel({ home, autoFocus = true }: { home?: { overview: Rea
   };
   const undo = async () => {
     if (!outcome?.undo) return;
-    const out = await runAction(outcome.undo, engine);
+    const out = await runAction(outcome.undo, engine, onTool);
     setOutcome(out.error ? out : { done: out.done });
   };
 
@@ -272,7 +276,7 @@ export function SearchPanel({ home, autoFocus = true }: { home?: { overview: Rea
     <div
       key="search"
       className={`relative flex shrink-0 flex-col justify-center gap-2 overflow-clip rounded-[14px] bg-fill-2 p-2.5 ${home ? "mx-3" : ""}`}
-      style={{ height: showingHome ? SHELL_HOME.searchHeight : undefined, gridColumn: columns ? "1 / -1" : undefined }}
+      style={{ height: showingHome ? START_HOME.searchHeight : undefined, gridColumn: columns ? "1 / -1" : undefined }}
     >
       {s.taskbar.searchGlow && <SearchGlow />}
       <div className="relative flex items-center gap-2" onKeyDown={onKey}>
@@ -288,7 +292,7 @@ export function SearchPanel({ home, autoFocus = true }: { home?: { overview: Rea
           }}
           placeholder={home ? t("Suchen oder öffnen") : t("Apps, Dateien, Widgets, Rechnungen, oder sag Crest, was es tun soll")}
           width="flex-1"
-          autoFocus={autoFocus}
+          autoFocus
           invalid={!!outcome?.error}
           list={(!home || searching) ? { id: "bar-search-results", active: sel >= 0 ? `bar-search-row-${sel}` : undefined } : undefined}
         />
@@ -314,7 +318,7 @@ export function SearchPanel({ home, autoFocus = true }: { home?: { overview: Rea
   return (
     <div
       className={`relative h-full ${columns ? "grid grid-rows-[auto_minmax(0,1fr)] items-start" : "flex flex-col"} ${home ? "" : "px-3"}`}
-      style={{ paddingBlock: SHELL_HOME.padding, rowGap: SHELL_HOME.rowGap, columnGap: columns ? SHELL_HOME.columnGap : undefined,
+      style={{ paddingBlock: START_HOME.padding, rowGap: START_HOME.rowGap, columnGap: columns ? START_HOME.columnGap : undefined,
         gridTemplateColumns: columns ? `${columns.overview}px ${columns.launcher}px` : undefined }}
     >
       {home && homeContent}
@@ -323,7 +327,7 @@ export function SearchPanel({ home, autoFocus = true }: { home?: { overview: Rea
         aria-label={t("Schließen")}
         className="pressable absolute top-2.5 right-2.5 z-10 flex h-7 w-7 items-center justify-center rounded-full text-label-3 hover:bg-fill-2 hover:text-label"
         onMouseDown={(e) => e.preventDefault()}
-        onClick={closePanel}
+        onClick={onClose}
       >
         <X size={14} weight="bold" />
       </button>}
@@ -380,7 +384,7 @@ export function SearchPanel({ home, autoFocus = true }: { home?: { overview: Rea
                 type="button"
                 className="pressable mb-1 flex items-center gap-2.5 rounded-[10px] bg-fill-2 p-2.5 text-left"
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => void runAction(AI_SETTINGS, engine).then(show)}
+                onClick={() => void runAction(AI_SETTINGS, engine, onTool).then(show)}
               >
                 <Sparkle size={18} weight="fill" className="shrink-0 text-accent material:text-primary" />
                 <span className="min-w-0 flex-1">

@@ -114,7 +114,7 @@ async function change(action: Extract<SearchAction, { do: "set" | "nudge" | "tog
 }
 
 /** Runs a row's action. Capisci ("understand") is the panel's to ask Ask about; it hands back what Ask meant, to run here. */
-export async function runAction(action: SearchAction, engine: SearchEngine): Promise<RunOutcome> {
+export async function runAction(action: SearchAction, engine: SearchEngine, onTool?: (id: string) => void): Promise<RunOutcome> {
   try {
     switch (action.do) {
       case "copy":
@@ -125,6 +125,10 @@ export async function runAction(action: SearchAction, engine: SearchEngine): Pro
         await launcher.open(action.id, false, true);
         return { close: true };
       case "tool": {
+        if (onTool) {
+          onTool(action.tool);
+          return {};
+        }
         // Over the same item: in the panel, or in the notch for a tool the panel does not show (openPanel).
         const at = panel.get()?.anchor;
         if (at) openPanel({ kind: "tool", tool: action.tool }, at);

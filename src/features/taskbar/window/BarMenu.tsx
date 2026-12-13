@@ -332,7 +332,7 @@ export function WindowList({ b, close, onRefused }: { b: BarButton; close: () =>
 export function CrestMenu({ close }: { close: () => void }) {
   const [auto, setAuto] = useState<boolean | null>(null);
   const autoHide = settings.use().taskbar.autoHide;
-  const shellPanelEnabled = settings.use().behavior.shellPanelEnabled;
+  const startShortcutMode = settings.use().behavior.startShortcutMode;
   useEffect(() => {
     autostart.get().then(setAuto, () => {});
   }, []);
@@ -362,9 +362,9 @@ export function CrestMenu({ close }: { close: () => void }) {
         onClick={() => updateSettings((s) => ({ taskbar: { ...s.taskbar, autoHide: !s.taskbar.autoHide } }))}
       />
       <Row
-        label={t("Tastenkürzel für Übersicht und Launcher")}
-        checked={shellPanelEnabled}
-        onClick={() => updateSettings((s) => ({ behavior: { ...s.behavior, shellPanelEnabled: !s.behavior.shellPanelEnabled } }))}
+        label={t("Tastenkürzel für das Crest-Startmenü")}
+        checked={startShortcutMode !== "off"}
+        onClick={() => updateSettings((s) => ({ behavior: { ...s.behavior, startShortcutMode: s.behavior.startShortcutMode === "off" ? "taskbar" : "off" } }))}
       />
       <Row label={t("Crest beenden")} onClick={run(taskbar.quit)} />
     </>

@@ -32,19 +32,18 @@ pub struct WinTap {
 pub struct Pending {
     index: usize,
     key: Key,
-    close_token: usize,
 }
 
 #[derive(PartialEq, Eq, Debug)]
 pub enum Action {
     Pass,
     Suppress,
-    Summon(usize),
+    Summon,
     Chord(usize, Key),
 }
 
 impl WinTap {
-    pub fn event(&mut self, key: Key, down: bool, ready: bool, close_token: usize, modified: bool) -> Action {
+    pub fn event(&mut self, key: Key, down: bool, ready: bool, modified: bool) -> Action {
         let win = WIN_KEYS.iter().position(|vk| u32::from(vk.0) == key.vk);
         if down {
             if win.is_some_and(|i| self.held[i] == Win::HeldBack) {
@@ -57,9 +56,9 @@ impl WinTap {
                 return Action::Chord(index, first);
             }
             if let Some(i) = win {
-                if (ready || close_token != 0) && !modified && self.held == [Win::Up; 2] {
+                if ready && !modified && self.held == [Win::Up; 2] {
                     self.held[i] = Win::HeldBack;
-                    self.pending = Some(Pending { index: i, key, close_token });
+                    self.pending = Some(Pending { index: i, key });
                     return Action::Suppress;
                 }
                 self.held[i] = Win::Forwarded;
@@ -68,7 +67,7 @@ impl WinTap {
             let held = std::mem::take(&mut self.held[i]);
             if held == Win::HeldBack {
                 return match self.pending.take() {
-                    Some(pending) if ready || pending.close_token != 0 => Action::Summon(pending.close_token),
+                    Some(_) if ready => Action::Summon,
                     _ => Action::Suppress,
                 };
             }

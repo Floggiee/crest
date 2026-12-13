@@ -3,6 +3,7 @@
 // tool opens in the panel); toolInfo.test.ts holds the two together. The settings use it too.
 
 import {
+  AppWindow,
   ArrowsLeftRight,
   BellSimple,
   Calculator,
@@ -39,6 +40,7 @@ import type { Hue } from "../themes/hues";
 
 export const toolInfo: Record<string, { label: string; icon: Icon; hue?: Hue }> = {
   overview: { label: "Übersicht", icon: SquaresFour, hue: "blue" },
+  start: { label: "Crest-Startmenü", icon: AppWindow, hue: "blue" },
   media: { label: "Wiedergabe", icon: MusicNotesSimple, hue: "pink" },
   todos: { label: "To-Dos", icon: CheckCircle, hue: "green" },
   notes: { label: "Notiz", icon: NotePencil, hue: "yellow" },

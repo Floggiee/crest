@@ -116,10 +116,6 @@ fn snapshot() -> Option<(Desktops, GUID)> {
     Some((Desktops { items, current: id(&current) }, current))
 }
 
-pub(super) fn current_id() -> Option<GUID> {
-    read_ids().map(|(_, current)| current)
-}
-
 #[tauri::command]
 pub fn taskbar_desktops(window: WebviewWindow) -> Result<Option<Desktops>, String> {
     super::bar::from_bar(&window)?;
@@ -383,7 +379,6 @@ fn follow(app: &AppHandle, current: GUID) {
     if read_ids().is_none_or(|(_, latest)| latest != current) {
         return;
     }
-    super::summon::desktop_changed(app, current);
     let Ok(manager): windows::core::Result<IVirtualDesktopManager> = (unsafe { CoCreateInstance(&VirtualDesktopManager, None, CLSCTX_ALL) }) else { return };
     for (label, window) in app.webview_windows() {
         if label == "notch" || super::bar::is_bar_label(&label) {

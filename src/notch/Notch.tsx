@@ -1,4 +1,4 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { AnimatePresence, animate, frame, motion, useIsPresent, useMotionValue, useReducedMotion, useTransform, type AnimationPlaybackControls, type MotionValue, type Transition } from "motion/react";
 import { GearSix, PushPin } from "../ui/iconset";
 import { content, fade as nameFade, springs } from "../design/motion";
@@ -25,7 +25,9 @@ import { ResizeHandles, stepToolSize, useResizing, useToolSize, wheelTaken } fro
 import { cycle, startTool } from "../features/window/model";
 import { display, windowShell } from "../platform/services";
 import { DOCK_HEIGHT, HEADER_HEIGHT, closedGeometry, columnGeometry, lineGeometry, NAME, dockWidth, nameRoom, openGeometry, revealScroll, openWidth, peekGeometry, type NotchGeometry } from "./geometry";
-import { across, frameCss, pointerIn, windowLine, type Edge } from "./edge";
+import { across, frameCss, pointerIn, type Edge } from "./edge";
+import { StartView } from "../features/start/StartView";
+import { startSize, startViewport } from "../features/start/store";
 import { linePreview } from "./preview";
 import { columnRoom, columnSurface } from "./column";
 import { capsuleY, hasBridge, lineCapsuleY, panelTop, surfaceOf, windowYFor } from "./capsule";
@@ -65,7 +67,7 @@ import { windowKind } from "../lib/windowKind";
 import { update } from "../lib/update";
 import { findOnScreenTab, findTab, pageTabs, settingsTab, setupTab, tabs, type NotchTab } from "./tabs";
 import { scanScreens } from "../features/find/store";
-import { holdOpen, pinned, togglePin, useNotchState, visited, type NotchStatus } from "./useNotchState";
+import { holdOpen, notchOpen, pinned, togglePin, useNotchState, visited, type NotchStatus } from "./useNotchState";
 import { t } from "../i18n";
 import { timer } from "../features/timer/store";
 import { dueTasks } from "../features/todos/store";
@@ -194,6 +196,9 @@ export function Notch() {
   useQuickDrop(status, open, dismiss);
 
   const override = sizeOverride.use();
+  const start = tab.id === "start";
+  const startLayout = startSize.use();
+  const startFrame = startViewport.use();
   const toolSize = useToolSize(tab.id, tab.size);
   // A tool's own runtime request (e.g. the clipboard's image preview) wins over the dragged size.
   const overridden = override?.tabId === tab.id;
@@ -206,7 +211,17 @@ export function Notch() {
   // measured again once a font has loaded (textWidth).
   fontEpoch.use();
   const nameW =behavior.toolNames ? nameRoom([...visible, settingsTab].map((tool) => textWidth(t(tool.label)))) : 0;
-  const size = { w: openWidth(own.w, visible.length, monitorMetrics().width, nameW), h: own.h };
+  const size = start && startLayout ? startLayout : { w: openWidth(own.w, visible.length, monitorMetrics().width, nameW), h: own.h };
+  const startShown = status === "open" && start;
+  useLayoutEffect(() => {
+    if (startShown && startLayout) {
+      startViewport.set(startLayout);
+    } else if (startViewport.get()) {
+      // Keep space for the closing spring and the outgoing content.
+      const id = window.setTimeout(() => startViewport.set(null), CLOSE_SETTLE_MS);
+      return () => window.clearTimeout(id);
+    }
+  }, [startShown, startLayout]);
   // Focus mode as a line draws the line whatever the look; outside it, the look a window rule may have turned into the line.
   const style = line ? "line" : idleStyle;
   const hiddenForFullscreen = screenBehavior === "hide";
@@ -353,7 +368,7 @@ export function Notch() {
   const lineShape = line || (status !== "open" && (lineIdle || (focus && focusLine(displaySettings.focusStyle, idleStyle === "line", noticeTime))));
   // Open, a bridged capsule hangs from the edge like the notch; a floating one opens from its top, moved up as far as the panel needs (a notice card the same, so it stays in the window).
   // The line's distance from the edge is a place on the screen, saved at 100 % like display.y.
-  const shapeTop = status !== "open" ? (lineShape ? toPageCss(sizes.lineTop, behavior.scale) : notice ? panelTop(capsuleTop, shapeH) : capsuleTop) : bridged ? 0 : panelTop(capsuleTop, size.h);
+  const shapeTop = status !== "open" ? (lineShape ? toPageCss(sizes.lineTop, behavior.scale) : notice ? panelTop(capsuleTop, shapeH) : capsuleTop) : bridged ? 0 : panelTop(capsuleTop, size.h, start && startFrame ? Math.max(viewH, size.h) : undefined);
   const top = (isNative ? 0 : winTop) + shapeTop;
 
   const shape = lineShape
@@ -451,14 +466,14 @@ export function Notch() {
   };
 
   /** Opens on `tab` (null = as usual). */
-  const openOn = (tab: string | null) => {
+  const openOn = useCallback((tab: string | null) => {
     // The settings open in their window, not in the notch; trayTab stays unset, so the next open does not go there again.
     if (tab && navRoute(tab, windowKind, isNative) === "settings-window") return navigate(tab);
     // Only remember it while opening, otherwise it would stick for the next open.
-    trayTab.current = status === "open" ? null : tab;
+    trayTab.current = notchOpen.get() ? null : tab;
     if (tab) navigate(tab);
     open();
-  };
+  }, [open]);
 
   // Right click on the notch opens the settings; text fields keep their menu.
   const onContextMenu = (e: React.MouseEvent) => {
@@ -486,7 +501,7 @@ export function Notch() {
         openOn(tab);
         keyboardFocus(true);
       }),
-    [open, status],
+    [openOn],
   );
   // Find on screen: opening the page reads the screens; pressed again while it is open, it reads them again.
   useEffect(
@@ -496,17 +511,18 @@ export function Notch() {
         else openOn(findOnScreenTab.id);
         keyboardFocus(true);
       }),
-    [open, status, tab],
+    [openOn, status, tab],
   );
   // A tool's own shortcut: opens the notch on that tool, switches to it while open, and closes the notch when it already shows.
   useEffect(
     () =>
       windowShell.onToolKey((id) => {
-        if (status === "open" && tab.id === id) return close();
+        if (id === "start" && !settings.get().tools.some((tool) => tool.id === id && tool.enabled)) return;
+        if (notchOpen.get() && nav.get().tabId === id) return close();
         openOn(id);
         keyboardFocus(true);
       }),
-    [open, close, status, tab],
+    [openOn, close],
   );
   // Resize shortcut: each arrow press resizes the open tool; while closed the first press opens it.
   useEffect(
@@ -515,7 +531,7 @@ export function Notch() {
         if (status !== "open") {
           open();
           keyboardFocus(true);
-        } else if (!overridden) stepToolSize(tab.id, tab.size, dir, size.w);
+        } else if (!overridden && tab.id !== "start") stepToolSize(tab.id, tab.size, dir, size.w);
       }),
     [open, status, tab, overridden, size.w],
   );
@@ -638,7 +654,7 @@ export function Notch() {
   }, [status, visible, tab]);
 
   // Off the top edge everything below is drawn in the edge's frame (edge.ts): as long as the window along the edge, mapped onto it.
-  const frame = frameCss(edge, isNative ? windowLine(edge) : viewLine(drag.dock));
+  const frame = frameCss(edge, isNative ? (edge === "bottom" ? viewH : edge === "right" ? viewW : 0) : viewLine(drag.dock));
   const slide = isNative ? undefined : `translateX(${drag.offset}px)`;
   return (
     <div
@@ -648,7 +664,7 @@ export function Notch() {
         ["--accent" as string]: accent,
         opacity: bare ? 0 : focus && !line ? 0.5 : 1,
         transform: frame ? [frame, slide].filter(Boolean).join(" ") : slide,
-        ...(frame && { right: "auto", width: isNative ? windowLength(drag.dock) : side ? viewH : viewW, transformOrigin: "0 0" }),
+        ...(frame && { right: "auto", width: side ? viewH : viewW, transformOrigin: "0 0" }),
         // In the browser the layer stands in for the window Rust zooms natively.
         ...(!isNative && behavior.scale !== 100 && { zoom: behavior.scale / 100 }),
       }}
@@ -759,7 +775,7 @@ export function Notch() {
                       exit={{ opacity: 0, transition: content.exit }}
                     >
                       <ToolScope.Provider value={tab.id}>
-                        <tab.View />
+                        {start ? <StartView onClose={close} /> : <tab.View />}
                       </ToolScope.Provider>
                     </motion.div>
                   </AnimatePresence>
@@ -767,7 +783,7 @@ export function Notch() {
                 {!dockTop && (edge === "top" ? <EdgeRider on>{dock}</EdgeRider> : dock)}
                 {/* The grips and their sizes assume a panel hanging from the top edge. */}
                 {/* The grips size the user's own size; an extra height (sizeExtra) stays on top of it. */}
-                {!overridden && edge === "top" && behavior.resizeEdges && <ResizeHandles id={tab.id} def={tab.size} size={toolSize} shownW={size.w} />}
+                {!start && !overridden && edge === "top" && behavior.resizeEdges && <ResizeHandles id={tab.id} def={tab.size} size={toolSize} shownW={size.w} />}
               </motion.div>
             )}
           </AnimatePresence>

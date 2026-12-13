@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import {
+  AppWindow,
   ArrowsLeftRight,
   BellSimple,
   Calculator,
@@ -32,6 +33,7 @@ import {
 import { DepotIcon } from "../ui/icons";
 import type { Hue } from "../features/themes/hues";
 import { DiscordLogo, LeetcodeLogo } from "../ui/brands";
+import { StartView } from "../features/start/StartView";
 import { OverviewView } from "../features/overview/OverviewView";
 import { NowPlayingView } from "../features/now-playing/NowPlayingView";
 import { MIN_HEIGHT as MUSIC_MIN_H } from "../features/now-playing/coverSize";
@@ -92,7 +94,7 @@ import { isMac, isLinux, noWinApis } from "../platform/native";
 /** Tools built on Windows APIs with no Mac version yet (src-tauri/src/macos/); a Mac doesn't list them. */
 /** Tools whose backend has no Linux version yet (wallpapers and screen time answer "unsupported" there). */
 const NOT_ON_LINUX = new Set(["wallpapers", "screentime"]);
-const WINDOWS_ONLY = new Set(["shelf", "system", "discord", "vault", "terminal", "launcher", "notices", "capture", "recorder", "camera", "files"]);
+const WINDOWS_ONLY = new Set(["start", "shelf", "system", "discord", "vault", "terminal", "launcher", "notices", "capture", "recorder", "camera", "files"]);
 
 /** Of those, the ones that have a Linux version (src-tauri/src/linux/): Linux lists them. */
 const LINUX_TOOLS = new Set(["system", "notices", "capture", "camera"]);
@@ -130,6 +132,7 @@ export const tabs: NotchTab[] = ([
     },
     View: OverviewView,
   },
+  { id: "start", hue: "blue", label: "Crest-Startmenü", icon: AppWindow, size: { w: 520, h: 500 }, View: StartView },
   { id: "media", hue: "pink", label: "Wiedergabe", icon: MusicNotesSimple, size: { w: 520, h: 232, minH: MUSIC_MIN_H }, View: NowPlayingView },
   { id: "timer", hue: "orange", label: "Timer", icon: Timer, size: { w: 520, h: 192 }, View: TimerView },
   { id: "todos", hue: "green", label: "To-Dos", icon: CheckCircle, size: { w: 600, h: 276 }, View: TodosView },

@@ -43,10 +43,6 @@ const MAX_BAND_GAP: f64 = 96.0 + GAP;
 const WINDOW_BAND: f64 = MAX_HEIGHT + 2.0 * GAP;
 /// Above the bar, for its menus and labels: the tallest panel and a margin, CSS px.
 const ROOM: f64 = 560.0;
-/// Keep the far edge clear while the Start panel uses more of the work area, CSS px.
-const START_MARGIN: f64 = 32.0;
-/// Size the shared WebView for Start before it opens. Moving a bottom bar during a resize can briefly show its old frame higher up.
-static START_ENABLED: AtomicBool = AtomicBool::new(false);
 /// How long `take_down` waits for a window to go: 300 steps of 10 ms, 3 s in all.
 const GONE_STEP: Duration = Duration::from_millis(10);
 const GONE_STEPS: usize = 300;
@@ -86,11 +82,10 @@ fn on_screen(shown: bool, slid: &[String], label: &str) -> bool {
 }
 
 /// The window in physical px (x, y, width, height) for a work area (x, y, width, height) at `scale`: as wide as the work area
-/// and standing on its bottom (hanging from its top for a `top` bar). Start can use more room while keeping the far edge clear.
+/// and standing on its bottom (hanging from its top for a `top` bar).
 /// For a reserving bar the area is `ground`'s, its strip included.
-fn bar_rect((x, y, width, height): (i32, i32, u32, u32), scale: f64, top: bool, band: f64, start: bool) -> (i32, i32, u32, u32) {
-    let ordinary = (((WINDOW_BAND.max(band) + ROOM) * scale).round() as u32).min(height * 3 / 4);
-    let tall = if start { ordinary.max(height.saturating_sub((START_MARGIN * scale).ceil() as u32)) } else { ordinary };
+fn bar_rect((x, y, width, height): (i32, i32, u32, u32), scale: f64, top: bool, band: f64) -> (i32, i32, u32, u32) {
+    let tall = (((WINDOW_BAND.max(band) + ROOM) * scale).round() as u32).min(height * 3 / 4);
     if top { (x, y, width, tall) } else { (x, y + height as i32 - tall as i32, width, tall) }
 }
 
@@ -162,7 +157,7 @@ fn strip(height: f64, docked: bool, keep_clear: bool, band_gap: Option<f64>) -> 
 /// calls it on every step. One call at a time (`APPLYING`), and the notch sends the next only once this one has returned
 /// (store.ts), so they run in their order.
 #[tauri::command]
-pub async fn taskbar_apply(enabled: bool, height: f64, docked: Option<bool>, edge: Option<String>, keep_clear: Option<bool>, band_gap: Option<f64>, start_enabled: Option<bool>, app: AppHandle) -> Result<(), String> {
+pub async fn taskbar_apply(enabled: bool, height: f64, docked: Option<bool>, edge: Option<String>, keep_clear: Option<bool>, band_gap: Option<f64>, app: AppHandle) -> Result<(), String> {
     // To the end of the call, which never awaits.
     let _applying = APPLYING.lock().unwrap_or_else(|e| e.into_inner());
     if !enabled {
@@ -179,7 +174,6 @@ pub async fn taskbar_apply(enabled: bool, height: f64, docked: Option<bool>, edg
         super::stop();
         return Ok(());
     }
-    START_ENABLED.store(start_enabled.unwrap_or(false), Ordering::SeqCst);
     ENABLED.store(true, Ordering::SeqCst);
     let top = edge.as_deref() == Some("top");
     let moved = TOP.swap(top, Ordering::SeqCst) != top;
@@ -208,7 +202,6 @@ pub async fn taskbar_apply(enabled: bool, height: f64, docked: Option<bool>, edg
         hit_test::untrack(&handle.state::<HitState>(), LABEL);
         DRAWN.store(false, Ordering::SeqCst);
         HANDLE.store(0, Ordering::SeqCst);
-        super::win_helper::refresh();
     });
     let window = match built {
         Ok(window) => window,
@@ -304,9 +297,8 @@ pub(super) fn take_down(app: &AppHandle, label: &str) {
 /// tells that the bar has drawn, and Windows' taskbar hides; another bar's never does, and a late one from a page closing after
 /// Off is never counted, its window no longer being tracked.
 #[tauri::command]
-pub fn taskbar_hit_rects(rects: Vec<HitRect>, start: Option<hit_test::StartHit>, window: WebviewWindow, state: State<'_, HitState>) {
-    if super::summon::report_layout(&window, &state, rects, start) > 0 && window.label() == LABEL && ENABLED.load(Ordering::SeqCst) && !DRAWN.swap(true, Ordering::SeqCst) {
-        super::win_helper::refresh();
+pub fn taskbar_hit_rects(rects: Vec<HitRect>, window: WebviewWindow, state: State<'_, HitState>) {
+    if hit_test::set_zones(&state, window.label(), rects) > 0 && window.label() == LABEL && ENABLED.load(Ordering::SeqCst) && !DRAWN.swap(true, Ordering::SeqCst) {
         follow(window.app_handle());
     }
 }
@@ -364,12 +356,7 @@ pub(super) fn apply_visibility(app: &AppHandle, label: &str, show: bool) {
         }
         let Some(window) = handle.get_webview_window(&label) else { return };
         if show {
-            if super::summon::start_active(&label) {
-                show_start(&window);
-                display::restack(&handle);
-            } else {
-                reveal(&handle, &window, summoned);
-            }
+            reveal(&handle, &window, summoned);
         } else {
             let _ = window.hide();
         }
@@ -392,21 +379,6 @@ fn reveal(app: &AppHandle, window: &WebviewWindow, summoned: bool) {
             display::raise_topmost(&notch);
         }
     }
-}
-
-/// As with the notch's explicit open, let Tauri show the window normally. A second queued reveal
-/// must not reset click-through after the pointer poll has applied the menu's hit zone.
-pub(super) fn show_start(window: &WebviewWindow) {
-    if !window.is_visible().unwrap_or(false) {
-        display::keep_out_of_alt_tab(window);
-        if super::summon::start_may_activate(window.label()) {
-            let _ = window.show();
-        } else {
-            display::show_summoned(window);
-        }
-        let _ = window.set_ignore_cursor_events(true);
-    }
-    display::raise_topmost(window);
 }
 
 /// The reveal-only shortcut brings the bar up without activating it.
@@ -439,7 +411,6 @@ pub(crate) fn slid_labels() -> Vec<String> {
 pub(crate) fn switch_off() {
     ENABLED.store(false, Ordering::SeqCst);
     DRAWN.store(false, Ordering::SeqCst);
-    super::win_helper::refresh();
 }
 
 /// Puts the shown bars back on top of the other topmost windows. Callers raise the notch after them.
@@ -483,9 +454,8 @@ fn window_rect(window: &WebviewWindow, monitor: &tauri::Monitor) -> (i32, i32, u
     let area = monitor.work_area();
     let work = (area.position.x, area.position.y, area.size.width, area.size.height);
     let scale = monitor.scale_factor() * crate::text_scale::get();
-    let start = START_ENABLED.load(Ordering::SeqCst);
     let top = top();
-    bar_rect(ground(work, super::reserve::strip(window.label()), top), scale, top, band_css(), start)
+    bar_rect(ground(work, super::reserve::strip(window.label()), top), scale, top, band_css())
 }
 
 /// The work area has changed (the taskbar thread, mod.rs): the bars move now, and the notch reads the monitors again (an
@@ -638,16 +608,16 @@ mod tests {
 
     #[test]
     fn the_bar_window_sits_on_the_work_area_bottom() {
-        assert_eq!(bar_rect((0, 0, 1920, 1080), 1.0, false, WINDOW_BAND, false), (0, 448, 1920, 632));
-        assert_eq!(bar_rect((0, 0, 2560, 1440), 1.5, false, WINDOW_BAND, false), (0, 492, 2560, 948));
-        assert_eq!(bar_rect((0, 0, 3840, 2160), 2.0, false, WINDOW_BAND, false), (0, 896, 3840, 1264));
-        assert_eq!(bar_rect((0, 0, 1920, 1032), 1.0, false, WINDOW_BAND, false), (0, 400, 1920, 632)); // Windows' taskbar still reserving its band
-        assert_eq!(bar_rect((64, 0, 1856, 1080), 1.0, false, WINDOW_BAND, false), (64, 448, 1856, 632)); // an appbar on the left
+        assert_eq!(bar_rect((0, 0, 1920, 1080), 1.0, false, WINDOW_BAND), (0, 448, 1920, 632));
+        assert_eq!(bar_rect((0, 0, 2560, 1440), 1.5, false, WINDOW_BAND), (0, 492, 2560, 948));
+        assert_eq!(bar_rect((0, 0, 3840, 2160), 2.0, false, WINDOW_BAND), (0, 896, 3840, 1264));
+        assert_eq!(bar_rect((0, 0, 1920, 1032), 1.0, false, WINDOW_BAND), (0, 400, 1920, 632)); // Windows' taskbar still reserving its band
+        assert_eq!(bar_rect((64, 0, 1856, 1080), 1.0, false, WINDOW_BAND), (64, 448, 1856, 632)); // an appbar on the left
     }
 
     #[test]
     fn the_bar_window_never_covers_its_monitor() {
-        assert_eq!(bar_rect((0, 0, 1366, 768), 1.0, false, WINDOW_BAND, false), (0, 192, 1366, 576)); // capped at three quarters
+        assert_eq!(bar_rect((0, 0, 1366, 768), 1.0, false, WINDOW_BAND), (0, 192, 1366, 576)); // capped at three quarters
     }
 
     #[test]
@@ -656,19 +626,19 @@ mod tests {
         assert_eq!(ground((0, 0, 1920, 1080), None, false), (0, 0, 1920, 1080));
         assert_eq!(ground((0, 0, 1920, 1036), Some(s(0, 1036, 1920, 1080)), false), (0, 0, 1920, 1080));
         // The window's bottom on the screen's edge, not one band above it.
-        assert_eq!(bar_rect(ground((0, 0, 1920, 1036), Some(s(0, 1036, 1920, 1080)), false), 1.0, false, WINDOW_BAND, false), (0, 448, 1920, 632));
+        assert_eq!(bar_rect(ground((0, 0, 1920, 1036), Some(s(0, 1036, 1920, 1080)), false), 1.0, false, WINDOW_BAND), (0, 448, 1920, 632));
         assert_eq!(ground((64, 0, 1856, 1036), Some(s(64, 1036, 1920, 1080)), false), (64, 0, 1856, 1080)); // a side appbar narrows both
     }
 
     #[test]
     fn a_top_bar_hangs_from_the_work_area_top_or_its_strip() {
         let s = |left, top, right, bottom| RECT { left, top, right, bottom };
-        assert_eq!(bar_rect((0, 0, 1920, 1080), 1.0, true, WINDOW_BAND, false), (0, 0, 1920, 632));
-        assert_eq!(bar_rect((0, 48, 1920, 1032), 1.0, true, WINDOW_BAND, false), (0, 48, 1920, 632)); // another appbar on top
-        assert_eq!(bar_rect((0, 0, 1366, 768), 1.0, true, WINDOW_BAND, false), (0, 0, 1366, 576));
+        assert_eq!(bar_rect((0, 0, 1920, 1080), 1.0, true, WINDOW_BAND), (0, 0, 1920, 632));
+        assert_eq!(bar_rect((0, 48, 1920, 1032), 1.0, true, WINDOW_BAND), (0, 48, 1920, 632)); // another appbar on top
+        assert_eq!(bar_rect((0, 0, 1366, 768), 1.0, true, WINDOW_BAND), (0, 0, 1366, 576));
         // Windows took the strip off the work area's top: the window starts on the screen's edge again.
         assert_eq!(ground((0, 44, 1920, 1036), Some(s(0, 0, 1920, 44)), true), (0, 0, 1920, 1080));
-        assert_eq!(bar_rect(ground((0, 44, 1920, 1036), Some(s(0, 0, 1920, 44)), true), 1.0, true, WINDOW_BAND, false), (0, 0, 1920, 632));
+        assert_eq!(bar_rect(ground((0, 44, 1920, 1036), Some(s(0, 0, 1920, 44)), true), 1.0, true, WINDOW_BAND), (0, 0, 1920, 632));
         assert_eq!(ground((64, 44, 1856, 1036), Some(s(64, 0, 1920, 44)), true), (64, 0, 1856, 1080)); // a side appbar narrows both
     }
 
@@ -716,29 +686,21 @@ mod tests {
         assert_eq!(strip(44.0, false, false, Some(MAX_BAND_GAP)), (false, 144.0));
         assert_eq!(band_for(44.0, false, Some(1000.0)), 144.0);
         assert_eq!(band_for(44.0, false, Some(f64::NAN)), 52.0);
-        assert_eq!(bar_rect((0, 0, 1920, 1080), 1.0, false, 144.0, false), (0, 376, 1920, 704));
-        assert_eq!(bar_rect((0, 0, 1920, 1080), 1.0, true, 144.0, false), (0, 0, 1920, 704));
+        assert_eq!(bar_rect((0, 0, 1920, 1080), 1.0, false, 144.0), (0, 376, 1920, 704));
+        assert_eq!(bar_rect((0, 0, 1920, 1080), 1.0, true, 144.0), (0, 0, 1920, 704));
     }
 
     #[test]
-    fn start_uses_more_room_while_staying_anchored_to_the_bar_edge() {
-        assert_eq!(bar_rect((0, 0, 1920, 1080), 1.0, false, WINDOW_BAND, true), (0, 32, 1920, 1048));
-        assert_eq!(bar_rect((0, 0, 1920, 1080), 1.0, true, WINDOW_BAND, true), (0, 0, 1920, 1048));
-        assert_eq!(bar_rect((40, 10, 1707, 960), 1.25, false, WINDOW_BAND, true), (40, 50, 1707, 920));
-        assert_eq!(bar_rect((40, 10, 1707, 960), 1.25, true, WINDOW_BAND, true), (40, 10, 1707, 920));
-    }
-
-    #[test]
-    fn start_resizing_keeps_capture_placement_but_real_moves_change_it() {
+    fn capture_placement_follows_monitor_dpi_and_real_moves() {
         let screen = (-1920, -180, 1920, 1080);
         for top in [true, false] {
-            let rect = |expanded| {
-                let (x, y, w, h) = bar_rect(screen, 1.0, top, WINDOW_BAND, expanded);
+            let rect = |band| {
+                let (x, y, w, h) = bar_rect(screen, 1.0, top, band);
                 RECT { left: x, top: y, right: x + w as i32, bottom: y + h as i32 }
             };
-            let ordinary = rect(false);
+            let ordinary = rect(WINDOW_BAND);
             let original = glass_placement(ordinary, top, 1, 96);
-            assert_eq!(glass_placement(rect(true), top, 1, 96), original);
+            assert_eq!(glass_placement(rect(144.0), top, 1, 96), original);
             let shifted = RECT { top: ordinary.top + 10, bottom: ordinary.bottom + 10, ..ordinary };
             assert_ne!(glass_placement(shifted, top, 1, 96), original);
             assert_ne!(glass_placement(ordinary, top, 2, 96), original);

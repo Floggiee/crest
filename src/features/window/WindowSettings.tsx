@@ -198,7 +198,7 @@ const hotkeyLabel: Record<HotkeyKind, string> = {
   mic: "Mikrofon stummschalten",
   search: "Suche der Leiste öffnen",
   todoDone: "Nächstes To-do abhaken",
-  shellPanel: "Übersicht und Launcher öffnen",
+  shellPanel: "Crest-Startmenü öffnen",
   revealShell: "Taskleiste und Notch einblenden",
 };
 const hotkeyHint: Record<HotkeyKind, string> = {
@@ -211,7 +211,7 @@ const hotkeyHint: Record<HotkeyKind, string> = {
   mic: "Schaltet das Standard-Mikrofon stumm und wieder ein, von überall",
   search: "Öffnet die Suche von Crests Leiste aus jeder App; ruht, solange eine App im Vollbild läuft",
   todoDone: "Hakt das nächste offene To-do im Widget „Nächstes To-do“ der Leiste als erledigt ab",
-  shellPanel: "Öffnet Übersicht und Launcher über der Taskleiste",
+  shellPanel: "Öffnet das Crest-Startmenü in der Notch",
   revealShell: "Holt Taskleiste und Notch kurz nach vorne",
 };
 const recordErrors: Record<RecordError, string> = {
@@ -222,7 +222,7 @@ const recordErrors: Record<RecordError, string> = {
 };
 
 function Shortcuts() {
-  const { shellPanelEnabled } = settings.use().behavior;
+  const { startShortcutMode } = settings.use().behavior;
   return (
     <Group title={t("Tastenkürzel")}>
       <HotkeyRow kind="open" icon="keyboard" />
@@ -234,8 +234,12 @@ function Shortcuts() {
       {!noWinApis && <HotkeyRow kind="todoDone" icon="check_circle" />}
       {!noWinApis && (
         <>
-          <Row icon="keyboard" label={t("Tastenkürzel für Übersicht und Launcher")}>
-            <Switch label={t("Tastenkürzel für Übersicht und Launcher")} checked={shellPanelEnabled} onChange={(on) => updateBehavior({ shellPanelEnabled: on })} />
+          <Row icon="keyboard" label={t("Tastenkürzel für das Crest-Startmenü")}>
+            <Select value={startShortcutMode} options={[
+              { value: "taskbar", label: t("Mit Crest-Taskleiste") },
+              { value: "always", label: t("Immer") },
+              { value: "off", label: t("Aus") },
+            ] as const} onChange={(startShortcutMode) => updateBehavior({ startShortcutMode })} />
           </Row>
           <HotkeyRow kind="shellPanel" icon="keyboard" />
           <HotkeyRow kind="revealShell" icon="flip_to_front" />
@@ -370,7 +374,7 @@ function HotkeyRow({ kind, icon }: { kind: HotkeyKind; icon: RowSymbol }) {
   // AltGr is a Windows and Linux key; a Mac types its characters with Option alone.
   const altGr = !isMac && altGrRisk(kind, value);
   const off =
-    (kind === "shellPanel" || kind === "revealShell") && !s.taskbar.enabled
+    (kind === "revealShell" || (kind === "shellPanel" && s.behavior.startShortcutMode === "taskbar")) && !s.taskbar.enabled
       ? t("Die Taskleiste ist aus; das Tastenkürzel wirkt, sobald du sie einschaltest")
       : kind === "todoDone" && value
       ? !s.taskbar.enabled

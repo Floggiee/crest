@@ -91,9 +91,6 @@ pub struct DisplayState {
     revealed: AtomicBool,
     /// The monitor of the summoned bar, or zero. The reveal raises the notch and the mirror on this monitor.
     shell_monitor: AtomicIsize,
-    /// Start raises only the notch on its bar's monitor. The reveal-both shortcut also raises the main notch elsewhere.
-    shell_target_only: AtomicBool,
-    notch_monitor: AtomicIsize,
     /// Last behaviour the rules called for (Behavior as u8), for `display_screen`.
     behavior: AtomicU8,
     /// An app covers the notch's monitor in fullscreen right now, for `display_fullscreen`.
@@ -125,8 +122,7 @@ impl DisplayState {
     }
 
     fn shell_raised(&self) -> bool {
-        let target = self.shell_monitor.load(Ordering::Relaxed);
-        target != 0 && (!self.shell_target_only.load(Ordering::Relaxed) || self.notch_monitor.load(Ordering::Relaxed) == target)
+        self.shell_monitor.load(Ordering::Relaxed) != 0
     }
 
     #[cfg(windows)]
@@ -171,6 +167,8 @@ pub struct Config {
     /// The window's length along that edge in CSS px, longer than `ALONG` for a wide closed notch (src/notch/collapsed.ts windowAlong); see `fit_along`.
     #[serde(default)]
     along: f64,
+    #[serde(default)]
+    start_viewport: Option<StartViewport>,
     /// "Behind other windows" (the Window page): the notch rests under every window, on the desktop (`rests_below`).
     #[serde(default)]
     behind: bool,
@@ -179,6 +177,12 @@ pub struct Config {
     #[serde(default)]
     #[cfg_attr(not(windows), allow(dead_code))]
     strips: Vec<Room>,
+}
+
+#[derive(Clone, Copy, Deserialize, PartialEq)]
+struct StartViewport {
+    w: f64,
+    h: f64,
 }
 
 /// One monitor's strip in Config: how far the closed notch reaches in from its edge, CSS px, and whether that edge is the top one.
@@ -217,6 +221,7 @@ impl Default for Config {
             edge: String::new(),
             line: 0.0,
             along: 0.0,
+            start_viewport: None,
             behind: false,
             strips: Vec::new(),
         }
@@ -324,13 +329,15 @@ pub fn display_monitors(window: WebviewWindow, state: State<'_, DisplayState>) -
 #[tauri::command]
 pub fn display_apply(mut config: Config, window: WebviewWindow, state: State<'_, DisplayState>, hit: State<'_, HitState>) {
     config.zoom = fit_zoom(config.zoom);
-    let (moved, zoomed, mirrored, behind) = {
+    let (moved, zoomed, mirrored, behind, resized, left_start) = {
         let cur = state.config.lock().unwrap();
         (
             cur.monitor != config.monitor || cur.offset != config.offset || cur.y != config.y || cur.edge != config.edge || cur.line != config.line || cur.along != config.along,
             cur.zoom != config.zoom,
             cur.mode != config.mode || cur.spots != config.spots,
             cur.behind != config.behind,
+            cur.start_viewport != config.start_viewport,
+            cur.start_viewport.is_some() && config.start_viewport.is_none(),
         )
     };
     let zoom = config.zoom;
@@ -343,7 +350,13 @@ pub fn display_apply(mut config: Config, window: WebviewWindow, state: State<'_,
         let _ = window.set_zoom(zoom);
         hit.set_zoom(zoom);
     }
-    if moved || zoomed {
+    #[cfg(windows)]
+    if left_start {
+        crate::taskbar::summon::end_start(window.app_handle());
+    }
+    #[cfg(not(windows))]
+    let _ = left_start;
+    if moved || zoomed || resized {
         let _ = place(&window, &state);
     }
     if moved || zoomed || mirrored {
@@ -489,17 +502,11 @@ pub fn display_raise(app: AppHandle) {
 }
 
 #[cfg(windows)]
-pub(crate) fn shell_reveal(app: &AppHandle, bar: Option<&str>, target_only: bool) {
+pub(crate) fn shell_reveal(app: &AppHandle, bar: Option<&str>) {
     let state = app.state::<DisplayState>();
     let was_raised = state.shell_raised();
     let monitor = bar.and_then(|label| app.get_webview_window(label)?.hwnd().ok())
         .map_or(0, |hwnd| unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) }.0 as isize);
-    if target_only {
-        let main = app.get_webview_window("notch").and_then(|w| w.hwnd().ok())
-            .map_or(0, |hwnd| unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) }.0 as isize);
-        state.notch_monitor.store(main, Ordering::Relaxed);
-    }
-    state.shell_target_only.store(target_only, Ordering::Relaxed);
     let before = state.shell_monitor.swap(monitor, Ordering::SeqCst);
     sync(app);
     if monitor != 0 {
@@ -910,8 +917,9 @@ impl DisplayState {
 /// `place` for any window: on `wanted` (the primary monitor when it is missing), with `line` and `y` for that monitor and the rest of `c`.
 pub(crate) fn put(window: &WebviewWindow, wanted: Option<&str>, c: &Config, line: f64, y: f64) -> tauri::Result<()> {
     // Text size zooms the page as the panel scale does (text_scale.rs).
-    let (offset, zoom, edge, along) = (c.offset, c.zoom * crate::text_scale::get(), c.edge.as_str(), fit_along(c.along));
-    let side = edge == "left" || edge == "right";
+    let (offset, zoom, edge) = (c.offset, c.zoom * crate::text_scale::get(), c.edge.as_str());
+    let start = c.start_viewport.filter(|_| window.label() == "notch");
+    let (width, height, keep) = window_extent(edge, c.along, start);
     let monitor = wanted
         .and_then(|name| named_monitors(window).into_iter().find(|(n, _)| n == name).map(|(_, m)| m))
         .or(window.primary_monitor()?);
@@ -921,14 +929,14 @@ pub(crate) fn put(window: &WebviewWindow, wanted: Option<&str>, c: &Config, line
     for _ in 0..2 {
         let mut size = window.outer_size()?;
         // Only resized when the orientation, the zoom or the closed notch's length changes, so the top edge at 100 % keeps its window as it was.
-        let (lw, lh) = (if side { SIDE_DEPTH } else { along } * zoom, if side { along } else { DEPTH } * zoom);
+        let (lw, lh) = (width * zoom, height * zoom);
         let dpi = window.scale_factor()?;
         if (size.width as f64 - lw * dpi).abs() > 2.0 || (size.height as f64 - lh * dpi).abs() > 2.0 {
             window.set_size(LogicalSize::new(lw, lh))?;
             size = window.outer_size()?;
         }
         let monitor_px = (monitor.size().width as i32, monitor.size().height as i32);
-        let at = Placement { edge, offset, y, line, keep: kept_along(along), scale: monitor.scale_factor() * zoom };
+        let at = Placement { edge, offset, y, line, keep, scale: monitor.scale_factor() * zoom };
         let (x, top) = at.position(monitor_px, (size.width as i32, size.height as i32));
         let position = PhysicalPosition::new(monitor.position().x + x, monitor.position().y + top);
         if window.outer_position()? != position {
@@ -945,6 +953,18 @@ const PANEL_ALONG: f64 = 740.0;
 /// which a longer window holds with the same margin as `ALONG` holds the panel.
 fn kept_along(along: f64) -> f64 {
     fit_along(along) - (ALONG - PANEL_ALONG)
+}
+
+fn window_extent(edge: &str, along: f64, start: Option<StartViewport>) -> (f64, f64, f64) {
+    let along = fit_along(along);
+    let start = start.filter(|s| s.w.is_finite() && s.h.is_finite() && s.w > 0.0 && s.h > 0.0);
+    let (w, h) = start.map_or((0.0, 0.0), |s| (s.w.min(MAX_ALONG), s.h.min(MAX_ALONG)));
+    let padding = if start.is_some() { 36.0 } else { 0.0 };
+    if edge == "left" || edge == "right" {
+        (SIDE_DEPTH.max(w + padding), along.max(h + 20.0), kept_along(along).max(h))
+    } else {
+        (along.max(w + padding), DEPTH.max(h + 20.0), kept_along(along).max(w))
+    }
 }
 
 /// Where the window goes on its monitor; CSS px values, `scale` = monitor DPI x zoom x Text size.
@@ -1007,7 +1027,6 @@ pub fn spawn(app: AppHandle, window: WebviewWindow) {
             ruled = ruled_front(foreground, own, crate::taskbar::screens::is_bar(foreground.0 as isize), ruled);
             let monitor = unsafe { MonitorFromWindow(own, MONITOR_DEFAULTTONEAREST) };
             let was_raised = state.shell_raised();
-            state.notch_monitor.store(monitor.0 as isize, Ordering::Relaxed);
             let reveal_changed = was_raised != state.shell_raised();
             let fg = read_foreground(ruled, own, monitor, &mut front);
             // Looked up only where it can matter: nothing in front fills the monitor.
@@ -1420,18 +1439,13 @@ mod tests {
     }
 
     #[test]
-    fn start_temporarily_reveals_the_notch_on_the_target_monitor() {
-        let state = DisplayState::default();
-        state.rule_hide.store(true, Ordering::Relaxed);
-        state.notch_monitor.store(1, Ordering::Relaxed);
-        state.shell_target_only.store(true, Ordering::Relaxed);
-        state.shell_monitor.store(2, Ordering::Relaxed);
-        assert!(state.hides());
-        state.shell_monitor.store(1, Ordering::Relaxed);
-        assert!(!state.hides());
-        assert!(!state.opened.load(Ordering::Relaxed));
-        state.shell_monitor.store(0, Ordering::Relaxed);
-        assert!(state.hides());
+    fn start_expands_the_main_notch_across_and_along_its_edge() {
+        let start = Some(StartViewport { w: 1052.0, h: 824.0 });
+        assert_eq!(window_extent("top", 760.0, start), (1088.0, 844.0, 1052.0));
+        assert_eq!(window_extent("bottom", 760.0, start), (1088.0, 844.0, 1052.0));
+        assert_eq!(window_extent("left", 760.0, start), (1088.0, 844.0, 824.0));
+        assert_eq!(window_extent("right", 760.0, None), (760.0, 760.0, 740.0));
+        assert_eq!(window_extent("top", 900.0, None), (900.0, 560.0, 880.0));
     }
 
     #[test]

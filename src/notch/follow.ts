@@ -23,10 +23,10 @@ export type Style = "notch" | "capsule" | "line";
  * The edge's frame line and the window top on one monitor, as display.rs places the window by (`line`, `y`): the same edge, anchor and offset
  * everywhere, but each monitor's own size and taskbar. `capsuleTop`: the capsule's saved top in CSS px; `stale` as in drag.ts applyDisplay.
  */
-export function spotFor(m: Metrics, dock: Dock, style: Style, capsuleTop: number, capsuleHeight: number, stale = 1): { line: number; y: number } {
+export function spotFor(m: Metrics, dock: Dock, style: Style, capsuleTop: number, capsuleHeight: number, stale = 1, windowH?: number): { line: number; y: number } {
   const work = { x: m.workLeft, y: m.workTop, width: m.workWidth, height: m.workHeight };
   const line = (style === "capsule" ? 0 : edgeLine(dock.edge, dock.anchor, m.width, m.height, work)) / stale;
-  const capsule = windowYFor(style, capsuleY(capsuleTop * stale, capsuleHeight, m.height), m.height, m.workTop) / stale;
+  const capsule = windowYFor(style, capsuleY(capsuleTop * stale, capsuleHeight, m.height), m.height, m.workTop, windowH) / stale;
   // On top the window's top is the capsule's window, or the edge of a taskbar on top the notch hangs from.
   const y = style === "capsule" ? capsule : dock.edge === "top" ? line : 0;
   return { line, y: Number.isFinite(y) ? y : 0 };
