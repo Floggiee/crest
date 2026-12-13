@@ -304,8 +304,8 @@ pub(super) fn take_down(app: &AppHandle, label: &str) {
 /// tells that the bar has drawn, and Windows' taskbar hides; another bar's never does, and a late one from a page closing after
 /// Off is never counted, its window no longer being tracked.
 #[tauri::command]
-pub fn taskbar_hit_rects(rects: Vec<HitRect>, window: WebviewWindow, state: State<'_, HitState>) {
-    if hit_test::set_zones(&state, window.label(), rects) > 0 && window.label() == LABEL && ENABLED.load(Ordering::SeqCst) && !DRAWN.swap(true, Ordering::SeqCst) {
+pub fn taskbar_hit_rects(rects: Vec<HitRect>, start: Option<hit_test::StartHit>, window: WebviewWindow, state: State<'_, HitState>) {
+    if super::summon::report_layout(&window, &state, rects, start) > 0 && window.label() == LABEL && ENABLED.load(Ordering::SeqCst) && !DRAWN.swap(true, Ordering::SeqCst) {
         super::win_helper::refresh();
         follow(window.app_handle());
     }
@@ -364,7 +364,12 @@ pub(super) fn apply_visibility(app: &AppHandle, label: &str, show: bool) {
         }
         let Some(window) = handle.get_webview_window(&label) else { return };
         if show {
-            reveal(&handle, &window, summoned);
+            if super::summon::start_active(&label) {
+                show_start(&window);
+                display::restack(&handle);
+            } else {
+                reveal(&handle, &window, summoned);
+            }
         } else {
             let _ = window.hide();
         }
@@ -389,7 +394,22 @@ fn reveal(app: &AppHandle, window: &WebviewWindow, summoned: bool) {
     }
 }
 
-/// A shortcut explicitly brings the bar up. Start can request focus before waking the renderer.
+/// As with the notch's explicit open, let Tauri show the window normally. A second queued reveal
+/// must not reset click-through after the pointer poll has applied the menu's hit zone.
+pub(super) fn show_start(window: &WebviewWindow) {
+    if !window.is_visible().unwrap_or(false) {
+        display::keep_out_of_alt_tab(window);
+        if super::summon::start_may_activate(window.label()) {
+            let _ = window.show();
+        } else {
+            display::show_summoned(window);
+        }
+        let _ = window.set_ignore_cursor_events(true);
+    }
+    display::raise_topmost(window);
+}
+
+/// The reveal-only shortcut brings the bar up without activating it.
 pub(super) fn prepare_summon(app: &AppHandle, label: &str) -> Option<WebviewWindow> {
     let window = app.get_webview_window(label)?;
     if !window.is_visible().unwrap_or(false) {

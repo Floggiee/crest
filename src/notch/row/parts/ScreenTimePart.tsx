@@ -77,27 +77,36 @@ export function ScreenFace({ s, v, hour }: { s: ScreenSummary; v: ScreenVersion;
 }
 
 /** Today's Screen Time in the row, its width and how it draws, while `on` and while it records; null otherwise. */
-export function useScreenTimePart(on: boolean): Part {
+export function useScreenSummary(on: boolean) {
   const recording = settings.use().screenTime.on;
   const today = screenToday.use();
   if (!on || !recording) return null;
   // Before the first read and on a day without any yet: 0m, since the dimmed glass would say it is off.
-  const s = summary(today, 0);
+  return summary(today, 0);
+}
+
+export function screenTimePart(s: ScreenSummary | null): Part {
+  if (!s) return null;
   return { width: screenFaceWidth("total", screenText(s.total).room), draw: () => <ScreenFace s={s} v="total" hour={-1} /> };
 }
 
 /** The day's strip in the row, always the whole day, its width and how it draws, while `on`; null otherwise. */
-export function useDayPart(on: boolean): Part {
+export function useDayData(on: boolean) {
   const now = useMinuteTick(on);
-  const log = focusLog.use();
-  const running = runningSpan(timer.use(), now);
   const s = settings.use();
   const { data } = calendar.use();
   const today = screenToday.use();
   if (!on) return null;
   const day = startOfDay(now);
-  const own = { now, rounds: roundsOf(log), running, place: s.weather };
   const events = dayEvents(data, day, addDays(day, 1));
   const hours = s.screenTime.on && today ? hourTotals(today) : null;
+  return { events, hours };
+}
+
+export function useDayPart(data: ReturnType<typeof useDayData>): Part {
+  const now = useMinuteTick(!!data);
+  const own = { now, rounds: roundsOf(focusLog.use()), running: runningSpan(timer.use(), now), place: settings.use().weather };
+  if (!data) return null;
+  const { events, hours } = data;
   return { width: TIMELINE_W, draw: () => <TimelineFace v="fullday" own={own} events={events} hours={hours} /> };
 }

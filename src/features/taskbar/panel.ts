@@ -89,7 +89,7 @@ export function startPanelReport(): void {
     const content = panel.get()?.content;
     const next = content?.kind === "shell" ? content.token : null;
     if (token !== next) {
-      if (token !== null) void taskbar.shellPanel(token, false).catch(() => {});
+      if (token !== null) void taskbar.closeShellPanel(token).catch(() => {});
       token = next;
     }
     const key = reportedTool(content);

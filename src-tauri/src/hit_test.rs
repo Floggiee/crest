@@ -46,6 +46,11 @@ pub struct HitRect {
 }
 
 impl HitRect {
+    #[cfg(windows)]
+    fn valid(&self) -> bool {
+        [self.x, self.y, self.w, self.h].iter().all(|v| v.is_finite()) && self.w > 0.0 && self.h > 0.0
+    }
+
     /// The zone as whole logical px (CSS px times the page's zoom), rounded outwards.
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     fn logical(&self, zoom: f64) -> (i32, i32, i32, i32) {
@@ -84,6 +89,13 @@ const DROP_MARGIN: f64 = 48.0;
 /// Movement (CSS px) after the press before it counts as a drag.
 const DRAG_START: f64 = 6.0;
 
+#[cfg(windows)]
+#[derive(Clone, Copy, Deserialize)]
+pub struct StartHit {
+    pub(crate) token: usize,
+    rect: HitRect,
+}
+
 /// A window besides the notch that takes the pointer only over the zones its page reports (the bar).
 #[cfg(windows)]
 #[derive(Clone)]
@@ -92,6 +104,15 @@ struct Zoned {
     hwnd: isize,
     /// In the page's CSS px; see sanitize.
     zones: Vec<HitRect>,
+    start: Option<StartHit>,
+}
+
+#[cfg(windows)]
+impl Zoned {
+    fn at(&self, x: f64, y: f64) -> (bool, f64) {
+        let (inside, distance) = over(&self.zones, x, y);
+        self.start.map_or((inside, distance), |start| (inside || start.rect.contains(x, y), distance.min(start.rect.distance(x, y))))
+    }
 }
 
 #[derive(Default)]
@@ -186,7 +207,7 @@ pub fn set_passthrough(on: bool, state: State<'_, HitState>) {
 /// None on Linux, where Wayland hides the pointer from a client, and while the window is hidden.
 #[tauri::command(async)]
 pub fn notch_pointer(window: WebviewWindow, app: AppHandle) -> Option<(f64, f64)> {
-    if cfg!(target_os = "linux") || crate::display::is_hidden(&app) {
+    if cfg!(target_os = "linux") || (window.label() == "notch" && crate::display::is_hidden(&app)) {
         return None;
     }
     #[cfg(windows)]
@@ -212,7 +233,7 @@ pub fn set_pinned(pinned: bool, window: WebviewWindow, state: State<'_, HitState
 pub(crate) fn track(state: &HitState, label: &str, hwnd: isize) {
     let mut zoned = state.zoned.lock().unwrap();
     zoned.retain(|z| z.label != label);
-    zoned.push(Zoned { label: label.to_owned(), hwnd, zones: Vec::new() });
+    zoned.push(Zoned { label: label.to_owned(), hwnd, zones: Vec::new(), start: None });
 }
 
 #[cfg(windows)]
@@ -223,18 +244,29 @@ pub(crate) fn untrack(state: &HitState, label: &str) {
 /// The zones `label`'s page reports, and how many of them it keeps (see sanitize); 0, and ignored, for a window not tracked
 /// (a page still reporting as it closes).
 #[cfg(windows)]
-pub(crate) fn set_zones(state: &HitState, label: &str, rects: Vec<HitRect>) -> usize {
+pub(crate) fn set_zones(state: &HitState, label: &str, rects: Vec<HitRect>, start: Option<StartHit>) -> usize {
     let mut zoned = state.zoned.lock().unwrap();
     let Some(z) = zoned.iter_mut().find(|z| z.label == label) else { return 0 };
     z.zones = sanitize(rects);
+    // Ordinary bar updates do not replace Start's bounds. Its request clears them on close.
+    if let Some(start) = start.filter(|start| start.rect.valid()) {
+        z.start = Some(start);
+    }
     z.zones.len()
+}
+
+#[cfg(windows)]
+pub(crate) fn clear_start_zone(state: &HitState, label: &str, token: usize) {
+    let mut zoned = state.zoned.lock().unwrap();
+    if let Some(zone) = zoned.iter_mut().find(|zone| zone.label == label && zone.start.is_some_and(|start| start.token == token)) {
+        zone.start = None;
+    }
 }
 
 /// A page's report as the poll uses it: at most 8 zones, each with finite values and a positive size.
 #[cfg(windows)]
 fn sanitize(rects: Vec<HitRect>) -> Vec<HitRect> {
-    let valid = |r: &HitRect| [r.x, r.y, r.w, r.h].iter().all(|v| v.is_finite()) && r.w > 0.0 && r.h > 0.0;
-    rects.into_iter().filter(valid).take(8).collect()
+    rects.into_iter().filter(HitRect::valid).take(8).collect()
 }
 
 /// Whether the point is in any of the zones, edges included, and its distance to the nearest one (infinite with none).
@@ -340,6 +372,12 @@ pub(crate) fn under_pointer() -> Option<(isize, bool)> {
 }
 
 #[cfg(windows)]
+#[cfg(debug_assertions)]
+pub(crate) fn pointer_root() -> Option<isize> {
+    pointer_windows().map(|(_, root, _)| root)
+}
+
+#[cfg(windows)]
 fn pointer_windows() -> Option<(isize, isize, bool)> {
     use windows::Win32::Foundation::POINT;
     use windows::Win32::UI::WindowsAndMessaging::{GetAncestor, GetCursorPos, WindowFromPoint, GA_ROOT};
@@ -384,7 +422,7 @@ pub(crate) fn over_shell(app: &AppHandle, bar: &str) -> bool {
         }
         geometry(hwnd).map(|(dx, dy, scale)| to_page(dx, dy, scale, zoom, crate::text_scale::get()))
     };
-    if zoned.is_some_and(|bar| point(bar.hwnd, 1.0).is_some_and(|(x, y)| over(&bar.zones, x, y).0)) {
+    if zoned.is_some_and(|bar| point(bar.hwnd, 1.0).is_some_and(|(x, y)| bar.at(x, y).0)) {
         return true;
     }
     if crate::display::is_hidden(app) || state.passthrough.load(Ordering::Relaxed) {
@@ -447,10 +485,18 @@ fn let_through(window: &WebviewWindow, hwnd: isize, ignore: bool, last: Option<b
     }
 }
 
+#[cfg(windows)]
+struct ZonedPointer {
+    inside: bool,
+    start_token: Option<usize>,
+    #[cfg(debug_assertions)]
+    entered_start: bool,
+}
+
 /// One pass over the windows besides the notch; `last` holds whether the pointer was on a zone of each, by hwnd. Returns
 /// the distance to the nearest zone of any of them, in CSS px.
 #[cfg(windows)]
-fn poll_zoned(app: &AppHandle, state: &HitState, last: &mut HashMap<isize, bool>) -> f64 {
+fn poll_zoned(app: &AppHandle, state: &HitState, last: &mut HashMap<isize, ZonedPointer>) -> f64 {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, IsWindowVisible, GWL_EXSTYLE, WS_EX_TRANSPARENT};
     // A copy, so no Win32 call runs under the lock: set_zones takes it on the main thread, and a style change from here
@@ -469,12 +515,15 @@ fn poll_zoned(app: &AppHandle, state: &HitState, last: &mut HashMap<isize, bool>
         let Some((dx, dy, scale)) = geometry(z.hwnd) else { continue };
         // The bars' pages are drawn at Windows' Text size too: without it a bottom bar took no click above 100 %.
         let (x, y) = to_page(dx, dy, scale, 1.0, crate::text_scale::get());
-        let (inside, distance) = over(&z.zones, x, y);
+        let (inside, distance) = z.at(x, y);
         near = near.min(distance);
-        let was = last.get(&z.hwnd).copied();
+        let previous = last.get(&z.hwnd);
+        let was = previous.map(|previous| previous.inside);
+        let start_token = z.start.map(|start| start.token);
+        let new_start = start_token.is_some() && start_token != previous.and_then(|previous| previous.start_token);
         // Showing a bar can reset click-through between passes while the pointer is still on it.
         let reset = was == Some(true) && inside && (unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } & WS_EX_TRANSPARENT.0 as isize) != 0;
-        if was != Some(inside) || reset {
+        if was != Some(inside) || reset || new_start {
             let Some(window) = app.get_webview_window(&z.label) else { continue };
             let_through(&window, z.hwnd, !inside, if reset { Some(true) } else { was.map(|w| !w) }, inside);
         }
@@ -484,8 +533,20 @@ fn poll_zoned(app: &AppHandle, state: &HitState, last: &mut HashMap<isize, bool>
             if inside {
                 crate::taskbar::genie::ready();
             }
-            last.insert(z.hwnd, inside);
         }
+        if new_start {
+            crate::taskbar::summon::hit_ready(app, &z.label, z.hwnd, start_token.unwrap());
+        }
+        #[cfg(debug_assertions)]
+        let entered_start = {
+            let entered = !new_start && previous.is_some_and(|previous| previous.entered_start);
+            let entered_now = z.start.is_some_and(|start| start.rect.contains(x, y));
+            if entered_now && !entered {
+                crate::taskbar::summon::trace_start("pointer entry", hwnd);
+            }
+            start_token.is_some() && (entered || entered_now)
+        };
+        last.insert(z.hwnd, ZonedPointer { inside, start_token, #[cfg(debug_assertions)] entered_start });
     }
     near
 }
@@ -637,6 +698,10 @@ pub fn spawn(app: AppHandle, window: WebviewWindow) {
                 // Where the pointer came in, in the page's px: the page saw no pointermove while the window let it through,
                 // and the part under it decides the tool the hover opens (Notch.tsx).
                 if inside {
+                    #[cfg(all(windows, debug_assertions))]
+                    if unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() }.0 as isize == hwnd {
+                        crate::taskbar::summon::trace_launcher("Launcher pointer entry", windows::Win32::Foundation::HWND(hwnd as _));
+                    }
                     let _ = window.emit("notch://hover-at", (x, y));
                 }
                 let _ = window.emit("notch://hover", inside);
@@ -730,17 +795,38 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
+    fn start_bounds_are_hit_on_the_first_poll_and_survive_an_ordinary_bar_report() {
+        let state = HitState::default();
+        track(&state, "taskbar-1", 1);
+        let bar = HitRect { x: 0.0, y: 460.0, w: 800.0, h: 40.0 };
+        let menu = HitRect { x: 150.0, y: 80.0, w: 500.0, h: 360.0 };
+        let start = StartHit { token: 9, rect: menu };
+        let hit = |x, y| state.zoned.lock().unwrap()[0].at(x, y).0;
+        set_zones(&state, "taskbar-1", vec![bar], Some(start));
+        let inside_at_scaled_monitor = to_page(600.0, 360.0, 1.5, 1.0, 1.25);
+        assert!(hit(inside_at_scaled_monitor.0, inside_at_scaled_monitor.1));
+        assert!(!hit(100.0, 300.0));
+        set_zones(&state, "taskbar-1", vec![bar], None);
+        clear_start_zone(&state, "taskbar-1", 8);
+        assert!(hit(400.0, 300.0));
+        clear_start_zone(&state, "taskbar-1", 9);
+        assert!(!hit(400.0, 300.0));
+        assert!(hit(400.0, 480.0));
+    }
+
+    #[cfg(windows)]
+    #[test]
     fn only_a_tracked_window_keeps_its_zones() {
         let state = HitState::default();
         let bar = HitRect { x: 0.0, y: 0.0, w: 100.0, h: 40.0 };
-        assert_eq!(set_zones(&state, "taskbar", vec![bar]), 0);
+        assert_eq!(set_zones(&state, "taskbar", vec![bar], None), 0);
         track(&state, "taskbar", 1);
         track(&state, "taskbar", 2); // a new window under the same label replaces the old one
-        assert_eq!(set_zones(&state, "taskbar", vec![HitRect::default()]), 0); // nothing drawn: not the bar's first draw
-        assert_eq!(set_zones(&state, "taskbar", vec![bar, HitRect::default()]), 1);
+        assert_eq!(set_zones(&state, "taskbar", vec![HitRect::default()], None), 0); // nothing drawn: not the bar's first draw
+        assert_eq!(set_zones(&state, "taskbar", vec![bar, HitRect::default()], None), 1);
         let zoned = state.zoned.lock().unwrap().clone();
         assert!(zoned.len() == 1 && zoned[0].hwnd == 2 && zoned[0].zones.len() == 1);
         untrack(&state, "taskbar");
-        assert_eq!(set_zones(&state, "taskbar", vec![bar]), 0); // a late report from a page that closed
+        assert_eq!(set_zones(&state, "taskbar", vec![bar], None), 0); // a late report from a page that closed
     }
 }

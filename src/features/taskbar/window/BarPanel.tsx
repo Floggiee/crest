@@ -58,7 +58,7 @@ const QuickPanel = lazy(() => import("./QuickPanel"));
  */
 export function BarPanel(props: {
   bar: RefObject<HTMLElement | null>;
-  onPlace: (box: HitRect | null) => void;
+  onPlace: (box: HitRect | null, startToken?: number) => void;
   apps: { count: number; grid: ReactNode };
   widgets: { widths: number[]; rows: ReactNode };
   folder: { name: string; count: number; body: ReactNode } | null;
@@ -125,7 +125,7 @@ function Panel({
 }: {
   open: OpenPanel;
   bar: RefObject<HTMLElement | null>;
-  onPlace: (box: HitRect | null) => void;
+  onPlace: (box: HitRect | null, startToken?: number) => void;
   apps: { count: number; grid: ReactNode };
   widgets: { widths: number[]; rows: ReactNode };
   folder: { name: string; count: number; body: ReactNode } | null;
@@ -173,10 +173,11 @@ function Panel({
   // Only whether a drag runs: the pointer's moves would draw the whole panel again.
   const dragging = useSyncExternalStore(trayDrag.subscribe, () => trayDrag.get() !== null) || resizing;
   const box = !placed ? null : dragging ? { x: 0, y: 0, w: view.width, h: view.height } : { x: left, y: popupY(edge, view.off + PANEL_GAP, h, view.height), w, h };
-  // Null is reported once: a menu can take the slot while the panel fades, and a resize meanwhile must leave its box alone.
+  // Report Start's hit zone on its first layout. Native window activation runs independently.
+  const startToken = isNative && open.content.kind === "shell" ? open.content.token : undefined;
   useLayoutEffect(() => {
-    onPlace(box);
-  }, [box?.x, box?.y, box?.w, box?.h, onPlace]);
+    onPlace(box, startToken);
+  }, [box?.x, box?.y, box?.w, box?.h, onPlace, startToken]);
 
   // Mounted closed over its item and grown on the next commit: NotchShape springs to a new geometry, never to its first one.
   const [grown, setGrown] = useState(false);
@@ -220,16 +221,6 @@ function Panel({
   }, [ink]);
 
   const tray = open.content.kind === "tray";
-  const shellToken = present && open.content.kind === "shell" ? open.content.token : null;
-  useEffect(() => {
-    if (!isNative || shellToken === null) return;
-    const frame = requestAnimationFrame(() => {
-      const current = panel.get()?.content;
-      if (current?.kind === "shell" && current.token === shellToken) void taskbar.shellPanel(shellToken, true).catch(() => {});
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [shellToken]);
-
   useEffect(() => {
     if (!present) return;
     const onKey = (e: KeyboardEvent) => {
@@ -237,8 +228,9 @@ function Panel({
       if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
       const current = panel.get()?.content;
       if (current?.kind === "shell") {
-        void taskbar.shellPanel(current.token, false, true).catch(() => {}).then(() => {
-          if (panel.get()?.content === current) closePanel();
+        void taskbar.closeShellPanel(current.token, true).catch(() => {}).then(() => {
+          const shown = panel.get()?.content;
+          if (shown?.kind === "shell" && shown.token === current.token) closePanel();
         });
         return;
       }

@@ -9,8 +9,6 @@ export const ShapeHeight = createContext<{ h: MotionValue<number>; target: numbe
 
 interface Props {
   geometry: NotchGeometry;
-  /** Pause mirror publishing for the lifetime of the shape transition. */
-  holdMirror?: () => () => void;
   transition: Transition;
   /** Shadow only when the notch "floats" over content (open). */
   elevated: boolean;
@@ -44,7 +42,7 @@ interface Props {
  * re-render per frame. Animations are interruptible and keep their velocity
  * (important when hovering in and out quickly).
  */
-export function NotchShape({ geometry, holdMirror, transition, elevated, edge = "top", thin = false, glass = "off", look = "panel", top, hangs, hud = false, plus = false, fill, children }: Props) {
+export function NotchShape({ geometry, transition, elevated, edge = "top", thin = false, glass = "off", look = "panel", top, hangs, hud = false, plus = false, fill, children }: Props) {
   const w = useMotionValue(geometry.w);
   const h = useMotionValue(geometry.h);
   const r = useMotionValue(geometry.r);
@@ -69,14 +67,11 @@ export function NotchShape({ geometry, holdMirror, transition, elevated, edge = 
     const t = { ...transition, restDelta: 0.01, restSpeed: 0.1 };
     // Rounding the top waits a moment, so the ears are already going in (notch to capsule, as in BrimDeck).
     const top = geometry.rt > rt.get() ? { ...t, delay: 0.06 } : t;
-    const release = holdMirror?.();
     const controls = [animate(w, geometry.w, t), animate(h, geometry.h, t), animate(r, geometry.r, t), animate(ear, geometry.ear, t), animate(rt, geometry.rt, top)];
-    if (release) void Promise.all(controls).then(release);
     return () => {
       controls.forEach((c) => c.stop());
-      release?.();
     };
-  }, [geometry.w, geometry.h, geometry.r, geometry.ear, geometry.rt, transition, w, h, r, ear, rt, holdMirror]);
+  }, [geometry.w, geometry.h, geometry.r, geometry.ear, geometry.rt, transition, w, h, r, ear, rt]);
 
   useEffect(() => {
     const c = animate(shadow, elevated ? 1 : 0, { duration: 0.3, ease: [0.23, 1, 0.32, 1] });

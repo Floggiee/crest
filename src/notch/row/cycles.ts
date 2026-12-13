@@ -6,30 +6,7 @@ const GLIDE_CURVE = [0.4, 0, 0.6, 1] as const;
 
 /** A stretch of a cycle: whether its values move in it, and when it starts and ends. */
 export interface Stretch { moving: boolean; start: number; end: number }
-export interface CycleFrame { offset: number; x: number; opacity: number; easing?: string }
-export interface Cycle { period: number; frames: CycleFrame[]; shift(t: number): number; opacity(t: number): number; moving(t: number): boolean; stretch(t: number): Stretch; /** Where a finished cycle stays, in seconds into it; its start when absent. */ doneAt?: number }
-
-export interface CyclePlayback {
-  frames: CycleFrame[];
-  duration: number;
-  laps: number | null;
-  elapsed: number;
-  runningSince: number | null;
-  rest: { x: number; opacity: number };
-}
-
-/** Times are in milliseconds on the performance clock shared across the notch and its mirrors. */
-export function cyclePlayback(cycle: Cycle, played: number, laps: number | undefined, runningSince: number | null): CyclePlayback {
-  const at = cycle.doneAt ?? 0;
-  return {
-    frames: cycle.frames, duration: cycle.period * 1000, laps: laps ?? null,
-    elapsed: played * 1000, runningSince, rest: { x: cycle.shift(at), opacity: cycle.opacity(at) },
-  };
-}
-
-export function playbackTime(playback: CyclePlayback, now: number): number {
-  return playback.elapsed + (playback.runningSince === null ? 0 : Math.max(0, now - playback.runningSince));
-}
+export interface Cycle { period: number; shift(t: number): number; opacity(t: number): number; moving(t: number): boolean; stretch(t: number): Stretch; /** Where a finished cycle stays, in seconds into it; its start when absent. */ doneAt?: number }
 
 // ((t % P) + P) % P, but a t already in [0, P) comes back untouched: adding P rounds it by an ulp, and a boundary looked up as `stretch(s.end)` then falls in the stretch before.
 const wrap = (t: number, period: number) => { if (!(period > 0 && Number.isFinite(t))) return 0; const r = t % period; return r >= 0 ? r : (r + period) % period; };
@@ -55,15 +32,6 @@ export function glideCycle(travel: number): Cycle {
   };
   return {
     period, stretch, moving: (t) => stretch(t).moving,
-    frames: [
-      { offset: 0, x: 0, opacity: 1 },
-      { offset: hold / period, x: 0, opacity: 1, easing: `cubic-bezier(${GLIDE_CURVE.join(",")})` },
-      { offset: glideEnd / period, x: -travel, opacity: 1 },
-      { offset: resetStart / period, x: -travel, opacity: 1 },
-      { offset: (resetStart + fade) / period, x: -travel, opacity: 0 },
-      { offset: (resetStart + fade) / period, x: 0, opacity: 0 },
-      { offset: 1, x: 0, opacity: 1 },
-    ],
     shift(t) { const at = wrap(t, period); return at < hold ? 0 : at < glideEnd ? -travel * bezier(...GLIDE_CURVE, (at - hold) / (glideEnd - hold)) : at < resetStart + fade ? -travel : 0; },
     opacity(t) { const at = wrap(t, period); return at < resetStart ? 1 : at < resetStart + fade ? 1 - (at - resetStart) / fade : Math.min(1, (at - resetStart - fade) / fade); },
   };
@@ -78,12 +46,6 @@ export function marqueeCycle(overflow: number): Cycle & { laps: number; done(pla
   };
   return {
     period, laps, stretch, moving: (t) => stretch(t).moving, opacity: () => 1,
-    frames: [
-      { offset: 0, x: 0, opacity: 1 },
-      { offset: rest / period, x: 0, opacity: 1 },
-      { offset: glideEnd / period, x: -overflow, opacity: 1 },
-      { offset: 1, x: -overflow, opacity: 1 },
-    ],
     shift(t) { const at = wrap(t, period); return at < rest ? 0 : at < glideEnd ? -overflow * ((at - rest) / travel) : -overflow; },
     done: (played) => Number.isFinite(played) && played >= laps * period - 1e-9,
   };

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { frame, motion, type MotionValue, type Transition } from "motion/react";
 import { springs } from "../../design/motion";
 import { useNowPlaying } from "../../platform/media";
+import { isMirrorWindow } from "../../lib/windowKind";
+import { createStore } from "../../lib/store";
 import { system } from "../../features/system/store";
 import { finishedDownload } from "../../features/downloads/store";
 import { saved } from "../../features/capture/store";
@@ -64,10 +66,13 @@ function useBriefly(on: boolean, ms: number): boolean {
   return shown;
 }
 
+export const petCpu = createStore(0);
+const usePetCpu = isMirrorWindow ? petCpu.use : () => system.use().stats?.cpu ?? 0;
+
 export function usePetMood(noticeOn: boolean, hovered: boolean): { mood: PetMood; pace: string } {
   const notice = useBriefly(noticeOn, ALERT_MS);
   const playing = !!useNowPlaying()?.isPlaying;
-  const cpu = system.use().stats?.cpu ?? 0;
+  const cpu = usePetCpu();
   const cheer = useCheer();
   const busy = cpu >= RUN_FROM;
   const [asleep, setAsleep] = useState(false);
@@ -117,6 +122,7 @@ export function Nest({ pet, edge, top, shapeWidth, shapeTransition, notice, hove
     setPetRect({ x: r.x, y: r.y, w: r.width, h: r.height });
   };
   useEffect(() => {
+    if (isMirrorWindow) return;
     report();
     const offTop = top.on("change", () => frame.postRender(report));
     const offHover = onPetHover((inside) => !inside && setBig(false));
@@ -145,7 +151,7 @@ export function Nest({ pet, edge, top, shapeWidth, shapeTransition, notice, hove
       animate={{ opacity: 1, scale, x }}
       exit={{ opacity: 0, scale: 0.6, transition: { duration: 0.18 } }}
       transition={{ default: springs.snappy, x: shapeTransition, opacity: { ...springs.snappy, delay: ENTER_DELAY } }}
-      onUpdate={() => frame.postRender(report)}
+      onUpdate={isMirrorWindow ? undefined : () => frame.postRender(report)}
       onClick={(e) => {
         // Its own click: the notch neither opens nor closes.
         e.stopPropagation();

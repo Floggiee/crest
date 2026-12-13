@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { flushSync } from "react-dom";
 import { createStore } from "../../lib/store";
-import { isNotchWindow } from "../../lib/windowKind";
+import { isNotchWindow, isMirrorWindow } from "../../lib/windowKind";
 import { systemAccent, themeFiles, type SystemAccent } from "../../platform/services";
 import { settingsWindow } from "../../platform/native";
 import { settings, updateSettings } from "../../settings/store";
@@ -192,6 +192,7 @@ export function startThemes() {
     systemFile.set(systemTheme(lastAccent.get()));
     apply();
   });
+  if (isMirrorWindow) return; // Mirrors follow the shared saved accent above.
   const take = (a: SystemAccent | null) => lastAccent.set(a);
   // A failed read keeps the last one.
   const read = () => void systemAccent.get().then(take, () => {});

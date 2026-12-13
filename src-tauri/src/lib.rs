@@ -182,7 +182,7 @@ const SETTINGS_DENIED: &[&str] = &[
     "display_apply", "keyboard_focus", "set_hit_rect", "set_pet_rect", "set_pinned", "set_passthrough", "notch_pointer", "memory_low", "hotkeys_apply",
     "launcher_shortcuts", "launcher_add_file", "clipboard_mode", "tray_texts", "media_pin", "status_configure", "status_bar", "notices_configure",
     "notices_banners", "notices_sounds", "discord_configure", "downloads_configure", "sharing_hide", "keep_awake_set",
-    "mirror_picture_set", "mirror_motion_set", "mirror_active", "glass_backdrop", "glass_live_start", "glass_live_stop", "glass_live_exclude", "display_alert",
+    "mirror_publish", "mirror_active", "mirror_view", "mirror_hit_rect", "glass_backdrop", "glass_live_start", "glass_live_stop", "glass_live_exclude", "display_alert",
     "timer_window_open", "taskbar_apply", "taskbar_hit_rects", "taskbar_window", "taskbar_release", "taskbar_panel", "taskbar_ask",
     "taskbar_auto_hide", "taskbar_slid", "taskbar_shell", "taskbar_windows_pins", "taskbar_tray_on", "taskbar_tray_click",
     "taskbar_settings", "taskbar_wifi_scan", "taskbar_wifi_allow", "taskbar_wifi_focus", "taskbar_wifi_connect", "taskbar_wifi_disconnect", "taskbar_wifi_cancel",
@@ -255,7 +255,7 @@ fn command_allowed(window: &str, command: &str) -> bool {
         "notch" => true,
         "settings" => !SETTINGS_DENIED.contains(&command),
         "timer" => command == "timer_window_close",
-        w if w.starts_with("mirror-") => command == "mirror_picture",
+        w if w.starts_with("mirror-") => matches!(command, "mirror_view" | "mirror_hit_rect" | "notch_pointer"),
         w if w == "taskbar" || w.starts_with("taskbar-") => TASKBAR_ALLOWED.contains(&command),
         _ => false,
     }
@@ -512,11 +512,11 @@ pub fn run() {
             #[cfg(windows)]
             mirror::display_cursor_monitor,
             #[cfg(windows)]
-            mirror::mirror_picture,
+            mirror::mirror_view,
             #[cfg(windows)]
-            mirror::mirror_picture_set,
+            mirror::mirror_publish,
             #[cfg(windows)]
-            mirror::mirror_motion_set,
+            mirror::mirror_hit_rect,
             #[cfg(windows)]
             mirror::mirror_active,
             shell::hotkeys_apply,
@@ -1239,8 +1239,12 @@ fn keyboard_focus(focus: bool, window: WebviewWindow, state: State<'_, FocusStat
             *previous = foreground;
         }
         let _ = window.set_focus();
+        #[cfg(debug_assertions)]
+        taskbar::summon::trace_launcher("Launcher focus requested", HWND(own as _));
         return;
     }
+    #[cfg(debug_assertions)]
+    taskbar::summon::end_launcher_trace();
     if foreground == own && *previous != 0 {
         let _ = unsafe { SetForegroundWindow(HWND(*previous as *mut _)) };
         *previous = 0;
@@ -1607,11 +1611,11 @@ mod tests {
         use super::command_allowed as ok;
         assert!(ok("notch", "vault_reveal") && ok("notch", "terminal_write"));
         assert!(ok("timer", "timer_window_close") && !ok("timer", "terminal_write") && !ok("timer", "open_path"));
-        assert!(ok("mirror-1", "mirror_picture") && !ok("mirror-1", "vault_reveal"));
-        for command in ["mirror_picture_set", "mirror_motion_set"] {
+        assert!(ok("mirror-1", "mirror_view") && !ok("mirror-1", "vault_reveal"));
+        for command in ["mirror_publish"] {
             assert!(ok("notch", command) && !ok("mirror-1", command) && !ok("settings", command));
         }
-        assert!(!ok("plugin", "secret_set") && !ok("", "mirror_picture"));
+        assert!(!ok("plugin", "secret_set") && !ok("", "mirror_view"));
         assert!(ok("settings", "secret_set") && ok("settings", "settings_window_section") && ok("settings", "notch_open"));
         assert!(!ok("settings", "display_apply") && !ok("settings", "keyboard_focus") && !ok("settings", "hotkeys_apply"));
         // Focus mode makes the notch ignore the mouse: only the notch may turn that on.

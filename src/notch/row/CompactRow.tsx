@@ -5,37 +5,34 @@ import { useNowPlaying } from "../../platform/media";
 import { settings } from "../../settings/store";
 import { LiveArtwork } from "../../features/now-playing/LiveActivity";
 import { LIVE_LYRIC_MAX, LiveLyric } from "../../features/now-playing/LiveLyric";
-import { useLyricLine } from "../../features/now-playing/lyrics";
 import { Equalizer, RELEASE_CAPTURE_MS } from "../../features/now-playing/Equalizer";
 import { timer } from "../../features/timer/store";
 import { useDiscordCall } from "../../features/discord/store";
-import { useGamingLive } from "../../features/system/gaming";
+import { rowData } from "./rowData";
 import { usage } from "../../features/usage/store";
 import { Dots, dotsWidth, usePrivacyDots } from "../../features/privacy/PrivacyDots";
 import { naturalWidth, planVisible, type PlacedPart, type RowItem } from "./layout";
 import { partTool, trackCaption } from "./parts";
-import { useRowVisible } from "./visibility";
 import { fontEpoch, measureText } from "./measure";
 import { Carousel } from "./Carousel";
 import { Marquee } from "./Marquee";
 import { RING, RING_GAP, Ring, ringProps, ringProviders } from "./parts/Rings";
-import { READING_GAP, ReadingView, readingWidth, useReadings } from "./parts/Readings";
+import { READING_GAP, ReadingView, readingWidth } from "./parts/Readings";
 import { Clock, clockWidth } from "./parts/Clock";
 import { TimerPart, timerWidth } from "./parts/TimerPart";
 import { DISCORD_WIDTH, DiscordPart } from "./parts/DiscordPart";
-import { GithubPart, githubWidth, useGithubToday } from "./parts/GithubPart";
-import { LeetcodePart, leetcodeWidth, useLeetcodeToday } from "./parts/LeetcodePart";
-import { WeatherPart, useWeatherNow, weatherWidth } from "./parts/WeatherPart";
-import { NextEventPart, nextEventWidth, useNextEvent } from "./parts/NextEventPart";
+import { GithubPart, githubWidth } from "./parts/GithubPart";
+import { LeetcodePart, leetcodeWidth } from "./parts/LeetcodePart";
+import { WeatherPart, weatherWidth } from "./parts/WeatherPart";
+import { NextEventPart, nextEventWidth } from "./parts/NextEventPart";
 import { ScriptParts, scriptPartsWidth } from "./parts/ScriptPart";
 import { scriptParts } from "../../features/notices/store";
 import { Coffee } from "../../ui/iconset";
 import { t } from "../../i18n";
 import { awake } from "../../features/overview/store";
 import { DownloadsPart, downloadsCaption, downloadsWidth } from "./parts/DownloadsPart";
-import { useBtPart } from "./parts/BtPart";
-import { useDayPart, useScreenTimePart } from "./parts/ScreenTimePart";
-import { isMac } from "../../platform/native";
+import { batteryPart } from "./parts/BtPart";
+import { useDayPart, screenTimePart } from "./parts/ScreenTimePart";
 import { downloads } from "../../features/downloads/store";
 import { Eyes } from "../eyes/Eyes";
 import { EYES_WIDTH } from "../eyes/gaze";
@@ -77,7 +74,7 @@ function useRememberedLyric(np: { title?: string; artist?: string } | null, live
  * Laid out at its designed size and drawn `scale` times as big (Notch.tsx): `room` is the widest it gets at that size.
  */
 export function CompactRow({ room, scale, covered, onWidth }: { room: number; scale: number; covered: boolean; onWidth: (content: number) => void }) {
-  useRowVisible();
+  const data = rowData.use();
   fontEpoch.use();
   const s = settings.use(), closed = s.closed;
   const np = useNowPlaying();
@@ -85,22 +82,22 @@ export function CompactRow({ room, scale, covered, onWidth }: { room: number; sc
   const running = timer.use().endsAt !== null;
   const call = useDiscordCall();
   const rings = ringProviders(usage.use().providers);
-  const readings = useReadings(closed, useGamingLive());
+  const readings = data.readings;
   const dots = usePrivacyDots();
   const awakeOn = !!awake.use();
-  const gh = useGithubToday();
-  const lc = useLeetcodeToday();
-  const weather = useWeatherNow(closed.parts.weather);
-  const next = useNextEvent();
+  const gh = data.gh;
+  const lc = data.lc;
+  const weather = data.weather;
+  const next = data.next;
   const scripted = scriptParts.use();
   const dl = downloads.use();
-  const screen = useScreenTimePart(closed.parts.screentime);
-  const day = useDayPart(closed.parts.timeline);
-  const bt = useBtPart(closed.parts.bluetooth && !isMac);
+  const screen = screenTimePart(data.screen);
+  const day = useDayPart(data.day);
+  const bt = batteryPart(data.battery);
   const [hovered, setHovered] = useState(false);
   // The title stays while paused, like the cover; it only scrolls while playing.
   const music = s.music;
-  const lyric = useRememberedLyric(np, useLyricLine(np, (closed.parts.title && music.titleLyrics) || music.notchLyrics, { roman: music.closedRoman === true, translation: music.closedTranslation === true }));
+  const lyric = useRememberedLyric(np, data.lyric);
   // Lyric mode of the title part: the current line while the song plays; the title before the first line, in long pauses,
   // while paused and without lyrics.
   const titleLyric = music.titleLyrics && np?.isPlaying && lyric;

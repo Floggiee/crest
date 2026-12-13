@@ -27,25 +27,23 @@ import { LiveArtwork } from "../../features/now-playing/LiveActivity";
 import { Equalizer, RELEASE_CAPTURE_MS } from "../../features/now-playing/Equalizer";
 import { timer } from "../../features/timer/store";
 import { useDiscordCall } from "../../features/discord/store";
-import { useGamingLive } from "../../features/system/gaming";
+import { rowData } from "./rowData";
 import { usage } from "../../features/usage/store";
 import { Dots, dotsWidth, usePrivacyDots } from "../../features/privacy/PrivacyDots";
 import { awake } from "../../features/overview/store";
 import { COLUMN, columnWidth, fitLines, ringLines, stack } from "../column";
 import { useHeld } from "./CompactRow";
 import { NOTICE_BUTTON, NoticeButton, useNoticeHover } from "./NoticeButton";
-import { useRowVisible } from "./visibility";
 import { CAPTION_FONT, fontEpoch, measureTabular } from "./measure";
 import { RING, Ring, ringProps, ringProviders } from "./parts/Rings";
-import { ReadingView, readingWidth, useReadings } from "./parts/Readings";
+import { ReadingView, readingWidth } from "./parts/Readings";
 import { Clock, clockWidth } from "./parts/Clock";
 import { TimerPart, timerWidth } from "./parts/TimerPart";
 import { DISCORD_WIDTH, DiscordPart } from "./parts/DiscordPart";
-import { GithubPart, githubWidth, useGithubToday } from "./parts/GithubPart";
-import { LeetcodePart, leetcodeWidth, useLeetcodeToday } from "./parts/LeetcodePart";
-import { WeatherPart, useWeatherNow, weatherWidth } from "./parts/WeatherPart";
-import { useBtPart } from "./parts/BtPart";
-import { isMac } from "../../platform/native";
+import { GithubPart, githubWidth } from "./parts/GithubPart";
+import { LeetcodePart, leetcodeWidth } from "./parts/LeetcodePart";
+import { WeatherPart, weatherWidth } from "./parts/WeatherPart";
+import { batteryPart } from "./parts/BtPart";
 
 interface Line { id: string; w: number; h: number; draw: () => ReactNode }
 
@@ -176,21 +174,21 @@ function useNoticeLine(): Line | null {
  * its insets and pads. Drawn at the content scale like the row (Notch.tsx): `room` is the longest it gets at its designed size.
  */
 export function CompactColumn({ parts, room, onSize }: { parts: boolean; room: number; onSize: (size: { length: number; width: number; notice: boolean }) => void }) {
-  useRowVisible(parts);
+  const data = rowData.use();
   fontEpoch.use();
   const notice = useNoticeLine();
-  const gh = useGithubToday();
-  const lc = useLeetcodeToday();
+  const gh = data.gh;
+  const lc = data.lc;
   const s = settings.use(), closed = s.closed;
-  const weather = useWeatherNow(parts && closed.parts.weather);
+  const weather = data.weather;
   // Screen Time and the Day timeline stay out of the column: a 144 px strip would widen all of it.
-  const bt = useBtPart(parts && closed.parts.bluetooth && !isMac);
+  const bt = batteryPart(data.battery);
   const np = useNowPlaying();
   const playing = useHeld(!!np?.isPlaying, RELEASE_CAPTURE_MS);
   const running = timer.use().endsAt !== null;
   const call = useDiscordCall();
   const rings = ringProviders(usage.use().providers);
-  const readings = useReadings(closed, useGamingLive());
+  const readings = data.readings;
   const dots = usePrivacyDots();
   const awakeOn = !!awake.use();
   const h12 = s.units.clock === "12";

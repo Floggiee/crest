@@ -553,7 +553,14 @@ export function TaskbarWindow() {
   useEffect(() => taskbar.onShellPanel(({ token, open, focusSearch }) => {
     const current = panel.get()?.content;
     if (open) {
-      if (token <= shellRequest.current) return;
+      if (token < shellRequest.current) return;
+      if (token === shellRequest.current) {
+        if (focusSearch && current?.kind === "shell" && current.token === token && !current.focusSearch) {
+          const shown = panel.get();
+          if (shown) panel.set({ ...shown, content: { ...current, focusSearch: true } });
+        }
+        return;
+      }
       shellRequest.current = token;
       setMenu(null);
       openPanel({ kind: "shell", token, focusSearch }, { x: innerWidth / 2 - 1, w: 2 });
@@ -1391,6 +1398,7 @@ function useHitZone(
   // A drag keeps the bar up.
   const { down, aside } = useAutoHide({ band, open: hold.open || hold.dragging, attention: hold.attention });
   const menu = useRef<HitRect | null>(null);
+  const start = useRef<{ token: number; rect: HitRect } | undefined>(undefined);
   // The preview card's zone, in a ref beside the menus': the panel closing would overwrite theirs.
   const preview = useRef<HitRect | null>(null);
   // While an item is dragged the whole window, in a ref of its own: a closing panel overwrites the menus' one.
@@ -1419,7 +1427,11 @@ function useHitZone(
       bands.push({ x: rest.x - NOTCH_EAR, y: edge === "top" ? rest.y : rest.y + rest.h - NOTCH_EAR, w: rest.w + 2 * NOTCH_EAR, h: NOTCH_EAR });
     }
     const open = [...(menu.current ? [menu.current] : []), ...(preview.current ? [preview.current] : []), ...(drag.current ? [{ x: 0, y: 0, w: width, h: height }] : [])];
-    void taskbar.hitRects(hitZones({ bands, open, ...now.current, edge, width, height }));
+    const current = panel.get()?.content;
+    const startZone = current?.kind === "shell" && current.token === start.current?.token ? start.current : undefined;
+    // Start can be placed in the render that lifts an auto-hidden bar. Its hit zone goes up with it.
+    const visibility = startZone ? { ...now.current, down: false, aside: false } : now.current;
+    void taskbar.hitRects(hitZones({ bands, open, ...visibility, edge, width, height }), startZone);
     // Measure bounds and viewport together. A top bar's boxes can stay put while its viewport changes.
     const boxes = groups.flat();
     const glassHeight = isNative ? document.documentElement.getBoundingClientRect().height : height;
@@ -1451,8 +1463,15 @@ function useHitZone(
     report();
   }, [hold.dragging, report]);
   const place = useCallback(
-    (box: HitRect | null) => {
-      menu.current = box;
+    (box: HitRect | null, startToken?: number) => {
+      if (startToken === undefined) {
+        menu.current = box;
+      } else {
+        const current = panel.get()?.content;
+        if (current?.kind !== "shell" || current.token !== startToken) return;
+        menu.current = null;
+        start.current = box ? { token: startToken, rect: box } : undefined;
+      }
       report();
     },
     [report],

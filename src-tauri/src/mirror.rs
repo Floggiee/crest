@@ -9,10 +9,8 @@
 //! monitor to `display_apply`, so the placement keeps one source.
 //!
 //! With "all", every other monitor gets a mirror: a click-through window (`mirror-<n>`, page mirror.html) that draws a
-//! copy of the closed notch. The notch window sends that copy (`mirror_picture_set`, src/notch/mirror.ts) while it is
-//! closed; it is kept here for mirrors that start later and passed on as `mirror://picture`. Hovering a mirror moves the
-//! notch onto it, where it opens as usual, and the mirror moves to the monitor the notch left. The mirrors hide with the
-//! hide hotkey, and each one on its own where a window on its monitor calls for a hiding or line rule.
+//! closed notch from shared data. Each visible window draws its own clock and animations. Hover moves the
+//! interactive notch onto the mirror's monitor. Each monitor applies its own visibility rules.
 //! The shell shortcut can temporarily raise the mirror on the bar's monitor.
 //!
 //! The thread also notices monitors being added, removed, rescaled or getting another taskbar (once a second): it places
@@ -26,7 +24,7 @@ use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use tauri::{AppHandle, Emitter, EventTarget, Manager, State, WebviewWindow, WebviewWindowBuilder};
 use windows::Win32::Devices::Display::{
     DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes, QueryDisplayConfig, DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, DISPLAYCONFIG_MODE_INFO,
@@ -49,58 +47,12 @@ const SCREENS_SETTLE: Duration = Duration::from_secs(2);
 /// Template of the mirror windows in tauri.conf.json (never created itself; each mirror is `mirror-<n>`).
 const TEMPLATE: &str = "mirror";
 
-/// The closed notch as the notch window draws it: its markup, the page's theme variables and the images it shows.
-#[derive(Clone, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Picture {
-    #[serde(default)]
-    revision: u64,
-    /// The latest motion sample included here, so a delayed sample cannot move a mirror backwards.
-    #[serde(default)]
-    sequence: u64,
-    html: String,
-    root: String,
-    theme: String,
-    /// The page's style, `crest` or `material` (its `data-design`); a notch from before the Style setting sends none.
-    #[serde(default)]
-    design: String,
-    /// The page's `lang` and `dir`, which pick the CJK glyphs and the direction of what is drawn.
-    lang: String,
-    dir: String,
-    #[serde(default)]
-    still: bool,
-    #[serde(default)]
-    image_revision: u64,
-    /// The pictures' `data:` sources by index; None = as last sent.
-    images: Option<Vec<String>>,
-    #[serde(default)]
-    motion: MotionSamples,
-}
-
-type MotionSamples = BTreeMap<u32, [String; 4]>;
-
-#[derive(Clone, Serialize, Deserialize)]
-pub struct Motion {
-    revision: u64,
-    sequence: u64,
-    samples: MotionSamples,
-}
-
-impl Picture {
-    fn update_motion(&mut self, update: &Motion) -> bool {
-        if self.revision != update.revision || self.sequence >= update.sequence {
-            return false;
-        }
-        self.sequence = update.sequence;
-        self.motion.extend(update.samples.clone());
-        true
-    }
-}
-
 #[derive(Default)]
 struct Content {
-    picture: Picture,
+    values: BTreeMap<String, serde_json::Value>,
+    revision: u64,
     visible: Vec<String>,
+    rects: BTreeMap<String, HitRect>,
 }
 
 fn visible_target(visible: &[String], target: &EventTarget) -> bool {
@@ -110,53 +62,50 @@ fn visible_target(visible: &[String], target: &EventTarget) -> bool {
 #[derive(Default)]
 pub struct MirrorState {
     content: Mutex<Content>,
-    /// The closed notch's hit zone in the window, CSS px: over this spot on a mirror, the notch moves there.
-    rect: Mutex<HitRect>,
     /// What the frontend was last told, for its start.
     cursor: Mutex<Option<String>>,
     wake: Mutex<Option<Sender<()>>>,
 }
 
-#[tauri::command]
-pub fn mirror_picture_set(picture: Picture, rect: HitRect, app: AppHandle, state: State<'_, MirrorState>) {
-    let visible = {
-        let mut content = state.content.lock().unwrap();
-        if content.picture.revision >= picture.revision {
-            return;
-        }
-        let images = picture.images.clone().or_else(|| content.picture.images.take());
-        content.picture = Picture { images, ..picture.clone() };
-        *state.rect.lock().unwrap() = rect;
-        content.visible.clone()
-    };
-    if !visible.is_empty() {
-        let _ = app.emit_filter("mirror://picture", &picture, |target| visible_target(&visible, target));
-    }
+#[derive(Serialize, Clone)]
+pub struct MirrorData {
+    revision: u64,
+    values: BTreeMap<String, serde_json::Value>,
 }
 
 #[tauri::command]
-pub fn mirror_motion_set(update: Motion, app: AppHandle, state: State<'_, MirrorState>) {
-    let visible = {
+pub fn mirror_publish(values: BTreeMap<String, serde_json::Value>, app: AppHandle, state: State<'_, MirrorState>) {
+    let (visible, revision) = {
         let mut content = state.content.lock().unwrap();
-        if content.visible.is_empty() || !content.picture.update_motion(&update) {
-            return;
-        }
-        content.visible.clone()
+        content.values.extend(values.clone());
+        content.revision += 1;
+        (content.visible.clone(), content.revision)
     };
-    let _ = app.emit_filter("mirror://motion", &update, |target| visible_target(&visible, target));
+    if !visible.is_empty() {
+        let _ = app.emit_filter("mirror://data", MirrorData { revision, values }, |target| visible_target(&visible, target));
+    }
 }
 
 #[derive(Serialize)]
 pub struct MirrorView {
-    picture: Picture,
+    data: MirrorData,
     visible: bool,
 }
 
-/// A new or unhidden mirror starts with the latest complete markup, images and motion values.
 #[tauri::command]
-pub fn mirror_picture(window: WebviewWindow, state: State<'_, MirrorState>) -> MirrorView {
+pub fn mirror_view(window: WebviewWindow, state: State<'_, MirrorState>) -> MirrorView {
     let content = state.content.lock().unwrap();
-    MirrorView { picture: content.picture.clone(), visible: content.visible.iter().any(|label| label == window.label()) }
+    let visible = content.visible.iter().any(|label| label == window.label());
+    let values = if visible { content.values.clone() } else { BTreeMap::new() };
+    MirrorView { data: MirrorData { revision: content.revision, values }, visible }
+}
+
+#[tauri::command]
+pub fn mirror_hit_rect(window: WebviewWindow, rect: HitRect, state: State<'_, MirrorState>) {
+    let mut content = state.content.lock().unwrap();
+    if content.visible.iter().any(|l| l == window.label()) {
+        content.rects.insert(window.label().to_owned(), rect);
+    }
 }
 
 #[tauri::command]
@@ -278,9 +227,9 @@ fn run(app: AppHandle, rx: Receiver<()>) {
         let told = match mode.as_str() {
             "follow" => cursor().and_then(|(name, _)| dwell.step(Some(name), Instant::now())).map(Some),
             "all" => {
-                let rect = *app.state::<MirrorState>().rect.lock().unwrap();
+                let rects = app.state::<MirrorState>().content.lock().unwrap().rects.clone();
                 let zoom = app.state::<DisplayState>().config().zoom;
-                let now = cursor().and_then(|(_, at)| mirrors.iter().find(|m| m.shown && over_spot(&m.window, at, &rect, zoom)).map(|m| m.monitor.clone()));
+                let now = cursor().and_then(|(_, at)| mirrors.iter().find(|m| m.shown && rects.get(m.window.label()).is_some_and(|rect| over_spot(&m.window, at, rect, zoom))).map(|m| m.monitor.clone()));
                 (now != over).then(|| {
                     over = now.clone();
                     now
@@ -360,6 +309,7 @@ fn tell_visible(app: &AppHandle, now: Vec<String>) {
         if content.visible == now {
             return;
         }
+        content.rects.retain(|label, _| now.contains(label));
         std::mem::replace(&mut content.visible, now.clone())
     };
     for label in previous.iter().filter(|label| !now.contains(label)) {
@@ -603,25 +553,6 @@ mod tests {
         assert!(!mirror_visible(false, false, true));
         assert!(!mirror_visible(false, true, false));
         assert!(mirror_visible(false, false, false));
-    }
-
-    #[test]
-    fn a_picture_without_a_design_still_reads() {
-        // As a notch from before the Style setting sends it; the mirror page draws an empty design as Crest.
-        let picture: Picture = serde_json::from_str(r#"{"html":"<div></div>","root":"","theme":"dark","lang":"en","dir":"ltr","images":null}"#).unwrap();
-        assert_eq!(picture.design, "");
-    }
-
-    #[test]
-    fn a_new_mirror_gets_the_current_motion_and_stale_updates_are_ignored() {
-        let mut picture = Picture { revision: 10, sequence: 10, ..Picture::default() };
-        let newest: Motion = serde_json::from_str(r#"{"revision":10,"sequence":12,"samples":{"5":["scaleY(0.4)","","",""]}}"#).unwrap();
-        assert!(picture.update_motion(&newest));
-        assert!(!picture.update_motion(&Motion { sequence: 11, ..newest.clone() }));
-        assert!(!picture.update_motion(&Motion { revision: 9, sequence: 13, ..newest.clone() }));
-        assert!(!picture.update_motion(&Motion { revision: 20, sequence: 21, ..newest }));
-        assert_eq!(picture.sequence, 12);
-        assert_eq!(picture.motion[&5][0], "scaleY(0.4)");
     }
 
     #[test]

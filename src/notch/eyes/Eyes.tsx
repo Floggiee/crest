@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { animate, motion, useMotionValue, useSpring, type MotionValue } from "motion/react";
 import { springs } from "../../design/motion";
 import { useStill } from "../../design/still";
+import { isMirrorWindow } from "../../lib/windowKind";
 import { isLinux, notchPointer } from "../../platform/native";
 import { windowShell } from "../../platform/services";
 import { BLINK, EYE, POLL_MS, blinkDelay, gaze, pollsPointer } from "./gaze";
@@ -19,7 +20,7 @@ const GLOW = "0 0 5px 0 color-mix(in srgb, var(--color-accent) 75%, transparent)
 export function Eyes({ paused }: { paused: boolean }) {
   const still = useStill();
   const [hidden, setHidden] = useState(false);
-  useEffect(() => windowShell.onHidden(setHidden), []);
+  useEffect(() => isMirrorWindow ? undefined : windowShell.onHidden(setHidden), []);
   const ref = useRef<HTMLDivElement>(null);
   const x = useSpring(0, springs.glide), y = useSpring(0, springs.glide);
   const lid = useMotionValue(1);

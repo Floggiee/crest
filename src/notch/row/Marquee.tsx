@@ -12,10 +12,10 @@ export function Marquee({ text, textWidth, width, paused, once, stay, endless, c
     const c = marqueeCycle(overflow);
     return once ? { ...c, laps: 1 } : c;
   }, [overflow, once, stay]);
-  const { x, target } = useCycle<HTMLSpanElement>(cycle, paused, endless ? undefined : cycle?.laps);
+  const { x } = useCycle(cycle, paused, endless ? undefined : cycle?.laps);
   return (
     <div className="flex h-full items-center overflow-clip" style={{ width }}>
-      <motion.span ref={target} data-mirror-cycle="" className={`shrink-0 whitespace-nowrap ${className}`} style={{ x }} title={overflow > 0.5 ? text : undefined}>
+      <motion.span className={`shrink-0 whitespace-nowrap ${className}`} style={{ x }} title={overflow > 0.5 ? text : undefined}>
         {text}
       </motion.span>
     </div>

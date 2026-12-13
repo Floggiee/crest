@@ -329,6 +329,12 @@ pub fn on_shortcut(app: &AppHandle, shortcut: &Shortcut, event: ShortcutEvent) {
         #[cfg(windows)]
         crate::taskbar::summon::trigger(app, shell_panel);
     } else if let Some(tool) = tool {
+        #[cfg(all(windows, debug_assertions))]
+        if tool == "launcher" {
+            if let Some(hwnd) = app.get_webview_window("notch").and_then(|window| window.hwnd().ok()) {
+                crate::taskbar::summon::trace_launcher_open(hwnd);
+            }
+        }
         display::unhide(app);
         let _ = app.emit("notch://tool", tool);
     }

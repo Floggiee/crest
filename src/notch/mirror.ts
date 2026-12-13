@@ -1,64 +1,79 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import type { MotionValue } from "motion/react";
-import { useStill } from "../design/still";
-import { publishMirror } from "../mirror/publisher";
+import { useEffect, useLayoutEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { display } from "../platform/services";
+import { media, mirrorArtwork, mirrorTrack } from "../platform/media";
+import { petCpu } from "./pet/Nest";
+import { layout, mirrorStores, type MirrorLayout } from "../mirror/stores";
+import { system } from "../features/system/store";
+import { settings } from "../settings/store";
 
-/** The main notch is the only publisher. Wake it on real changes and batch the moving widgets. */
-export function useMirror(root: RefObject<HTMLElement | null>, enabled: boolean, closed: boolean, top: MotionValue<number>) {
+function publishWhileVisible() {
+  const sendTrack = () => {
+    const np = media.get();
+    if (!np) {
+      mirrorTrack.set(null);
+      mirrorArtwork.set(null);
+      return;
+    }
+    const { artwork, ...track } = np;
+    if (mirrorArtwork.get() !== artwork) mirrorArtwork.set(artwork);
+    mirrorTrack.set({ ...track, updatedAt: track.updatedAt + performance.timeOrigin });
+  };
+  const sendCpu = () => {
+    const cpu = settings.get().closed.pet.id ? system.get().stats?.cpu ?? 0 : 0;
+    if (petCpu.get() !== cpu) petCpu.set(cpu);
+  };
+  sendTrack();
+  sendCpu();
+  const off = [media.subscribe(sendTrack), system.subscribe(sendCpu), settings.subscribe(sendCpu)];
+  // Coalesce synchronous changes. Keep at most one IPC in flight so a slow webview
+  // cannot reorder deltas or accumulate obsolete readings during a game.
+  let pending: Record<string, unknown> = {}, busy = false, active = true;
+  async function flush() {
+    if (!active || busy || !Object.keys(pending).length) return;
+    const values = pending;
+    pending = {};
+    busy = true;
+    try {
+      await invoke("mirror_publish", { values });
+    } finally {
+      busy = false;
+      if (active && Object.keys(pending).length) queueMicrotask(flush);
+    }
+  }
+  for (const [name, store] of Object.entries(mirrorStores)) {
+    pending[name] = store.get();
+    off.push(store.subscribe(() => {
+      pending[name] = store.get();
+      queueMicrotask(flush);
+    }));
+  }
+  void flush();
+  return () => { active = false; off.forEach(f => f()); };
+}
+
+export function useMirrorSources(enabled: boolean, placement: MirrorLayout) {
   const [visible, setVisible] = useState(false);
-  const still = useStill();
-  const ids = useRef(new WeakMap<Element, string>());
-  const nextId = useRef(0);
-  const publisher = useRef<ReturnType<typeof publishMirror> | null>(null);
-  const holds = useRef(0);
-  const update = useCallback(() => publisher.current?.setPaused(holds.current > 0 || top.isAnimating()), [top]);
-  const hold = useCallback(() => {
-    holds.current++;
-    update();
-    let active = true;
-    return () => {
-      if (!active) return;
-      active = false;
-      holds.current--;
-      update();
-    };
-  }, [update]);
-
   useEffect(() => {
     if (!enabled) return;
     let live = true, received = false;
-    const off = display.onMirrorActive((active) => {
+    const off = display.onMirrorActive(active => {
       received = true;
       if (live) setVisible(active);
     });
-    void off.then(() => display.mirrorActive()).then((active) => {
+    void off.then(() => display.mirrorActive()).then(active => {
       if (live && !received) setVisible(active);
-    }).catch(() => {});
+    });
     return () => {
       live = false;
       setVisible(false);
-      void off.then((cancel) => cancel()).catch(() => {});
+      void off.then(f => f());
     };
   }, [enabled]);
-
-  useEffect(() => {
-    const el = root.current;
-    if (!enabled || !closed || !visible || !el) return;
-
-    const active = publishMirror(el, ids.current, () => String(++nextId.current), still, {
-      picture: display.mirror, motion: display.mirrorMotion,
-    }, holds.current > 0 || top.isAnimating());
-    publisher.current = active;
-    // Motion clears isAnimating after its completion/cancellation event. Recheck after it updates the value.
-    const settled = () => queueMicrotask(update);
-    const off = [top.on("animationStart", update), top.on("animationComplete", settled), top.on("animationCancel", settled)];
-    return () => {
-      publisher.current = null;
-      active.stop();
-      off.forEach((cancel) => cancel());
-    };
-  }, [root, enabled, closed, visible, top, still, update]);
-
-  return hold;
+  const { edge, span, along, top, bridged } = placement;
+  useLayoutEffect(() => {
+    if (enabled && visible) layout.set({ edge, span, along, top, bridged });
+  }, [enabled, visible, edge, span, along, top, bridged]);
+  useEffect(() => enabled && visible ? publishWhileVisible() : undefined, [enabled, visible]);
+  return enabled && visible;
 }

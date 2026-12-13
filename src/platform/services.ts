@@ -508,9 +508,6 @@ export const autostart = {
 
 // ---------- Display ----------
 
-type MirrorPicture = import("../mirror/protocol").MirrorPicture;
-type MirrorMotion = import("../mirror/protocol").MirrorMotion;
-
 export interface MonitorInfo {
   name: string;
   primary: boolean;
@@ -574,10 +571,6 @@ export const display = {
     const off = listen("notch://monitors", () => handler());
     return () => void off.then((f) => f());
   },
-  /** The closed notch for the copies on the other monitors (src/notch/mirror.ts); `rect` is its hit zone in the window, CSS px. */
-  mirror: (picture: MirrorPicture, rect: { x: number; y: number; w: number; h: number }): Promise<void> =>
-    invoke("mirror_picture_set", { picture, rect }),
-  mirrorMotion: (update: MirrorMotion): Promise<void> => invoke("mirror_motion_set", { update }),
   mirrorActive: (): Promise<boolean> => invoke("mirror_active"),
   onMirrorActive: (handler: (active: boolean) => void): Promise<() => void> =>
     getCurrentWebviewWindow().listen<boolean>("notch://mirror-active", (e) => handler(e.payload)),
@@ -1675,11 +1668,11 @@ export const taskbar = {
     return () => void off.then((f) => f());
   },
   /** Where the page draws (the bar, an open menu) in its CSS px; clicks pass through the rest of the window. */
-  hitRects: (rects: { x: number; y: number; w: number; h: number }[]): Promise<void> => (isNative ? invoke("taskbar_hit_rects", { rects }) : Promise.resolve()),
+  hitRects: (rects: { x: number; y: number; w: number; h: number }[], start?: { token: number; rect: { x: number; y: number; w: number; h: number } }): Promise<void> => (isNative ? invoke("taskbar_hit_rects", { rects, start }) : Promise.resolve()),
   /** Tells the notch the tool the bar's panel shows, or null once it closes or shows the tray, the apps or the quick panel. */
   panel: (open: string | null): Promise<void> => (isNative ? invoke("taskbar_panel", { open }) : Promise.resolve()),
   startPanel: (): Promise<void> => isNative ? invoke("taskbar_start_panel") : Promise.resolve(),
-  shellPanel: (token: number, open: boolean, restore = false): Promise<void> => isNative ? invoke("taskbar_shell_panel", { token, open, restore }) : Promise.resolve(),
+  closeShellPanel: (token: number, restore = false): Promise<void> => isNative ? invoke("taskbar_shell_panel", { token, restore }) : Promise.resolve(),
   onShellPanel(handler: (event: { token: number; open: boolean; focusSearch: boolean }) => void): () => void {
     if (!isNative) return () => {};
     const off = getCurrentWebviewWindow().listen<{ token: number; open: boolean; focusSearch: boolean }>("taskbar://shell", (e) => handler(e.payload));

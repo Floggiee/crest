@@ -88,7 +88,10 @@ export function BtLowest({ device: d }: { device: BtDevice }) {
 }
 
 /** The lowest battery in the row or the column, its width and how it draws, while `on` (Windows only); null without a device that reports one. */
-export function useBtPart(on: boolean): { width: number; draw: () => ReactNode } | null {
-  const lowest = btShown(useBtBatteries(on) ?? [], "lowest")[0];
+export function useLowestBattery(on: boolean): BtDevice | null {
+  return btShown(useBtBatteries(on) ?? [], "lowest")[0] ?? null;
+}
+
+export function batteryPart(lowest: BtDevice | null): { width: number; draw: () => ReactNode } | null {
   return lowest ? { width: btLowestWidth(), draw: () => <BtLowest device={lowest} /> } : null;
 }

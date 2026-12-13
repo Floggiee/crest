@@ -49,6 +49,7 @@ export function createStore<T>(state: T, opts: { persist?: string } = {}) {
 export const useMemo = <T>(make: () => T) => make();
 /** A let, so a test can make this page the notch's: store.ts reads the live binding. */
 export let isNotchWindow = false;
+export const isMirrorWindow = false;
 const beNotch = (on: boolean) => void (isNotchWindow = on);
 /** The colours the notch gave the settings window to open in. */
 const backgrounds: string[] = [];

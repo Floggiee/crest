@@ -3,7 +3,8 @@ import { AnimatePresence, animate, frame, motion, useIsPresent, useMotionValue, 
 import { GearSix, PushPin } from "../ui/iconset";
 import { content, fade as nameFade, springs } from "../design/motion";
 import { bare as bareNotch } from "./reveal";
-import { livePosition, useNowPlaying } from "../platform/media";
+import { LineProgress } from "./LineProgress";
+import { useNowPlaying } from "../platform/media";
 import { isLinux, isMac, noWinApis, isNative, keyboardFocus, onNativeBlur, onNativeHover, onNativeHoverAt, onShortcut, onTrayOpen, setHitRect, setMemoryLow, setPassthrough } from "../platform/native";
 import { PrivacyDots, usePrivacyDots } from "../features/privacy/PrivacyDots";
 import { privacy, usePresenting } from "../features/privacy/store";
@@ -28,9 +29,11 @@ import { across, frameCss, pointerIn, windowLine, type Edge } from "./edge";
 import { linePreview } from "./preview";
 import { columnRoom, columnSurface } from "./column";
 import { capsuleY, hasBridge, lineCapsuleY, panelTop, surfaceOf, windowYFor } from "./capsule";
-import { contentScale, lineFill, lineProgressFill, sideLength } from "./collapsed";
+import { contentScale, lineFill, sideLength } from "./collapsed";
 import { monitor, monitorMetrics, monitors, notchBusy, sharedSpan } from "./monitor";
-import { useMirror } from "./mirror";
+import { useMirrorSources } from "./mirror";
+import { RowSources } from "./row/rowData";
+import { holdLevels } from "../platform/audio";
 import { ROW, rowRoom, surfaceWidth } from "./row/layout";
 import { fontEpoch, measureText } from "./row/measure";
 import { limits, sizeFor, toPageCss } from "../features/window/panelSize";
@@ -64,7 +67,7 @@ import { findOnScreenTab, findTab, pageTabs, settingsTab, setupTab, tabs, type N
 import { scanScreens } from "../features/find/store";
 import { holdOpen, pinned, togglePin, useNotchState, visited, type NotchStatus } from "./useNotchState";
 import { t } from "../i18n";
-import { timer, useSecondTick } from "../features/timer/store";
+import { timer } from "../features/timer/store";
 import { dueTasks } from "../features/todos/store";
 import { asks, popping } from "../features/notices/store";
 import { activeTheme, forcedColors, refreshTheme, useClosedGlassInk, useClosedInk, useThemedAccent } from "../features/themes/store";
@@ -371,9 +374,16 @@ export function Notch() {
   // "Follow the cursor" and "All monitors" (monitor.ts) move the notch only while it is closed, not dragged and not recording.
   const busy = status !== "closed" || drag.dragging || recordingOn;
   useEffect(() => notchBusy.set(busy), [busy]);
-  // "All monitors": the copies on the other monitors draw the closed notch as it is here.
-  const rootRef = useRef<HTMLDivElement>(null);
-  const holdMirror = useMirror(rootRef, mirrors, status === "closed" && screenBehavior === "normal" && !windowHidden, topValue);
+  const mirrorStyle = line ? "line" : displaySettings.idleStyle;
+  const mirrorEdge = edgeOf(mirrorStyle, drag.dock);
+  const mirrorActive = useMirrorSources(mirrors, {
+    edge: mirrorEdge, span: sharedSpan(across(mirrorEdge) ? area.height : area.width, across(mirrorEdge)),
+    along: windowLength(drag.dock), top: mirrorStyle === "capsule" ? capY - windowYFor("capsule", capY, area.height, workTop) : 0,
+    bridged: hasBridge(mirrorStyle, capY, workTop),
+  });
+  const mirrorRow = mirrorActive && !focus && mirrorStyle !== "line";
+  const mirrorLevels = mirrorRow && closedSettings.parts.equalizer && np?.isPlaying && !reduced;
+  useEffect(() => mirrorLevels ? holdLevels() : undefined, [mirrorLevels]);
 
   // Click outside closes (in the browser the fake desktop, in Tauri the window blur).
   const hitRef = useRef<HTMLDivElement>(null);
@@ -516,12 +526,12 @@ export function Notch() {
   }, [status]);
 
   // Closed for a while → WebView2 may trim memory; back to normal on the first touch
-  // (peek), so the hover delay covers paging it back in. Live glass and mirror snapshots also keep this WebView active.
+  // (peek), so the hover delay covers paging it back in. Live glass and visible secondary notches also keep this WebView active.
   useEffect(() => {
-    if (status !== "closed" || liveReady || mirrors) return setMemoryLow(false);
+    if (status !== "closed" || liveReady || mirrorActive) return setMemoryLow(false);
     const id = window.setTimeout(() => setMemoryLow(true), MEMORY_LOW_AFTER_MS);
     return () => window.clearTimeout(id);
-  }, [status, liveReady, mirrors]);
+  }, [status, liveReady, mirrorActive]);
 
   // The live glass's zone (glass/live.ts): the closed shape's hover nudge and room for the bend around it, once the panel has closed
   // (the peek stops it, the panel takes its own copy). Natively the window is the page; in the browser the notch sits in the view.
@@ -632,7 +642,6 @@ export function Notch() {
   const slide = isNative ? undefined : `translateX(${drag.offset}px)`;
   return (
     <div
-      ref={rootRef}
       className="pointer-events-none fixed inset-x-0 top-0 z-50 flex justify-center transition-opacity duration-200"
       // In the browser the notch moves inside the window; natively the whole window moves (display.rs).
       style={{
@@ -644,6 +653,7 @@ export function Notch() {
         ...(!isNative && behavior.scale !== 100 && { zoom: behavior.scale / 100 }),
       }}
     >
+      {(showRow || mirrorRow) && <RowSources column={mirrorRow ? across(mirrorEdge) && (!showRow || side) : side} />}
       {/* Hit zone: bigger than the visible shape (Fitts) and flush with the top edge, unless the capsule floats. */}
       <motion.div
         ref={hitRef}
@@ -674,7 +684,6 @@ export function Notch() {
       >
         <NotchShape
           geometry={shape}
-          holdMirror={holdMirror}
           transition={transition}
           elevated={status === "open"}
           edge={edge}
@@ -690,14 +699,14 @@ export function Notch() {
           {/* The closed parts keep the dark tokens on the black notch whatever the theme (src/features/themes), and their order on screen in any language. */}
           <div data-theme-ink dir="ltr" className="contents" style={{ ...closedInk, ...closedGlass, ...(inkFade && { transition: CLOSED_INK_FADE }) }}>
             {/* Laid out at their designed size and drawn at the content scale, from the edge (the column from its centre). */}
-            <div data-mirror-widgets className="absolute inset-0" style={{ transform: `scale(${scale})`, transformOrigin: side ? "50% 50%" : "50% 0" }}>
+            <div className="absolute inset-0" style={{ transform: `scale(${scale})`, transformOrigin: side ? "50% 50%" : "50% 0" }}>
               <AnimatePresence>
                 {side
                   ? showColumn && <CompactColumn key="column" parts={showRow} room={columnRoom(scale, span)} onSize={setColumn} />
                   : showRow && <CompactRow key="row" room={rowRoom(surface, scale, span)} scale={scale} covered={notice !== null} onWidth={setRowWidth} />}
               </AnimatePresence>
               {/* The notch's insets are the larger ones, so a notice fits either surface. */}
-              <AnimatePresence>{showNotices && <NoticeLayer key="notices" max={rowRoom("notch", scale, span)} scale={scale} onSize={setNoticeSize} urgentOnly={!showRow} breakAnyway={breakOut} mono={hud && hudGlass && liveAllowed} holdMirror={holdMirror} />}</AnimatePresence>
+              <AnimatePresence>{showNotices && <NoticeLayer key="notices" max={rowRoom("notch", scale, span)} scale={scale} onSize={setNoticeSize} urgentOnly={!showRow} breakAnyway={breakOut} mono={hud && hudGlass && liveAllowed} />}</AnimatePresence>
               {/* Closed, the dots are the row's last part; dimmed for focus there is no row, and under a notice the row is faded out, so they stand on their own (beside the notice, in the shape's inset). */}
               {(focus || (showRow && notice)) && status !== "open" && !line && (
                 <PrivacyDots centered={side} beside={!focus && notice ? (notice.width / 2 + (surface === "capsule" ? ROW.insetCapsule : ROW.insetNotch) / 2) / (exact ? scale : 1) : undefined} />
@@ -821,24 +830,6 @@ const GLASS_STATUS_FADE = "--color-orange 300ms var(--ease-out), --color-red 300
 const CLOSED_INK_FADE = `${GLASS_STATUS_FADE}, --color-yellow 300ms var(--ease-out), --color-link 300ms var(--ease-out), --accent 300ms var(--ease-out)`;
 /** The Dock's fills step aside for the glass and come back with --shape's fade. */
 const FILL_FADE = "transition-colors duration-300 ease-out motion-reduce:transition-none";
-
-/** The song's progress along the idle line, as thick as the line: moved once a second with a 1 s linear transition, only while playing. `along`: the upright axis the edge runs on. */
-function LineProgress({ along }: { along: "x" | "y" }) {
-  const s = settings.use();
-  const on = s.closed.lineProgress;
-  const np = useNowPlaying();
-  const playing = on && !!np?.isPlaying && np.duration > 0;
-  useSecondTick(playing);
-  if (!playing || !np) return null;
-  const f = Math.min(1, Math.max(0, livePosition(np) / np.duration));
-  return (
-    <span
-      aria-hidden
-      className={`absolute inset-0 ${along === "x" ? "origin-left" : "origin-top"}`}
-      style={{ background: lineProgressFill(s.display.lineColor), transform: along === "x" ? `scaleX(${f})` : `scaleY(${f})`, transition: "transform 1s linear" }}
-    />
-  );
-}
 
 /** Header: tool title on the left, actions + pin on the right. The middle (camera) stays free. */
 function Header({ title }: { title: string }) {

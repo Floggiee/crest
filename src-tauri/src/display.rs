@@ -91,6 +91,9 @@ pub struct DisplayState {
     revealed: AtomicBool,
     /// The monitor of the summoned bar, or zero. The reveal raises the notch and the mirror on this monitor.
     shell_monitor: AtomicIsize,
+    /// Start raises only the notch on its bar's monitor. The reveal-both shortcut also raises the main notch elsewhere.
+    shell_target_only: AtomicBool,
+    notch_monitor: AtomicIsize,
     /// Last behaviour the rules called for (Behavior as u8), for `display_screen`.
     behavior: AtomicU8,
     /// An app covers the notch's monitor in fullscreen right now, for `display_fullscreen`.
@@ -122,7 +125,8 @@ impl DisplayState {
     }
 
     fn shell_raised(&self) -> bool {
-        self.shell_monitor.load(Ordering::Relaxed) != 0
+        let target = self.shell_monitor.load(Ordering::Relaxed);
+        target != 0 && (!self.shell_target_only.load(Ordering::Relaxed) || self.notch_monitor.load(Ordering::Relaxed) == target)
     }
 
     #[cfg(windows)]
@@ -485,16 +489,23 @@ pub fn display_raise(app: AppHandle) {
 }
 
 #[cfg(windows)]
-pub(crate) fn shell_reveal(app: &AppHandle, bar: Option<&str>) {
+pub(crate) fn shell_reveal(app: &AppHandle, bar: Option<&str>, target_only: bool) {
     let state = app.state::<DisplayState>();
+    let was_raised = state.shell_raised();
     let monitor = bar.and_then(|label| app.get_webview_window(label)?.hwnd().ok())
         .map_or(0, |hwnd| unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) }.0 as isize);
+    if target_only {
+        let main = app.get_webview_window("notch").and_then(|w| w.hwnd().ok())
+            .map_or(0, |hwnd| unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) }.0 as isize);
+        state.notch_monitor.store(main, Ordering::Relaxed);
+    }
+    state.shell_target_only.store(target_only, Ordering::Relaxed);
     let before = state.shell_monitor.swap(monitor, Ordering::SeqCst);
     sync(app);
     if monitor != 0 {
         crate::taskbar::bar::raise(app);
         // Repair the native window if a hide was queued while the reveal was opening.
-        if let Some(window) = app.get_webview_window("notch") {
+        if let Some(window) = app.get_webview_window("notch").filter(|_| state.shell_raised()) {
             crate::memory::memory_low(false, window.clone());
             if window.hwnd().is_ok_and(|hwnd| !unsafe { IsWindowVisible(hwnd) }.as_bool()) {
                 show_summoned(&window);
@@ -506,7 +517,7 @@ pub(crate) fn shell_reveal(app: &AppHandle, bar: Option<&str>) {
     if before != monitor {
         crate::mirror::wake(app);
     }
-    if (before == 0) != (monitor == 0) {
+    if was_raised != state.shell_raised() {
         let _ = app.emit("notch://screen", state.screen_behavior().as_str());
     }
 }
@@ -995,6 +1006,9 @@ pub fn spawn(app: AppHandle, window: WebviewWindow) {
             let foreground = unsafe { GetForegroundWindow() };
             ruled = ruled_front(foreground, own, crate::taskbar::screens::is_bar(foreground.0 as isize), ruled);
             let monitor = unsafe { MonitorFromWindow(own, MONITOR_DEFAULTTONEAREST) };
+            let was_raised = state.shell_raised();
+            state.notch_monitor.store(monitor.0 as isize, Ordering::Relaxed);
+            let reveal_changed = was_raised != state.shell_raised();
             let fg = read_foreground(ruled, own, monitor, &mut front);
             // Looked up only where it can matter: nothing in front fills the monitor.
             let bg = (rules.background_matters() && fg.context == Context::Desktop)
@@ -1015,12 +1029,15 @@ pub fn spawn(app: AppHandle, window: WebviewWindow) {
                 bg.as_ref().map(|b| (b.context, b.name.as_str(), b.path.as_str())),
                 gaming,
             );
-            if last_behavior != Some(behavior) {
+            if last_behavior != Some(behavior) || reveal_changed {
                 last_behavior = Some(behavior);
                 state.behavior.store(behavior as u8, Ordering::Relaxed);
                 state.rule_hide.store(behavior == Behavior::Hide, Ordering::Relaxed);
                 let _ = app.emit("notch://screen", state.screen_behavior().as_str());
                 sync(&app);
+                if reveal_changed {
+                    restack(&app);
+                }
             }
             // With mirrors, the windows on another monitor answer for the mirror there, read like the notch's own screen.
             let mut block = Vec::new();
@@ -1400,6 +1417,21 @@ mod tests {
         // A floating capsule: no line, and a top in the page's own px that the page sends again only when it changes. Converted
         // here, the capsule would jump back at its next drag.
         assert_eq!(at_125(0.0, 194.0), (0.0, 194.0));
+    }
+
+    #[test]
+    fn start_temporarily_reveals_the_notch_on_the_target_monitor() {
+        let state = DisplayState::default();
+        state.rule_hide.store(true, Ordering::Relaxed);
+        state.notch_monitor.store(1, Ordering::Relaxed);
+        state.shell_target_only.store(true, Ordering::Relaxed);
+        state.shell_monitor.store(2, Ordering::Relaxed);
+        assert!(state.hides());
+        state.shell_monitor.store(1, Ordering::Relaxed);
+        assert!(!state.hides());
+        assert!(!state.opened.load(Ordering::Relaxed));
+        state.shell_monitor.store(0, Ordering::Relaxed);
+        assert!(state.hides());
     }
 
     #[test]

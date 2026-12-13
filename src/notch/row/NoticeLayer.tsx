@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
-import { AnimatePresence, motion, useIsPresent } from "motion/react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { AlarmIcon, CheckCircle, FilmStrip, Pause, Play, Stop, Waveform, ArrowSquareOut, ImageSquare } from "../../ui/iconset";
 import { batteryWidth } from "../../ui/glyphModel";
 import { BatteryGlyph } from "../../ui/glyphs";
@@ -44,6 +44,7 @@ import { detectReset, newResetTracker, resetAlertAllowed } from "../../features/
 import { finishedDownload } from "../../features/downloads/store";
 import { downloadNotice } from "../../features/downloads/DownloadNotice";
 import { noticeCard } from "./NoticeCard";
+import { isNotchWindow } from "../../lib/windowKind";
 import { alertsRevealNow, reveal as revealNotch } from "../revealer";
 
 const ICON = 17, GAP = 6, QUOTA_RING = 14, NAME_MAX = 76, REC_DOT = 8, THUMB_W = 56, THUMB_H = 32, LEVEL_BAR = 56, ROW_H = 30;
@@ -130,7 +131,7 @@ function useTrackCaption(on: boolean): string | null {
  * of those waits (`urgentOnly`: the others wait).
  * Drawn `scale` times its designed size like the row; `max` is the widest it gets at that size.
  */
-export function NoticeLayer({ max, scale, onSize, urgentOnly, breakAnyway = false, mono = false, holdMirror }: { max: number; scale: number; onSize: (content: { width: number; height: number; exact: boolean } | null) => void; urgentOnly: boolean; breakAnyway?: boolean; mono?: boolean; holdMirror: () => () => void }) {
+export function NoticeLayer({ max, scale, onSize, urgentOnly, breakAnyway = false, mono = false }: { max: number; scale: number; onSize: (content: { width: number; height: number; exact: boolean } | null) => void; urgentOnly: boolean; breakAnyway?: boolean; mono?: boolean }) {
   fontEpoch.use();
   const timerHover = useNoticeHover();
   const { closed, productivity } = settings.use();
@@ -337,17 +338,18 @@ export function NoticeLayer({ max, scale, onSize, urgentOnly, breakAnyway = fals
   width = Math.min(max, (Math.ceil((width * dpi) / 2 - 1e-9) * 2) / dpi);
   useLayoutEffect(() => onSize(kind ? { width, height, exact } : null), [kind, width, height, exact, onSize]);
   // With the notch off and its alerts wanted (#137), a notice brings it out while it shows (src/notch/revealer.ts).
-  useEffect(() => revealNotch("notice", !!kind && alertsRevealNow()), [kind]);
-  useEffect(() => () => revealNotch("notice", false), []);
+  useEffect(() => {
+    if (isNotchWindow) revealNotch("notice", !!kind && alertsRevealNow());
+  }, [kind]);
+  useEffect(() => () => { if (isNotchWindow) revealNotch("notice", false); }, []);
   useEffect(() => () => onSize(null), [onSize]);
 
   return (
     <motion.div className="pointer-events-none absolute inset-0" exit={{ opacity: 0, transition: content.exit }}>
       <AnimatePresence>
         {kind && (
-          <NoticeTransition
+          <motion.div initial="start" animate="enter" exit="leave"
             key={key}
-            holdMirror={holdMirror}
             className="absolute top-0 left-1/2 flex items-center justify-center"
             style={{ width, height, marginLeft: -width / 2, ...(exact && { transformOrigin: "50% 0" }) }}
             // A card waits for the notch to grow, then comes in from a little smaller with a soft overshoot; a status alert settles
@@ -359,26 +361,9 @@ export function NoticeLayer({ max, scale, onSize, urgentOnly, breakAnyway = fals
             }}
           >
             {body}
-          </NoticeTransition>
+          </motion.div>
         )}
       </AnimatePresence>
     </motion.div>
   );
-}
-
-/** Entering and leaving cards hold independently, including while a new notification replaces one. */
-function NoticeTransition({ holdMirror, ...props }: ComponentProps<typeof motion.div> & { holdMirror: () => () => void }) {
-  const present = useIsPresent();
-  const release = useRef<(() => void) | null>(null);
-  useLayoutEffect(() => {
-    const done = holdMirror();
-    release.current = done;
-    return () => {
-      release.current = null;
-      done();
-    };
-  }, [holdMirror, present]);
-  return <motion.div {...props} initial="start" animate="enter" exit="leave" onAnimationComplete={(phase) => {
-    if (phase === (present ? "enter" : "leave")) release.current?.();
-  }} />;
 }
