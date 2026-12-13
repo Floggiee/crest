@@ -5,6 +5,7 @@ import { content } from "../../design/motion";
 import { isTaskbarWindow } from "../../lib/windowKind";
 import { HeaderActions, HeaderButton } from "../../notch/header";
 import { navigate } from "../../notch/nav";
+import { DOCK_HEIGHT } from "../../notch/geometry";
 import { requestSize } from "../../notch/size";
 import { appDrop } from "../../platform/drop";
 import { launcher } from "../../platform/services";
@@ -18,6 +19,7 @@ import { addAppFromFile, hotkeysResting, launchError, launcherApps, loadApps, sh
 
 const PICKER_SIZE = { w: 520, h: 420 };
 const PICKER_LIMIT = 60;
+let dropUsers = 0;
 
 /*
  *   [icon] [icon] [icon] [icon]  [+]
@@ -28,7 +30,11 @@ const PICKER_LIMIT = 60;
  * detected AI apps first; a click pins or unpins. An app without one comes from its file: "Add from file", or
  * dropped on the open Launcher in the notch (`appDrop`).
  */
-export function LauncherView({ onLaunch, gridHeight }: { onLaunch?: () => void; gridHeight?: number } = {}) {
+export function LauncherView({ onLaunch, gridHeight, onPickerHeight }: {
+  onLaunch?: () => void;
+  gridHeight?: number;
+  onPickerHeight?: (height: number | undefined) => void;
+} = {}) {
   const { launcher: l, tools } = settings.use();
   // Alt+N works only while the tool is on in the notch (store.ts syncShortcuts); the bar's panel opens the Launcher either way.
   const keys = l.hotkeys && tools.some((x) => x.id === "launcher" && x.enabled);
@@ -39,14 +45,23 @@ export function LauncherView({ onLaunch, gridHeight }: { onLaunch?: () => void; 
 
   useEffect(() => void loadApps(), []);
   useEffect(() => {
+    if (onPickerHeight) {
+      onPickerHeight(picking ? PICKER_SIZE.h - DOCK_HEIGHT : undefined);
+      return () => onPickerHeight(undefined);
+    }
     requestSize("launcher", picking ? PICKER_SIZE : null);
-  }, [picking]);
-  useEffect(() => () => requestSize("launcher", null), []);
+  }, [picking, onPickerHeight]);
+  useEffect(() => {
+    if (!onPickerHeight) return () => requestSize("launcher", null);
+  }, [onPickerHeight]);
   useEffect(() => {
     // The bar's window refuses every drop (taskbar/window/main.tsx): its Launcher takes none, as its Shelf.
     if (isTaskbarWindow) return;
-    appDrop.set(true);
-    return () => appDrop.set(false);
+    // Both views can be mounted during the transition between Launcher and Crest Start.
+    if (++dropUsers === 1) appDrop.set(true);
+    return () => {
+      if (--dropUsers === 0) appDrop.set(false);
+    };
   }, []);
 
   const actions = (

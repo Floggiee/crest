@@ -49,11 +49,13 @@ export function takenByLauncher(s: Settings = settings.get()): string[] {
 
 /** Crest's shortcuts as they can be registered: Find on screen and the taskbar's own shortcuts are Windows-only. */
 export function usableHotkeys(s: Settings = settings.get()): Record<HotkeyKind, string> {
-  const h = s.behavior.hotkeys;
+  const { hotkeys: h, startShortcutMode } = s.behavior;
+  const startOn = s.tools.some((tool) => tool.id === "start" && tool.enabled);
+  const startShortcut = startOn && (startShortcutMode === "always" || (startShortcutMode === "taskbar" && s.taskbar.enabled));
   return {
     ...h,
     ...(noWinApis && { find: "", search: "", todoDone: "" }),
-    shellPanel: !noWinApis && s.taskbar.enabled && s.behavior.shellPanelEnabled ? h.shellPanel : "",
+    shellPanel: !noWinApis && startShortcut ? h.shellPanel : "",
     revealShell: !noWinApis && s.taskbar.enabled ? h.revealShell : "",
   };
 }

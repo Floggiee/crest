@@ -547,6 +547,7 @@ export const display = {
     edge?: string;
     line?: number;
     along?: number;
+    startViewport?: { w: number; h: number } | null;
     /** "Behind other windows" (display.rs `rests_below`). */
     behind?: boolean;
     /** Keep room for the notch (Windows, src/notch/room.ts): the monitors that keep a strip, how far the closed notch reaches in (CSS px), and on which edge. */
@@ -1521,8 +1522,8 @@ export const taskbar = {
   /** On or off, `height` CSS px tall, docked to the screen's edge (no gaps) or not, on the bottom or the top edge. The notch only. */
   /** How windows animate into and out of the bar (src-tauri taskbar/genie); "off" also while the bar is off. Windows only. */
   windowAnimation: (kind: "off" | "genie"): Promise<void> => (isNative ? invoke("taskbar_window_animation", { kind }) : Promise.resolve()),
-  apply: (enabled: boolean, height: number, docked: boolean, edge: "bottom" | "top", keepClear: boolean, bandGap: number, startEnabled: boolean): Promise<void> =>
-    isNative ? invoke("taskbar_apply", { enabled, height, docked, edge, keepClear, bandGap, startEnabled }) : Promise.resolve(),
+  apply: (enabled: boolean, height: number, docked: boolean, edge: "bottom" | "top", keepClear: boolean, bandGap: number): Promise<void> =>
+    isNative ? invoke("taskbar_apply", { enabled, height, docked, edge, keepClear, bandGap }) : Promise.resolve(),
   /** The Start entries pinned on Windows' taskbar, in Windows' order; empty when none is pinned or none can be read, an error only when the Start list cannot be read. The notch and the settings only. */
   importPins: (): Promise<Favorite[]> => (isNative ? invoke<Favorite[]>("taskbar_import_pins") : Promise.resolve([])),
   /** The ids to remember (those pinned on Windows' taskbar now, then those the read missed but kept), the apps pinned there and the ids unpinned since `last` (the `now` of the answer before; null the first time, which changes nothing); `ok` false with all else empty when that cannot be read, and nothing is to change. The notch only. */
@@ -1668,16 +1669,9 @@ export const taskbar = {
     return () => void off.then((f) => f());
   },
   /** Where the page draws (the bar, an open menu) in its CSS px; clicks pass through the rest of the window. */
-  hitRects: (rects: { x: number; y: number; w: number; h: number }[], start?: { token: number; rect: { x: number; y: number; w: number; h: number } }): Promise<void> => (isNative ? invoke("taskbar_hit_rects", { rects, start }) : Promise.resolve()),
+  hitRects: (rects: { x: number; y: number; w: number; h: number }[]): Promise<void> => (isNative ? invoke("taskbar_hit_rects", { rects }) : Promise.resolve()),
   /** Tells the notch the tool the bar's panel shows, or null once it closes or shows the tray, the apps or the quick panel. */
   panel: (open: string | null): Promise<void> => (isNative ? invoke("taskbar_panel", { open }) : Promise.resolve()),
-  startPanel: (): Promise<void> => isNative ? invoke("taskbar_start_panel") : Promise.resolve(),
-  closeShellPanel: (token: number, restore = false): Promise<void> => isNative ? invoke("taskbar_shell_panel", { token, restore }) : Promise.resolve(),
-  onShellPanel(handler: (event: { token: number; open: boolean; focusSearch: boolean }) => void): () => void {
-    if (!isNative) return () => {};
-    const off = getCurrentWebviewWindow().listen<{ token: number; open: boolean; focusSearch: boolean }>("taskbar://shell", (e) => handler(e.payload));
-    return () => void off.then((f) => f());
-  },
   onSummon(handler: (on: boolean) => void): () => void {
     if (!isNative) return () => {};
     const off = getCurrentWebviewWindow().listen<boolean>("taskbar://summon", (e) => handler(e.payload));

@@ -1,10 +1,11 @@
+import { startViewport } from "../features/start/store";
 import { useRef, useState } from "react";
 import { display } from "../platform/services";
 import { barEdge, settings, updateSettings } from "../settings/store";
 import { effectiveIdleStyle } from "../features/window/store";
 import { toPageCss, toSaved } from "../features/window/panelSize";
 import { capsuleY, snapCapsule, windowYFor } from "./capsule";
-import { across, alongOf, anchorAt, edgeLine, frameFor, nearestEdge, pointToScreen, pointerIn, span, type Dock, type Edge, type Work } from "./edge";
+import { WINDOW, across, alongOf, anchorAt, edgeLine, frameFor, nearestEdge, pointToScreen, pointerIn, span, type Dock, type Edge, type Work } from "./edge";
 import { windowAlong } from "./collapsed";
 import { closedLive } from "./ClosedResize";
 import { focusMode } from "./focus";
@@ -47,7 +48,9 @@ export function dockLine(dock = settings.get().dock, style = shownStyle(), m: Me
 /** The window's top for the capsule top `y` (display.y unless given, kept on the monitor) on the notch's monitor; always finite, since Rust rejects NaN. */
 export function windowY(y = pageCss(settings.get().display.y)): number {
   const s = settings.get(), m = monitorMetrics();
-  const top = windowYFor(shownStyle(s), capsuleY(y, s.closedSize.capsuleHeight, m.height), m.height, m.workTop);
+  const viewport = startViewport.get();
+  const depth = viewport ? Math.max(WINDOW.depth, viewport.h + 20) : WINDOW.depth;
+  const top = windowYFor(shownStyle(s), capsuleY(y, s.closedSize.capsuleHeight, m.height), m.height, m.workTop, depth);
   return Number.isFinite(top) ? top : 0;
 }
 
@@ -61,7 +64,8 @@ export function windowLength(dock = settings.get().dock, stale = 1): number {
 /** What Rust places the window by, beyond the saved display settings; for noticing changes. With "all" every monitor counts. */
 export const placementKey = () => {
   const all = settings.get().display.monitorMode === "all" ? JSON.stringify(monitors.get()) : "";
-  return `${windowY()}|${edgeOf(shownStyle(), settings.get().dock)}|${dockLine()}|${windowLength()}|${placedMonitor()}|${all}`;
+  const viewport = startViewport.get();
+  return `${viewport?.w ?? 0}|${viewport?.h ?? 0}|${windowY()}|${edgeOf(shownStyle(), settings.get().dock)}|${dockLine()}|${windowLength()}|${placedMonitor()}|${all}`;
 };
 
 /**
@@ -90,7 +94,9 @@ export function roomStrips(s = settings.get()): { monitor: string; reach: number
 export function applyDisplay(offset = pageCss(settings.get().display.offset), y?: number, dock = settings.get().dock, stale = 1) {
   const s = settings.get(), b = s.behavior, style = shownStyle(s), edge = edgeOf(style, dock), mode = s.display.monitorMode;
   const capsuleTop = y ?? pageCss(s.display.y), spot = (m: Metrics) => spotFor(m, dock, style, capsuleTop, s.closedSize.capsuleHeight, stale);
-  const here = spot(monitorMetrics());
+  const viewport = startViewport.get();
+  const depth = viewport ? Math.max(WINDOW.depth, viewport.h + 20) : undefined;
+  const here = spotFor(monitorMetrics(), dock, style, capsuleTop, s.closedSize.capsuleHeight, stale, depth);
   // With "all" each monitor's copy hangs from that monitor's own edge and taskbar.
   const spots = mode === "all" ? monitors.get().map((m) => ({ monitor: m.name, ...spot(m) })) : [];
   display.apply({
@@ -105,6 +111,7 @@ export function applyDisplay(offset = pageCss(settings.get().display.offset), y?
     edge,
     line: here.line,
     along: windowLength(dock, stale),
+    startViewport: viewport,
     behind: b.behind,
     strips: roomStrips(s),
   });

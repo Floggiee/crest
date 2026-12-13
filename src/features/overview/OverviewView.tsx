@@ -45,7 +45,7 @@ import { RecycleRow, useRecycle } from "./RecycleRow";
  *
  * Like Control Center: an overview plus the two toggles you need all the time.
  */
-export function OverviewView({ showSearch = true }: { showSearch?: boolean } = {}) {
+export function OverviewView({ showSearch = true, onExtraHeight }: { showSearch?: boolean; onExtraHeight?: (height: number) => void } = {}) {
   const presenting = usePresenting();
   // `parts`: which parts show (parts.ts, Settings > Tools); a hidden one reads nothing, and the size getter (tabs.ts) leaves out its row.
   const { quotes, search, overview: parts, overviewPowerButtons } = settings.use().productivity;
@@ -65,11 +65,17 @@ export function OverviewView({ showSearch = true }: { showSearch?: boolean } = {
   const rows = listOpen ? Math.max(1, Math.min(MIXER_MAX_ROWS, outputs.length, Math.floor((MAX_SIZE.h - findTab("overview")!.size.h - others - 14) / MIXER_ROW))) : 0;
   const extra = (rows ? rows * MIXER_ROW + 14 : 0) + others;
   useEffect(() => {
+    if (onExtraHeight) {
+      onExtraHeight(extra);
+      return () => onExtraHeight(0);
+    }
     if (!extra) return requestSize("overview", null);
     const base = findTab("overview")!.size;
     requestSize("overview", { w: base.w, h: base.h + extra });
-  }, [extra, quotes, search, parts]);
-  useEffect(() => () => requestSize("overview", null), []);
+  }, [extra, quotes, search, parts, onExtraHeight]);
+  useEffect(() => {
+    if (!onExtraHeight) return () => requestSize("overview", null);
+  }, [onExtraHeight]);
 
   return (
     <div className="@container flex h-full flex-col gap-2.5 px-4 pt-1 pb-3">

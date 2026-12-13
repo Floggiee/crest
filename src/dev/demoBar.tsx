@@ -230,8 +230,9 @@ function answer() {
     settingsShown.set(true);
     return Promise.resolve();
   };
-  settingsWindow.notchOpen = (tab) => {
-    openNotch(tab);
+  settingsWindow.notchOpen = (tab, toggle) => {
+    if (toggle && notchOpen.get() && nav.get().tabId === tab) dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    else openNotch(tab);
     return Promise.resolve();
   };
 }

@@ -188,7 +188,7 @@ const SETTINGS_DENIED: &[&str] = &[
     "taskbar_settings", "taskbar_wifi_scan", "taskbar_wifi_allow", "taskbar_wifi_focus", "taskbar_wifi_connect", "taskbar_wifi_disconnect", "taskbar_wifi_cancel",
     "taskbar_bt_devices", "taskbar_preview", "taskbar_buttons", "taskbar_pin_window", "taskbar_launch_window", "taskbar_reveal", "taskbar_own_pins_keep",
     "display_rescale", "taskbar_input", "taskbar_input_options", "taskbar_input_select", "taskbar_input_mode", "taskbar_input_close",
-    "taskbar_desktops", "taskbar_switch_desktop", "taskbar_shell_panel", "taskbar_start_panel",
+    "taskbar_desktops", "taskbar_switch_desktop",
     "taskbar_app_volume", "taskbar_spread", "taskbar_jump_list", "taskbar_jump_open", "taskbar_recent",
     "taskbar_keys", "taskbar_focus", "taskbar_recycle", "taskbar_recycle_do", "taskbar_all_desktops", "taskbar_window_menu", "taskbar_arrange",
     "taskbar_window_order", "taskbar_end_task", "taskbar_decor", "taskbar_decor_images", "taskbar_badges", "taskbar_disks", "taskbar_disk_open",
@@ -219,7 +219,7 @@ const TASKBAR_ALLOWED: &[&str] = &[
     "taskbar_tray", "taskbar_tray_images", "taskbar_tray_click", "taskbar_decor", "taskbar_decor_images", "taskbar_badges",
     "notch_open", "settings_window_open", "autostart_get", "autostart_set", "app_quit", "build_info", "crash_log", "taskbar_front",
     "taskbar_slid", "memory_low", "glass_live_supported", "glass_live_exclude", "glass_live_start", "glass_live_stop", "status_seed",
-    "taskbar_panel", "taskbar_shell_panel", "taskbar_start_panel", "taskbar_ask", "taskbar_hello", "taskbar_calendar", "translate_status", "taskbar_shell", "taskbar_settings",
+    "taskbar_panel", "taskbar_ask", "taskbar_hello", "taskbar_calendar", "translate_status", "taskbar_shell", "taskbar_settings",
     "calendar_open_link", "github_open_profile", "leetcode_open_profile", "discord_action", "usage_tokens",
     "stripe_open_dashboard", "cloudflare_open_dashboard", "map_tile",
     "notices_open_app", "notices_copy_code", "notices_icon",
@@ -873,10 +873,6 @@ pub fn run() {
             #[cfg(windows)]
             taskbar::panel::taskbar_panel,
             #[cfg(windows)]
-            taskbar::summon::taskbar_shell_panel,
-            #[cfg(windows)]
-            taskbar::summon::taskbar_start_panel,
-            #[cfg(windows)]
             taskbar::panel::taskbar_ask,
             #[cfg(windows)]
             taskbar::widgets::taskbar_hello,
@@ -1212,18 +1208,6 @@ fn on_exit(app: &AppHandle) {
 #[derive(Default)]
 struct FocusState(Mutex<isize>);
 
-/// If the notch still has focus, the Start panel can inherit the app it would return focus to.
-#[cfg(windows)]
-fn notch_focus_return(app: &AppHandle, foreground: HWND) -> Option<HWND> {
-    let notch = app.get_webview_window("notch")?.hwnd().ok()?;
-    if notch.0 != foreground.0 {
-        return None;
-    }
-    let previous = HWND(*app.state::<FocusState>().0.lock().unwrap() as _);
-    let pid = display::window_pid(previous);
-    (pid != 0 && pid != std::process::id()).then_some(previous)
-}
-
 /// Opened via shortcut → take focus (for Esc/typing).
 /// Closed → give focus back to the previous app, otherwise typing goes nowhere.
 #[cfg(windows)]
@@ -1239,16 +1223,14 @@ fn keyboard_focus(focus: bool, window: WebviewWindow, state: State<'_, FocusStat
             *previous = foreground;
         }
         let _ = window.set_focus();
-        #[cfg(debug_assertions)]
-        taskbar::summon::trace_launcher("Launcher focus requested", HWND(own as _));
         return;
     }
-    #[cfg(debug_assertions)]
-    taskbar::summon::end_launcher_trace();
     if foreground == own && *previous != 0 {
         let _ = unsafe { SetForegroundWindow(HWND(*previous as *mut _)) };
         *previous = 0;
     }
+    drop(previous);
+    taskbar::summon::end_start(window.app_handle());
     // Sent when the notch closes: a "hide" rule takes over again.
     display::closed(window.app_handle());
 }
@@ -1750,7 +1732,7 @@ mod tests {
         assert!(ok("notch", "taskbar_end_task") && !ok("taskbar", "taskbar_end_task") && !ok("settings", "taskbar_end_task"));
         // The input language is the bars' own: drawn by the main one, read by any as it starts.
         assert!(ok("taskbar-1", "taskbar_input") && ok("taskbar", "taskbar_input") && !ok("settings", "taskbar_input"));
-        for command in ["taskbar_input_options", "taskbar_input_select", "taskbar_input_mode", "taskbar_input_close", "taskbar_desktops", "taskbar_switch_desktop", "taskbar_shell_panel", "taskbar_start_panel"] {
+        for command in ["taskbar_input_options", "taskbar_input_select", "taskbar_input_mode", "taskbar_input_close", "taskbar_desktops", "taskbar_switch_desktop"] {
             assert!(ok("taskbar", command) && ok("taskbar-1", command) && !ok("settings", command) && !ok("timer", command), "{command}");
         }
         // A wheel step on an app's button: the bars' own.
