@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { altGrRisk } from "./hotkeys.ts";
-import { MAX_APP_RULES, MAX_TOOL_HOTKEYS, WINDOW_DEFAULTS, addRule, cycle, exeName, islandOff, newRule, normalizeWindow, ruleKey, startTool, stripScroll } from "./model.ts";
+import { MAX_APP_RULES, MAX_TOOL_HOTKEYS, WINDOW_DEFAULTS, activeWinTapTool, addRule, cycle, exeName, islandOff, newRule, normalizeWindow, ruleKey, startShortcut, startTool, stripScroll } from "./model.ts";
 
 test("without a saved group the rules follow the old visibility setting", () => {
   assert.deepEqual(normalizeWindow(undefined).rules, WINDOW_DEFAULTS.rules);
@@ -83,6 +83,29 @@ test("hotkeys: missing open takes the default, an empty one stays unset, invalid
   assert.equal(normalizeWindow({}).hotkeys.shellPanel, "Win");
   assert.equal(normalizeWindow({ hotkeys: { shellPanel: "" } }).hotkeys.shellPanel, "");
   assert.equal(normalizeWindow({ hotkeys: { revealShell: "Win" } }).hotkeys.revealShell, "");
+});
+
+test("bare Win opens the selected enabled tool independently of both shortcut settings", () => {
+  const tools = [{ id: "clipboard", enabled: true }];
+  const legacy = normalizeWindow({ toolHotkeys: { clipboard: "Ctrl+Shift+KeyV" } });
+  assert.equal(legacy.winTapTool, "");
+  assert.equal(startShortcut(legacy, tools), "Win");
+  assert.equal(normalizeWindow({ winTapTool: 123 }).winTapTool, "");
+
+  const assigned = normalizeWindow({ ...legacy, winTapTool: "clipboard" });
+  assert.equal(activeWinTapTool(assigned.winTapTool, tools), "clipboard");
+  assert.equal(startShortcut(assigned, tools), "");
+  assert.equal(assigned.toolHotkeys.clipboard, "Ctrl+Shift+KeyV");
+  const disabled = [{ id: "clipboard", enabled: false }];
+  assert.equal(activeWinTapTool(assigned.winTapTool, disabled), "");
+  assert.equal(startShortcut(assigned, disabled), "Win");
+  assert.equal(startShortcut(assigned, []), "Win");
+  assert.equal(startShortcut({ ...assigned, winTapTool: "" }, tools), "Win");
+
+  const chord = normalizeWindow({ ...assigned, hotkeys: { ...assigned.hotkeys, shellPanel: "win+shift+KeyP" } });
+  assert.equal(startShortcut(chord, tools), "Shift+Win+KeyP");
+  assert.equal(startShortcut({ ...chord, shellPanelEnabled: false }, tools), "");
+  assert.equal(activeWinTapTool(chord.winTapTool, tools), "clipboard");
 });
 
 test("tool shortcuts keep usable combinations by tool id and drop the rest", () => {

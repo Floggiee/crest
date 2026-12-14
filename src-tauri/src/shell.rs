@@ -79,6 +79,8 @@ pub struct HotkeyConfig {
     #[serde(default)]
     shell_panel: String,
     #[serde(default)]
+    win_tap_tool: String,
+    #[serde(default)]
     reveal_shell: String,
     #[serde(default)]
     input_switcher: bool,
@@ -106,6 +108,7 @@ pub struct HotkeyStatus {
     search: &'static str,
     todo_done: &'static str,
     shell_panel: &'static str,
+    win_tap_tool: &'static str,
     reveal_shell: &'static str,
     /// By tool id, for the tools sent.
     tools: HashMap<String, &'static str>,
@@ -168,10 +171,12 @@ pub async fn hotkeys_apply(config: HotkeyConfig, app: AppHandle, state: State<'_
     }
     let (mut open, mut hide, mut resize, mut find, mut mic, mut search, mut todo_done) = (None, None, Vec::new(), None, None, None, None);
     let (mut shell_panel, mut reveal_shell) = (None, None);
+    let has_win_tool = !config.win_tap_tool.is_empty();
     #[cfg(windows)]
-    let tap = crate::taskbar::win_tap::configure(config.shell_panel == "Win", config.input_switcher);
+    let tap = crate::taskbar::win_tap::configure(&app, config.shell_panel == "Win", config.win_tap_tool, config.input_switcher);
     #[cfg(not(windows))]
     let tap = false;
+    let tap_status = if tap { "active" } else { "unavailable" };
     let mut status = HotkeyStatus {
         open: bind(&app, &config.open, &mut open),
         hide: bind(&app, &config.hide, &mut hide),
@@ -181,10 +186,11 @@ pub async fn hotkeys_apply(config: HotkeyConfig, app: AppHandle, state: State<'_
         search: bind(&app, &config.search, &mut search),
         todo_done: bind(&app, &config.todo_done, &mut todo_done),
         shell_panel: if config.shell_panel == "Win" {
-            if tap { "active" } else { "unavailable" }
+            if has_win_tool { "unset" } else { tap_status }
         } else {
             bind(&app, &config.shell_panel, &mut shell_panel)
         },
+        win_tap_tool: if has_win_tool { tap_status } else { "unset" },
         reveal_shell: bind(&app, &config.reveal_shell, &mut reveal_shell),
         tools: HashMap::new(),
     };
@@ -329,15 +335,19 @@ pub fn on_shortcut(app: &AppHandle, shortcut: &Shortcut, event: ShortcutEvent) {
         #[cfg(windows)]
         crate::taskbar::summon::trigger(app, shell_panel);
     } else if let Some(tool) = tool {
-        #[cfg(all(windows, debug_assertions))]
-        if tool == "launcher" {
-            if let Some(hwnd) = app.get_webview_window("notch").and_then(|window| window.hwnd().ok()) {
-                crate::taskbar::summon::trace_launcher_open(hwnd);
-            }
-        }
-        display::unhide(app);
-        let _ = app.emit("notch://tool", tool);
+        open_tool(app, tool);
     }
+}
+
+pub(crate) fn open_tool(app: &AppHandle, tool: String) {
+    #[cfg(all(windows, debug_assertions))]
+    if tool == "launcher" {
+        if let Some(hwnd) = app.get_webview_window("notch").and_then(|window| window.hwnd().ok()) {
+            crate::taskbar::summon::trace_launcher_open(hwnd);
+        }
+    }
+    display::unhide(app);
+    let _ = app.emit("notch://tool", tool);
 }
 
 /// Tray "Open": bring Crest back if hidden, then open (on `tab`).

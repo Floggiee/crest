@@ -1,4 +1,8 @@
 {
+ "Tastenkürzel für Crest-Start": "Crest 開始功能表快速鍵",
+ "Windows-Taste allein": "單按 Windows 鍵",
+ "Öffnet das gewählte Notch-Tool zusätzlich zu seinem eigenen Tastenkürzel": "除了工具本身的快速鍵，也可用此鍵開啟選取的 Notch 工具",
+ "Die Windows-Taste öffnet ein Notch-Tool. Wähle eine andere Kombination für Crest-Start.": "Windows 鍵用於開啟 Notch 工具。請為 Crest 開始功能表選擇其他按鍵組合。",
 "Desktopwechsel animieren": "顯示桌面切換動畫",
 "Crest-Eingabeauswahl per Tastenkürzel": "Crest 輸入選擇器快速鍵",
 "Win+Leertaste und die in Windows aktivierten Kürzel zum Wechseln der Eingabesprache": "Win+空白鍵和 Windows 中已啟用的輸入語言快速鍵",

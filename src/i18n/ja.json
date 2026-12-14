@@ -1,4 +1,8 @@
 {
+ "Tastenkürzel für Crest-Start": "Crest スタートメニューのショートカット",
+ "Windows-Taste allein": "Windows キー単体",
+ "Öffnet das gewählte Notch-Tool zusätzlich zu seinem eigenen Tastenkürzel": "選択した Notch ツールを、ツール独自のショートカットに加えて開きます",
+ "Die Windows-Taste öffnet ein Notch-Tool. Wähle eine andere Kombination für Crest-Start.": "Windows キーは Notch ツールを開きます。Crest スタートメニューには別のキーの組み合わせを選んでください。",
  "Desktopwechsel animieren": "デスクトップの切り替えをアニメーション表示",
  "Crest-Eingabeauswahl per Tastenkürzel": "Crest の入力選択ショートカット",
  "Win+Leertaste und die in Windows aktivierten Kürzel zum Wechseln der Eingabesprache": "Win+Space と Windows で有効な入力言語切り替えショートカット",

@@ -3,7 +3,7 @@ import { createStore } from "../../lib/store";
 import { listening, tauriTransport } from "../../lib/tauriTransport";
 import { isNative, noWinApis } from "../../platform/native";
 import { display, status, taskbar, type RecycleBin } from "../../platform/services";
-import { islandOff } from "../window/model";
+import { islandOff, startShortcut } from "../window/model";
 import { settings, updateSettings } from "../../settings/store";
 import { normalizeFavorites } from "../launcher/apps";
 import { feedStores, panelStores } from "./barStores";
@@ -137,8 +137,8 @@ export function startTaskbar() {
     const bandGap = barBandGap(shape, capsuleGap);
     // Another shape keeps its room only when asked (#108).
     const clear = !docked && keepClear;
-    const { taskbar: { startMenu }, behavior: { shellPanelEnabled, hotkeys } } = settings.get();
-    const startEnabled = startMenu === "crest" || (shellPanelEnabled && Boolean(hotkeys.shellPanel));
+    const { taskbar: { startMenu }, behavior, tools } = settings.get();
+    const startEnabled = startMenu === "crest" || Boolean(startShortcut(behavior, tools));
     const key = `${enabled}|${height}|${docked}|${position}|${clear}|${bandGap}|${startEnabled}`;
     if (key !== last) {
       last = key;

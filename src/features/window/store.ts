@@ -9,7 +9,7 @@ import { fullscreen } from "../system/gaming";
 import { todoOnBar } from "../taskbar/widgets";
 import { todoActions } from "../todos/store";
 import { conflicts, label, launcherKeys, normalize, toolConflicts, type HotkeyKind } from "./hotkeys";
-import type { WindowSettings } from "./model";
+import { activeWinTapTool, startShortcut, type WindowSettings } from "./model";
 
 /** What the window rules call for right now (display.rs): the line is drawn here, hiding happens in Rust. */
 export const screen = createStore<ScreenBehavior>("normal");
@@ -23,6 +23,7 @@ export function effectiveIdleStyle(idle: Settings["display"]["idleStyle"], behav
 export const hotkeyStatus = createStore<Record<HotkeyKind, HotkeyState | "duplicate">>({ open: "active", hide: "unset", resize: "unset", find: "unset", mic: "unset", search: "unset", todoDone: "unset", shellPanel: "unset", revealShell: "unset" });
 /** The same for the tools' own shortcuts, by tool id; a tool that is off has none registered and no entry. */
 export const toolHotkeyStatus = createStore<Record<string, HotkeyState | "duplicate">>({});
+export const winTapToolStatus = createStore<HotkeyState>("unset");
 
 export function updateBehavior(patch: Partial<WindowSettings> | ((b: WindowSettings) => Partial<WindowSettings>)) {
   updateSettings((s) => ({ behavior: { ...s.behavior, ...(typeof patch === "function" ? patch(s.behavior) : patch) } }));
@@ -53,7 +54,7 @@ export function usableHotkeys(s: Settings = settings.get()): Record<HotkeyKind, 
   return {
     ...h,
     ...(noWinApis && { find: "", search: "", todoDone: "" }),
-    shellPanel: !noWinApis && s.taskbar.enabled && s.behavior.shellPanelEnabled ? h.shellPanel : "",
+    shellPanel: !noWinApis && s.taskbar.enabled ? startShortcut(s.behavior, s.tools) : "",
     revealShell: !noWinApis && s.taskbar.enabled ? h.revealShell : "",
   };
 }
@@ -72,7 +73,8 @@ function applyHotkeys() {
   const barSearch = !noWinApis && s.taskbar.enabled && !hotkeysPaused(s.gaming.mode, fullscreen.get());
   const barTodo = !noWinApis && todoOnBar(s.taskbar);
   const inputSwitcher = !paused && !noWinApis && s.taskbar.enabled && s.taskbar.inputShortcuts;
-  const key = `${paused}|${h.open}|${h.hide}|${h.resize}|${h.find}|${h.mic}|${barSearch ? h.search : ""}|${barTodo ? h.todoDone : ""}|${h.shellPanel}|${h.revealShell}|${inputSwitcher}|${launcher.join()}|${JSON.stringify(tools)}`;
+  const winTapTool = !paused && !noWinApis ? activeWinTapTool(s.behavior.winTapTool, s.tools) : "";
+  const key = `${paused}|${h.open}|${h.hide}|${h.resize}|${h.find}|${h.mic}|${barSearch ? h.search : ""}|${barTodo ? h.todoDone : ""}|${h.shellPanel}|${h.revealShell}|${winTapTool}|${inputSwitcher}|${launcher.join()}|${JSON.stringify(tools)}`;
   if (key === lastHotkeys) return;
   lastHotkeys = key;
   const clash = conflicts(h, launcher);
@@ -87,6 +89,7 @@ function applyHotkeys() {
     search: barSearch ? send("search") : "",
     todoDone: barTodo ? send("todoDone") : "",
     shellPanel: send("shellPanel"),
+    winTapTool,
     inputSwitcher,
     revealShell: send("revealShell"),
     tools: paused ? [] : tools.filter(([id]) => !toolClash[id]).map(([id, keys]) => ({ id, keys })),
@@ -99,6 +102,7 @@ function applyHotkeys() {
     .then((r) => {
       if (wasPaused) return;
       const status = (k: HotkeyKind) => (clash[k] ? "duplicate" : (r[k] ?? "unset"));
+      winTapToolStatus.set(r.winTapTool ?? "unset");
       hotkeyStatus.set({ open: status("open"), hide: status("hide"), resize: status("resize"), find: status("find"), mic: status("mic"), search: status("search"), todoDone: status("todoDone"), shellPanel: status("shellPanel"), revealShell: status("revealShell") });
       toolHotkeyStatus.set(Object.fromEntries(tools.map(([id]) => [id, toolClash[id] ? "duplicate" : (r.tools?.[id] ?? "unset")])));
     })

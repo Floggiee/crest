@@ -1,10 +1,11 @@
-//! A lone Windows key goes to the shell panel. Hold its first key-down until we know whether it starts a chord.
+//! A lone Windows key can open Crest Start or a notch tool. Hold its first key-down until we know whether it starts a chord.
 
 use std::cell::RefCell;
 use std::sync::{mpsc, Mutex, atomic::{AtomicBool, AtomicU8, Ordering}};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+use tauri::AppHandle;
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -23,10 +24,27 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use crate::win_key::{key_down, key_input, pressed, send, Action, Key, Win, WinTap, REPLAY, WIN_KEYS};
 
 static HOOK: Mutex<Option<(u32, JoinHandle<()>)>> = Mutex::new(None);
-static SHELL_TAP: AtomicBool = AtomicBool::new(false);
+static TARGET: Mutex<Target> = Mutex::new(Target::Windows);
 static INPUT_SWITCHER: AtomicBool = AtomicBool::new(false);
 static LANGUAGE_COMBO: AtomicU8 = AtomicU8::new(0);
 static LAYOUT_COMBO: AtomicU8 = AtomicU8::new(0);
+
+#[derive(Clone)]
+enum Target {
+    Windows,
+    CrestStart,
+    Tool(AppHandle, String),
+}
+
+impl Target {
+    fn ready(&self) -> bool {
+        match self {
+            Self::Windows => false,
+            Self::CrestStart => super::bar::ready(),
+            Self::Tool(..) => true,
+        }
+    }
+}
 
 #[derive(Default)]
 struct Tap {
@@ -133,16 +151,43 @@ fn legacy_setting(name: PCWSTR) -> Option<u8> {
     u8::try_from(value[0]).ok()?.checked_sub(b'0')
 }
 
-pub(crate) fn configure(shell: bool, input: bool) -> bool {
-    SHELL_TAP.store(shell, Ordering::Relaxed);
+pub(crate) fn configure(app: &AppHandle, shell: bool, tool: String, input: bool) -> bool {
+    let has_tool = !tool.is_empty();
+    *TARGET.lock().unwrap() = if has_tool {
+        Target::Tool(app.clone(), tool)
+    } else if shell {
+        Target::CrestStart
+    } else {
+        Target::Windows
+    };
     INPUT_SWITCHER.store(input, Ordering::Relaxed);
     super::win_helper::refresh();
     refresh_input_shortcuts();
-    set(shell || input)
+    set(shell || has_tool || input)
 }
 
-pub(super) fn shell_enabled() -> bool {
-    SHELL_TAP.load(Ordering::Relaxed)
+pub(super) fn ready() -> bool {
+    TARGET.lock().unwrap().ready()
+}
+
+pub(super) fn helper_tap() {
+    dispatch_tap(None);
+}
+
+fn dispatch_tap(close_token: Option<usize>) {
+    if let Some(token) = close_token.filter(|&token| token != 0) {
+        super::summon_key(token);
+        return;
+    }
+    let target = TARGET.lock().unwrap().clone();
+    match target {
+        Target::Windows => {}
+        Target::CrestStart => super::summon_key(close_token.unwrap_or_else(super::summon::panel_token)),
+        Target::Tool(app, tool) => {
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || crate::shell::open_tool(&handle, tool));
+        }
+    }
 }
 
 pub(super) fn refresh_input_shortcuts() {
@@ -213,8 +258,13 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
             // Read the modifiers at the start of this press. This avoids carrying a stale
             // modifier across a foreground change or a missed key-up.
             let modified = win && down && [VK_SHIFT, VK_CONTROL, VK_MENU].into_iter().any(pressed);
-            let shell = SHELL_TAP.load(Ordering::Relaxed);
-            let close_token = if shell && win && down { super::summon::panel_token() } else { 0 };
+            let (tap_ready, close_token) = if win {
+                let target = TARGET.lock().unwrap();
+                let token = if down && matches!(*target, Target::CrestStart) { super::summon::panel_token() } else { 0 };
+                (target.ready(), token)
+            } else {
+                (false, 0)
+            };
             let ready = super::bar::ready();
             if win && down {
                 // A release can be missed while a higher-integrity window owns the keyboard.
@@ -275,8 +325,8 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
                     InputAction::Pass => {}
                 }
             }
-            let action = TAP.with_borrow_mut(|tap| tap.win.event(key, down, ready && shell, close_token, modified));
-            if handle_tap(action, key, super::summon_key) {
+            let action = TAP.with_borrow_mut(|tap| tap.win.event(key, down, tap_ready, close_token, modified));
+            if handle_tap(action, key, |token| dispatch_tap(Some(token))) {
                 return LRESULT(1);
             }
         }

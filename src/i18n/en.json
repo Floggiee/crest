@@ -1,4 +1,8 @@
 {
+ "Tastenkürzel für Crest-Start": "Crest Start shortcut",
+ "Windows-Taste allein": "Windows key alone",
+ "Öffnet das gewählte Notch-Tool zusätzlich zu seinem eigenen Tastenkürzel": "Opens the selected notch tool alongside its own shortcut",
+ "Die Windows-Taste öffnet ein Notch-Tool. Wähle eine andere Kombination für Crest-Start.": "The Windows key opens a notch tool. Choose another combination for Crest Start.",
  "Desktopwechsel animieren": "Animate desktop switches",
  "Crest-Eingabeauswahl per Tastenkürzel": "Crest input picker shortcut",
  "Win+Leertaste und die in Windows aktivierten Kürzel zum Wechseln der Eingabesprache": "Win+Space and the input language shortcuts enabled in Windows",

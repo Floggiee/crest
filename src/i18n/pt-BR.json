@@ -1,4 +1,8 @@
 {
+ "Tastenkürzel für Crest-Start": "Atalho do menu Iniciar do Crest",
+ "Windows-Taste allein": "Somente a tecla Windows",
+ "Öffnet das gewählte Notch-Tool zusätzlich zu seinem eigenen Tastenkürzel": "Abre a ferramenta da Notch selecionada além do atalho próprio dela",
+ "Die Windows-Taste öffnet ein Notch-Tool. Wähle eine andere Kombination für Crest-Start.": "A tecla Windows abre uma ferramenta da Notch. Escolha outra combinação para o menu Iniciar do Crest.",
  "Desktopwechsel animieren": "Animar a troca de área de trabalho",
  "Crest-Eingabeauswahl per Tastenkürzel": "Atalho do seletor de entrada do Crest",
  "Win+Leertaste und die in Windows aktivierten Kürzel zum Wechseln der Eingabesprache": "Win+Espaço e os atalhos de idioma de entrada habilitados no Windows",

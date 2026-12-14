@@ -8,9 +8,9 @@ import { Button, Group, Row, Segmented, Select, Switch, TextField } from "../../
 import type { RowSymbol } from "../../ui/materialNames";
 import { t } from "../../i18n";
 import { altGrRisk, conflicts, keycaps, record, toolConflicts, type Holder, type HotkeyKind, type RecordError } from "./hotkeys";
-import { CONTEXTS, MAX_APP_RULES, addRule, newRule, ruleKey, type AppRule, type Behavior, type ScreenContext } from "./model";
+import { CONTEXTS, MAX_APP_RULES, activeWinTapTool, addRule, newRule, ruleKey, startShortcut, type AppRule, type Behavior, type ScreenContext } from "./model";
 import { PANEL_SCALES, currentQuick, quickSize, stepScale, type QuickSize } from "./panelSize";
-import { activeToolHotkeys, hotkeyStatus, pauseHotkeys, takenByLauncher, toolHotkeyStatus, updateBehavior, usableHotkeys } from "./store";
+import { activeToolHotkeys, hotkeyStatus, pauseHotkeys, takenByLauncher, toolHotkeyStatus, updateBehavior, usableHotkeys, winTapToolStatus } from "./store";
 import { barWidgets } from "../taskbar/widgets";
 
 const contextLabel: Record<ScreenContext, string> = {
@@ -198,7 +198,7 @@ const hotkeyLabel: Record<HotkeyKind, string> = {
   mic: "Mikrofon stummschalten",
   search: "Suche der Leiste öffnen",
   todoDone: "Nächstes To-do abhaken",
-  shellPanel: "Übersicht und Launcher öffnen",
+  shellPanel: "Crest-Startmenü",
   revealShell: "Taskleiste und Notch einblenden",
 };
 const hotkeyHint: Record<HotkeyKind, string> = {
@@ -234,10 +234,11 @@ function Shortcuts() {
       {!noWinApis && <HotkeyRow kind="todoDone" icon="check_circle" />}
       {!noWinApis && (
         <>
-          <Row icon="keyboard" label={t("Tastenkürzel für Übersicht und Launcher")}>
-            <Switch label={t("Tastenkürzel für Übersicht und Launcher")} checked={shellPanelEnabled} onChange={(on) => updateBehavior({ shellPanelEnabled: on })} />
+          <Row icon="keyboard" label={t("Tastenkürzel für Crest-Start")}>
+            <Switch label={t("Tastenkürzel für Crest-Start")} checked={shellPanelEnabled} onChange={(on) => updateBehavior({ shellPanelEnabled: on })} />
           </Row>
           <HotkeyRow kind="shellPanel" icon="keyboard" />
+          <WinTapToolRow />
           <HotkeyRow kind="revealShell" icon="flip_to_front" />
         </>
       )}
@@ -364,13 +365,15 @@ function HotkeyRow({ kind, icon }: { kind: HotkeyKind; icon: RowSymbol }) {
   const s = settings.use();
   const status = hotkeyStatus.use()[kind];
   const value = s.behavior.hotkeys[kind];
+  const winUsedByTool = kind === "shellPanel" && value === "Win" && Boolean(activeWinTapTool(s.behavior.winTapTool, s.tools));
   const save = (text: string) => updateBehavior((b) => ({ hotkeys: { ...b.hotkeys, [kind]: text } }));
   const rec = useRecorder(kind, save);
   const clash = conflicts(usableHotkeys(s), takenByLauncher(s))[kind];
   // AltGr is a Windows and Linux key; a Mac types its characters with Option alone.
   const altGr = !isMac && altGrRisk(kind, value);
-  const off =
-    (kind === "shellPanel" || kind === "revealShell") && !s.taskbar.enabled
+  const off = winUsedByTool
+    ? t("Die Windows-Taste öffnet ein Notch-Tool. Wähle eine andere Kombination für Crest-Start.")
+    : (kind === "shellPanel" || kind === "revealShell") && !s.taskbar.enabled
       ? t("Die Taskleiste ist aus; das Tastenkürzel wirkt, sobald du sie einschaltest")
       : kind === "todoDone" && value
       ? !s.taskbar.enabled
@@ -381,12 +384,31 @@ function HotkeyRow({ kind, icon }: { kind: HotkeyKind; icon: RowSymbol }) {
       : undefined;
   return (
     <Row icon={icon} label={t(hotkeyLabel[kind])} hint={shortcutHint({ error: rec.error, clash, status, altGr, off }, t(hotkeyHint[kind]))}>
-      <ShortcutBox rec={rec} value={value} name={t(hotkeyLabel[kind])} onClear={() => save("")} />
-      {kind === "shellPanel" && value !== "Win" && (
-        <button type="button" className="pressable rounded-lg bg-fill-2 px-2 py-1 text-caption text-label-2" onClick={() => save("Win")}>
+      <ShortcutBox rec={rec} value={winUsedByTool ? "" : value} name={t(hotkeyLabel[kind])} onClear={() => save("")} />
+      {kind === "shellPanel" && (value !== "Win" || winUsedByTool) && (
+        <button type="button" className="pressable rounded-lg bg-fill-2 px-2 py-1 text-caption text-label-2" onClick={() => updateBehavior((b) => ({ hotkeys: { ...b.hotkeys, shellPanel: "Win" }, winTapTool: "" }))}>
           {t("Windows-Taste verwenden")}
         </button>
       )}
+    </Row>
+  );
+}
+
+function WinTapToolRow() {
+  const { behavior, taskbar, tools } = settings.use();
+  const status = winTapToolStatus.use();
+  const selected = behavior.winTapTool;
+  const enabled = tools.filter((tool) => tool.enabled && findTab(tool.id));
+  const off = Boolean(selected && !enabled.some((tool) => tool.id === selected));
+  const fallback = taskbar.enabled && startShortcut({ ...behavior, winTapTool: "" }, tools) === "Win" ? t("Crest-Startmenü") : t("Windows-Startmenü");
+  const options = [
+    { value: "", label: fallback },
+    ...enabled.map(({ id }) => ({ value: id, label: toolName(id) })),
+    ...(off ? [{ value: selected, label: toolName(selected) }] : []),
+  ];
+  return (
+    <Row icon="keyboard" label={t("Windows-Taste allein")} hint={shortcutHint({ error: null, clash: null, status, altGr: false, off }, t("Öffnet das gewählte Notch-Tool zusätzlich zu seinem eigenen Tastenkürzel"))}>
+      <Select value={selected} options={options} onChange={(winTapTool) => updateBehavior({ winTapTool })} width="w-44" />
     </Row>
   );
 }

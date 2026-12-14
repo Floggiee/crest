@@ -27,6 +27,8 @@ export interface WindowSettings {
   apps: AppRule[];
   hotkeys: Record<HotkeyKind, string>;
   shellPanelEnabled: boolean;
+  /** The notch tool opened by tapping Win on its own. */
+  winTapTool: string;
   /** A shortcut per tool id that opens the notch on that tool; tools without one are not listed. */
   toolHotkeys: Record<string, string>;
   /** Open size per tool id, dragged at the panel's edges; missing = the tool's default. */
@@ -72,6 +74,7 @@ export const WINDOW_DEFAULTS: WindowSettings = {
   apps: [],
   hotkeys: { open: "Ctrl+Alt+Space", hide: "", resize: "", find: "Ctrl+Alt+Shift+KeyF", mic: "", search: "", todoDone: "", shellPanel: "Win", revealShell: "" },
   shellPanelEnabled: true,
+  winTapTool: "",
   toolHotkeys: {},
   sizes: {},
   textSizes: {},
@@ -99,6 +102,16 @@ const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
 /** More tool shortcuts than this are dropped when saved settings are read. */
 export const MAX_TOOL_HOTKEYS = 64;
+
+/** Bare Win can open an enabled tool alongside that tool's own shortcut. */
+export function activeWinTapTool(id: string, tools: readonly { id: string; enabled: boolean }[]): string {
+  return tools.some((tool) => tool.id === id && tool.enabled) ? id : "";
+}
+
+export function startShortcut(behavior: WindowSettings, tools: readonly { id: string; enabled: boolean }[]): string {
+  const key = behavior.hotkeys.shellPanel;
+  return behavior.shellPanelEnabled && (key !== "Win" || !activeWinTapTool(behavior.winTapTool, tools)) ? key : "";
+}
 
 /** Tool ids with a usable shortcut (the open shortcut's rules); anything else is left out. */
 function toolHotkeys(saved: unknown): Record<string, string> {
@@ -149,6 +162,7 @@ export function normalizeWindow(saved: unknown, legacyVisibility?: string): Wind
   const s = saved as Partial<Record<keyof WindowSettings, unknown>>;
   const r = (s.rules ?? {}) as Record<string, unknown>;
   const h = (s.hotkeys ?? {}) as Record<string, unknown>;
+  const winTapTool = text(s.winTapTool);
   let apps: AppRule[] = [];
   for (const a of Array.isArray(s.apps) ? (s.apps as Record<string, unknown>[]) : []) {
     if (!a || typeof a !== "object") continue;
@@ -164,6 +178,7 @@ export function normalizeWindow(saved: unknown, legacyVisibility?: string): Wind
     },
     apps,
     shellPanelEnabled: bool(s.shellPanelEnabled, d.shellPanelEnabled),
+    winTapTool: winTapTool.length <= 200 ? winTapTool : "",
     hotkeys: {
       // A saved empty text is "unset" on purpose; only a missing one takes the default.
       open: typeof h.open === "string" ? normalize("open", h.open) : d.hotkeys.open,

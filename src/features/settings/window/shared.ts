@@ -28,7 +28,7 @@ import { system } from "../../system/store";
 import { runInTerminal } from "../../terminal/session";
 import { focusMuted, timerActions } from "../../timer/store";
 import { refreshUsage } from "../../usage/store";
-import { hotkeyStatus, pauseHotkeys, toolHotkeyStatus } from "../../window/store";
+import { hotkeyStatus, pauseHotkeys, toolHotkeyStatus, winTapToolStatus } from "../../window/store";
 
 /*
  * What the settings window shows from the notch's memory. Only the notch's start functions fill these stores (update checks,
@@ -44,6 +44,7 @@ export const sharedStores: Record<string, Shared> = {
   update,
   hotkeyStatus,
   toolHotkeyStatus,
+  winTapToolStatus,
   shortcutResult,
   hotkeysResting,
   privacy,

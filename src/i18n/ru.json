@@ -1,4 +1,8 @@
 {
+ "Tastenkürzel für Crest-Start": "Сочетание клавиш для меню «Пуск» Crest",
+ "Windows-Taste allein": "Только клавиша Windows",
+ "Öffnet das gewählte Notch-Tool zusätzlich zu seinem eigenen Tastenkürzel": "Открывает выбранный инструмент Notch в дополнение к его собственному сочетанию клавиш",
+ "Die Windows-Taste öffnet ein Notch-Tool. Wähle eine andere Kombination für Crest-Start.": "Клавиша Windows открывает инструмент Notch. Выберите другое сочетание для меню «Пуск» Crest.",
  "Desktopwechsel animieren": "Анимировать переключение рабочих столов",
  "Crest-Eingabeauswahl per Tastenkürzel": "Горячая клавиша выбора ввода Crest",
  "Win+Leertaste und die in Windows aktivierten Kürzel zum Wechseln der Eingabesprache": "Win+Пробел и включённые в Windows сочетания для смены языка ввода",
