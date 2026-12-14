@@ -2,10 +2,10 @@
 
 use std::cell::RefCell;
 use std::os::windows::io::OwnedHandle;
+use std::time::{Duration, Instant};
 
 use windows::core::{Error, Result};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM, E_ACCESSDENIED, E_INVALIDARG, WAIT_EVENT, WAIT_OBJECT_0};
-use windows::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::Threading::{
@@ -14,13 +14,13 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_CONTROL, VK_MENU, VK_SHIFT};
 use windows::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, CallNextHookEx, GetForegroundWindow, GetWindowThreadProcessId, MsgWaitForMultipleObjectsEx,
+    AllowSetForegroundWindow, CallNextHookEx, GetForegroundWindow, MsgWaitForMultipleObjectsEx,
     PeekMessageW, SetWindowsHookExW, UnhookWindowsHookEx, HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_EXTENDED, LLKHF_INJECTED,
     MSG, MWMO_INPUTAVAILABLE, PM_REMOVE, QS_ALLINPUT, WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP, WM_QUIT, WM_SYSKEYDOWN, WM_SYSKEYUP,
 };
 
-use crate::win_key::{key_down, pressed, send, Action, Key, Win, WinTap, WIN_KEYS};
-use crate::win_key_task::{handle, open, owned, parse_session, process_token, protected_dir, signalled, user_sid, EXE};
+use crate::win_key::{key_down, pressed, send, send_activation_key, Action, Key, Win, WinTap, WIN_KEYS};
+use crate::win_key_task::{elevated_window, handle, open, owned, parse_session, protected_dir, signalled, user_sid, EXE};
 
 thread_local! {
     static LISTENER: RefCell<Option<Listener>> = const { RefCell::new(None) };
@@ -32,18 +32,7 @@ struct Listener {
     signal: OwnedHandle,
     foreground: HWND,
     tap: WinTap,
-}
-
-fn elevated_window(window: HWND) -> bool {
-    let mut pid = 0;
-    unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
-    let Ok(process) = (unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }).map(owned) else { return false };
-    let Ok(token) = process_token(handle(&process)) else { return false };
-    let mut elevation = TOKEN_ELEVATION::default();
-    unsafe {
-        GetTokenInformation(handle(&token), TokenElevation, Some((&mut elevation as *mut TOKEN_ELEVATION).cast()),
-            size_of::<TOKEN_ELEVATION>() as u32, &mut 0)
-    }.is_ok() && elevation.TokenIsElevated != 0
+    activation: Option<(HWND, Instant)>,
 }
 
 pub fn run(arg: &str) -> Result<()> {
@@ -67,20 +56,34 @@ pub fn run(arg: &str) -> Result<()> {
     let armed = open(nonce, "armed", SYNCHRONIZATION_SYNCHRONIZE)?;
     let ready = open(nonce, "ready", EVENT_MODIFY_STATE)?;
     let signal = open(nonce, "tap", EVENT_MODIFY_STATE)?;
+    let activation = open(nonce, "activate", SYNCHRONIZATION_SYNCHRONIZE).ok();
+    let activation_supported = open(nonce, "activation-supported", EVENT_MODIFY_STATE).ok();
 
     let mut tap = WinTap::default();
     tap.initialize();
-    LISTENER.with_borrow_mut(|state| *state = Some(Listener { parent, armed, signal, foreground: HWND::default(), tap }));
+    LISTENER.with_borrow_mut(|state| *state = Some(Listener { parent, armed, signal, foreground: HWND::default(), tap, activation: None }));
     let mut message = MSG::default();
     let _ = unsafe { PeekMessageW(&mut message, None, 0, 0, PM_REMOVE) };
     let module = unsafe { GetModuleHandleW(None) }?;
     let hook = unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), Some(module.into()), 0) }?;
+    if let (Some(_), Some(supported)) = (&activation, &activation_supported) {
+        let _ = unsafe { SetEvent(handle(supported)) };
+    }
     let result = unsafe { SetEvent(handle(&ready)) };
     if result.is_ok() {
-        let events = [handle(&owner), handle(&stop)];
-        'wait: while unsafe { MsgWaitForMultipleObjectsEx(Some(&events), INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE) }
-            == WAIT_EVENT(WAIT_OBJECT_0.0 + 2)
-        {
+        let mut events = vec![handle(&owner), handle(&stop)];
+        if let Some(activation) = &activation {
+            events.push(handle(activation));
+        }
+        'wait: loop {
+            let result = unsafe { MsgWaitForMultipleObjectsEx(Some(&events), INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE) };
+            if events.len() == 3 && result == WAIT_EVENT(WAIT_OBJECT_0.0 + 2) {
+                activate();
+                continue;
+            }
+            if result != WAIT_EVENT(WAIT_OBJECT_0.0 + events.len() as u32) {
+                break;
+            }
             while unsafe { PeekMessageW(&mut message, None, 0, 0, PM_REMOVE) }.as_bool() {
                 if message.message == WM_QUIT {
                     break 'wait;
@@ -90,6 +93,19 @@ pub fn run(arg: &str) -> Result<()> {
     }
     let _ = unsafe { UnhookWindowsHookEx(hook) };
     result
+}
+
+fn activate() {
+    let allowed = LISTENER.with_borrow_mut(|slot| {
+        let Some(state) = slot.as_mut() else { return false };
+        state.activation.take().is_some_and(|(foreground, time)| {
+            time.elapsed() < Duration::from_millis(500) && signalled(&state.armed)
+                && unsafe { GetForegroundWindow() } == foreground
+        })
+    });
+    if allowed {
+        send_activation_key();
+    }
 }
 
 unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -111,6 +127,7 @@ fn on_physical_key(key: Key, down: bool) -> bool {
         let Some(state) = slot.as_mut() else { return Action::Pass };
         let win = WIN_KEYS.iter().any(|win| u32::from(win.0) == key.vk);
         if win && down {
+            state.activation = None;
             state.tap.sync_forwarded(pressed);
         }
         let modified = win && down && [VK_SHIFT, VK_CONTROL, VK_MENU].into_iter().any(pressed);
@@ -126,7 +143,11 @@ fn on_physical_key(key: Key, down: bool) -> bool {
     match action {
         Action::Pass => false,
         Action::Suppress => true,
-        Action::Summon(_) => LISTENER.with_borrow(|slot| slot.as_ref().is_some_and(|state| unsafe {
+        Action::Summon(_) => LISTENER.with_borrow_mut(|slot| slot.as_mut().is_some_and(|state| unsafe {
+            if GetForegroundWindow() != state.foreground {
+                return true;
+            }
+            state.activation = Some((state.foreground, Instant::now()));
             let _ = AllowSetForegroundWindow(state.parent);
             SetEvent(handle(&state.signal)).is_ok()
         })),

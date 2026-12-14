@@ -22,6 +22,10 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Shell::{SHGetKnownFolderPath, FOLDERID_ProgramFiles, KF_FLAG_DEFAULT};
+use windows::Win32::Foundation::HWND;
+use windows::Win32::Security::{TokenElevation, TOKEN_ELEVATION};
+use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
 
 pub const ARGUMENTS: &str = "--listen $(Arg0)";
 pub const EXE: &str = "crest-win-key.exe";
@@ -39,6 +43,18 @@ pub fn process_token(process: HANDLE) -> Result<OwnedHandle> {
     let mut token = HANDLE::default();
     unsafe { OpenProcessToken(process, TOKEN_QUERY, &mut token) }?;
     Ok(owned(token))
+}
+
+pub fn elevated_window(window: HWND) -> bool {
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
+    let Ok(process) = (unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }).map(owned) else { return false };
+    let Ok(token) = process_token(handle(&process)) else { return false };
+    let mut elevation = TOKEN_ELEVATION::default();
+    unsafe {
+        GetTokenInformation(handle(&token), TokenElevation, Some((&mut elevation as *mut TOKEN_ELEVATION).cast()),
+            size_of::<TOKEN_ELEVATION>() as u32, &mut 0)
+    }.is_ok() && elevation.TokenIsElevated != 0
 }
 
 pub fn user_sid(process: HANDLE) -> Result<String> {

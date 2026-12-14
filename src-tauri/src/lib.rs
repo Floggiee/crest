@@ -1245,6 +1245,7 @@ fn keyboard_focus(focus: bool, window: WebviewWindow, state: State<'_, FocusStat
     }
     #[cfg(debug_assertions)]
     taskbar::summon::end_launcher_trace();
+    taskbar::win_tap::cancel_widget_activation();
     if foreground == own && *previous != 0 {
         let _ = unsafe { SetForegroundWindow(HWND(*previous as *mut _)) };
         *previous = 0;

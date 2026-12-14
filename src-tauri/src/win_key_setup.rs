@@ -4,7 +4,7 @@ use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::Path;
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
 use std::time::Duration;
 
 use windows::core::{w, BSTR, Error, HSTRING, PCWSTR, Result};
@@ -39,6 +39,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
     let value = args.get(2).and_then(|arg| arg.to_str());
     let result = match (verb, value, args.len()) {
         (Some("--listen"), Some(value), 3) => crate::listener::run(value),
+        (Some("--supports-activation"), None, 2) => Ok(()),
         (Some("--offer-install"), None, 2) => offer(true),
         (Some("--offer-remove"), None, 2) => offer(false),
         (Some("--install"), Some(expected), 3) => approved(expected, install),
@@ -74,11 +75,17 @@ fn can_approve() -> Result<bool> {
 fn offer(installing: bool) -> Result<()> {
     let sid = user_sid(unsafe { GetCurrentProcess() })?;
     let installed = with_folder(|folder| Ok(installed_task(&folder, &sid).is_ok()))?;
-    if installed == installing || !can_approve()? {
+    let update = installing && installed && !supports_activation(&protected_dir(&sid)?.join(EXE));
+    if (installed == installing && !update) || !can_approve()? {
         return Ok(());
     }
     if installing && unsafe {
-        MessageBoxW(None, w!("Enable the Win key in apps running as administrator? Windows asks for approval once. Crest itself will still run with standard privileges."),
+        let message = if update {
+            w!("Update Crest's Win-key helper to improve focus in apps running as administrator? Windows will ask for approval. Crest itself will still run with standard privileges.")
+        } else {
+            w!("Enable the Win key in apps running as administrator? Windows asks for approval once. Crest itself will still run with standard privileges.")
+        };
+        MessageBoxW(None, message,
             w!("Crest Win Key"), MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2)
     } != IDYES {
         return Ok(());
@@ -94,6 +101,10 @@ fn offer(installing: bool) -> Result<()> {
         };
     }
     result
+}
+
+fn supports_activation(exe: &Path) -> bool {
+    Command::new(exe).arg("--supports-activation").status().is_ok_and(|status| status.success())
 }
 
 fn request_approval(verb: &str, sid: &str) -> Result<()> {
@@ -166,11 +177,15 @@ fn definition(sid: &str, exe: &Path, dir: &Path) -> String {
 
 fn install(sid: &str) -> Result<()> {
     with_folder(|folder| {
-        if installed_task(&folder, sid).is_ok() {
-            return Ok(());
-        }
         let dir = protected_dir(sid)?;
         let exe = dir.join(EXE);
+        if let Ok(task) = installed_task(&folder, sid) {
+            if supports_activation(&exe) {
+                return Ok(());
+            }
+            let _ = unsafe { task.Stop(0) };
+            return replace_helper(&exe);
+        }
         let image = fs::read(std::env::current_exe()?)?;
         protect_new_dir(&dir)?;
         let result = (|| {
@@ -189,6 +204,29 @@ fn install(sid: &str) -> Result<()> {
         }
         result
     })
+}
+
+fn replace_helper(exe: &Path) -> Result<()> {
+    let image = fs::read(std::env::current_exe()?)?;
+    let staged = exe.with_extension("exe.update");
+    let mut file = OpenOptions::new().write(true).create_new(true).open(&staged)?;
+    let result = (|| {
+        file.write_all(&image)?;
+        file.sync_all()?;
+        drop(file);
+        for _ in 0..20 {
+            match fs::rename(&staged, exe) {
+                Ok(()) => return Ok(()),
+                Err(error) if matches!(error.raw_os_error(), Some(5 | 32)) => std::thread::sleep(Duration::from_millis(100)),
+                Err(error) => return Err(error),
+            }
+        }
+        fs::rename(&staged, exe)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(staged);
+    }
+    Ok(result?)
 }
 
 fn remove(sid: &str) -> Result<()> {

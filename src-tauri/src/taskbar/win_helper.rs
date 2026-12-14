@@ -11,9 +11,10 @@ use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::TaskScheduler::{TASK_RUN_USE_SESSION_ID, TASK_STATE_QUEUED, TASK_STATE_RUNNING};
 use windows::Win32::System::Threading::{GetCurrentProcess, ResetEvent, SetEvent, WaitForMultipleObjects};
 use windows::Win32::System::Variant::VARIANT;
+use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
 use super::win_tap;
-use crate::win_key_task::{create, handle, installed_task, signalled, user_sid, with_folder};
+use crate::win_key_task::{create, elevated_window, handle, installed_task, signalled, user_sid, with_folder};
 
 static SESSION: Mutex<Option<Arc<Session>>> = Mutex::new(None);
 static ATTEMPTED: AtomicBool = AtomicBool::new(false);
@@ -24,6 +25,8 @@ struct Session {
     armed: OwnedHandle,
     ready: OwnedHandle,
     tap: OwnedHandle,
+    activation_supported: OwnedHandle,
+    activate: OwnedHandle,
 }
 
 fn enabled() -> bool {
@@ -59,6 +62,19 @@ pub(crate) fn stop() {
     }
 }
 
+pub(super) fn request_activation() -> bool {
+    SESSION.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|session| {
+        enabled() && signalled(&session.activation_supported) && unsafe { SetEvent(handle(&session.activate)) }.is_ok()
+    })
+}
+
+pub(super) fn owns_foreground() -> bool {
+    let armed = SESSION.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|session| {
+        signalled(&session.armed) && signalled(&session.activation_supported) && !signalled(&session.stop)
+    });
+    armed && elevated_window(unsafe { GetForegroundWindow() })
+}
+
 fn run() -> windows::core::Result<()> {
     let owner = std::process::id();
     let mut desktop_session = 0;
@@ -72,6 +88,8 @@ fn run() -> windows::core::Result<()> {
             armed: create(&nonce, "armed", true)?,
             ready: create(&nonce, "ready", true)?,
             tap: create(&nonce, "tap", false)?,
+            activation_supported: create(&nonce, "activation-supported", true)?,
+            activate: create(&nonce, "activate", false)?,
         });
         {
             let mut active = SESSION.lock().unwrap_or_else(|e| e.into_inner());

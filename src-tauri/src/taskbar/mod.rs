@@ -38,6 +38,7 @@ pub(crate) mod tray;
 pub(crate) mod traywire;
 pub(crate) mod widgets;
 pub(crate) mod wifi;
+mod win_activation;
 pub(crate) mod win_helper;
 pub(crate) mod win_tap;
 

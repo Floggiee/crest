@@ -2,11 +2,33 @@
 
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
-    KEYEVENTF_EXTENDEDKEY, VIRTUAL_KEY, VK_LWIN, VK_RWIN,
+    KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CONTROL, VK_F22, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
 };
 
 pub const WIN_KEYS: [VIRTUAL_KEY; 2] = [VK_LWIN, VK_RWIN];
 pub const REPLAY: usize = 0x4352_5354;
+pub const ACTIVATION_KEY: VIRTUAL_KEY = VK_F22;
+
+pub fn activation_keys_down() -> bool {
+    [ACTIVATION_KEY, VK_CONTROL, VK_MENU, VK_SHIFT].into_iter().chain(WIN_KEYS).any(pressed)
+}
+
+/// Send the key Crest temporarily registered with Windows, after the physical tap has ended.
+pub fn send_activation_key() -> bool {
+    if activation_keys_down() {
+        return false;
+    }
+    let key = Key { vk: u32::from(ACTIVATION_KEY.0), scan: 0, extended: false };
+    let up = key_input(key, KEYEVENTF_KEYUP);
+    match send(&[key_down(key), up]) {
+        2 => true,
+        1 => {
+            let _ = send(&[up]);
+            false
+        }
+        _ => false,
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Key {

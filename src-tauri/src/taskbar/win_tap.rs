@@ -1,13 +1,13 @@
 //! A lone Windows key can open Crest Start or a notch tool. Hold its first key-down until we know whether it starts a chord.
 
 use std::cell::RefCell;
-use std::sync::{mpsc, Mutex, atomic::{AtomicBool, AtomicU8, Ordering}};
+use std::sync::{mpsc, Mutex, atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering}};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 use windows::core::{w, PCWSTR};
-use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
 use windows::Win32::System::Threading::GetCurrentThreadId;
@@ -16,11 +16,13 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VK_RSHIFT, VK_SHIFT, VK_SPACE, KEYEVENTF_KEYUP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, GetMessageW, PeekMessageW, PostThreadMessageW, SetWindowsHookExW, UnhookWindowsHookEx, HHOOK,
+    CallNextHookEx, GetForegroundWindow, GetMessageW, IsWindowVisible, KillTimer, PeekMessageW, PostThreadMessageW,
+    SetForegroundWindow, SetTimer, SetWindowsHookExW, UnhookWindowsHookEx, HHOOK,
     HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_EXTENDED, LLKHF_INJECTED, MSG, PM_NOREMOVE, WH_KEYBOARD_LL,
-    WM_KEYDOWN, WM_KEYUP, WM_QUIT, WM_SYSKEYDOWN, WM_SYSKEYUP,
+    WM_APP, WM_HOTKEY, WM_KEYDOWN, WM_KEYUP, WM_QUIT, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER,
 };
 
+use super::win_activation::Hotkey;
 use crate::win_key::{key_down, key_input, pressed, send, Action, Key, Win, WinTap, REPLAY, WIN_KEYS};
 
 static HOOK: Mutex<Option<(u32, JoinHandle<()>)>> = Mutex::new(None);
@@ -28,6 +30,78 @@ static TARGET: Mutex<Target> = Mutex::new(Target::Windows);
 static INPUT_SWITCHER: AtomicBool = AtomicBool::new(false);
 static LANGUAGE_COMBO: AtomicU8 = AtomicU8::new(0);
 static LAYOUT_COMBO: AtomicU8 = AtomicU8::new(0);
+const ACTIVATE_WIDGET: u32 = WM_APP + 1;
+const WIDGET_FOCUS_TIMEOUT: Duration = Duration::from_millis(500);
+static WIDGET_SEQUENCE: AtomicUsize = AtomicUsize::new(0);
+static WIDGET_REQUEST: Mutex<Option<WidgetActivation>> = Mutex::new(None);
+
+struct WidgetActivation {
+    app: AppHandle,
+    token: usize,
+    source: isize,
+    target: isize,
+    deadline: Instant,
+}
+
+impl WidgetActivation {
+    fn is_current(&self) -> bool {
+        self.deadline > Instant::now() && WIDGET_SEQUENCE.load(Ordering::Acquire) == self.token
+    }
+
+    fn can_focus(&self) -> bool {
+        self.is_current() && unsafe { GetForegroundWindow() }.0 as isize == self.source
+            && crate::display::window_pid(HWND(self.target as _)) == std::process::id()
+            && unsafe { IsWindowVisible(HWND(self.target as _)) }.as_bool()
+    }
+}
+
+struct WidgetHotkey {
+    hotkey: Hotkey,
+    request: WidgetActivation,
+    timer: usize,
+}
+
+impl WidgetHotkey {
+    fn arm(request: WidgetActivation) -> Option<Self> {
+        if !request.can_focus() {
+            return None;
+        }
+        let hotkey = Hotkey::register(None, request.token)?;
+        let timer = unsafe { SetTimer(None, 0, WIDGET_FOCUS_TIMEOUT.as_millis() as u32, None) };
+        if timer == 0 {
+            return None;
+        }
+        let pending = Self { hotkey, request, timer };
+        (pending.request.can_focus() && pending.hotkey.request()).then_some(pending)
+    }
+
+    fn focus(self) {
+        if !self.request.can_focus() || !unsafe { SetForegroundWindow(HWND(self.request.target as _)) }.as_bool() {
+            return;
+        }
+        let app = self.request.app.clone();
+        let handle = app.clone();
+        let (token, target) = (self.request.token, self.request.target);
+        let _ = app.run_on_main_thread(move || {
+            if WIDGET_SEQUENCE.load(Ordering::Acquire) == token && unsafe { GetForegroundWindow() }.0 as isize == target {
+                if let Some(window) = handle.get_webview_window("notch") {
+                    let _ = window.as_ref().set_focus();
+                }
+            }
+        });
+    }
+}
+
+impl Drop for WidgetHotkey {
+    fn drop(&mut self) {
+        let _ = unsafe { KillTimer(None, self.timer) };
+    }
+}
+
+pub(crate) fn cancel_widget_activation() {
+    WIDGET_SEQUENCE.fetch_add(1, Ordering::AcqRel);
+    WIDGET_REQUEST.lock().unwrap().take();
+}
 
 #[derive(Clone)]
 enum Target {
@@ -184,8 +258,37 @@ fn dispatch_tap(close_token: Option<usize>) {
         Target::Windows => {}
         Target::CrestStart => super::summon_key(close_token.unwrap_or_else(super::summon::panel_token)),
         Target::Tool(app, tool) => {
+            let source = unsafe { GetForegroundWindow() }.0 as isize;
+            let deadline = Instant::now() + WIDGET_FOCUS_TIMEOUT;
+            let token = WIDGET_SEQUENCE.fetch_add(1, Ordering::AcqRel) + 1;
             let handle = app.clone();
-            let _ = app.run_on_main_thread(move || crate::shell::open_tool(&handle, tool));
+            let _ = app.run_on_main_thread(move || {
+                crate::shell::open_tool(&handle, tool);
+                focus_widget(handle, source, token, deadline);
+            });
+        }
+    }
+}
+
+fn focus_widget(app: AppHandle, source: isize, token: usize, deadline: Instant) {
+    let Some(window) = app.get_webview_window("notch") else { return };
+    let Ok(target) = window.hwnd() else { return };
+    if source == 0 || target.0 as isize == source {
+        return;
+    }
+    let request = WidgetActivation { app, token, source, target: target.0 as isize, deadline };
+    if !request.can_focus() {
+        return;
+    }
+    crate::remember_foreground(&window);
+    if unsafe { SetForegroundWindow(target) }.as_bool() {
+        return;
+    }
+    if let Some((id, _)) = HOOK.lock().unwrap().as_ref() {
+        let mut pending = WIDGET_REQUEST.lock().unwrap();
+        *pending = Some(request);
+        if unsafe { PostThreadMessageW(*id, ACTIVATE_WIDGET, WPARAM(0), LPARAM(0)) }.is_err() {
+            pending.take();
         }
     }
 }
@@ -214,6 +317,7 @@ fn install_hook() -> windows::core::Result<HHOOK> {
 pub(crate) fn set(enabled: bool) -> bool {
     let mut slot = HOOK.lock().unwrap_or_else(|e| e.into_inner());
     if !enabled {
+        cancel_widget_activation();
         if let Some((id, thread)) = slot.take() {
             if unsafe { PostThreadMessageW(id, WM_QUIT, WPARAM(0), LPARAM(0)) }.is_ok() {
                 let _ = thread.join();
@@ -227,10 +331,24 @@ pub(crate) fn set(enabled: bool) -> bool {
     let (ready, result) = mpsc::channel();
     let Ok(thread) = thread::Builder::new().name("win-tap".into()).spawn(move || {
         let mut msg = MSG::default();
+        let mut widget: Option<WidgetHotkey> = None;
         unsafe {
             if let Ok(hook) = install_hook() {
                 if ready.send(GetCurrentThreadId()).is_ok() {
-                    while GetMessageW(&mut msg, None, 0, 0).0 > 0 {}
+                    while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
+                        if msg.message == ACTIVATE_WIDGET {
+                            let request = WIDGET_REQUEST.lock().unwrap().take();
+                            if let Some(request) = request {
+                                widget.take();
+                                widget = WidgetHotkey::arm(request);
+                            }
+                        } else if widget.as_ref().is_some_and(|pending| msg.message == WM_HOTKEY
+                            && Hotkey::matches(pending.hotkey.token, msg.wParam.0, msg.lParam.0)) {
+                            widget.take().unwrap().focus();
+                        } else if widget.as_ref().is_some_and(|pending| msg.message == WM_TIMER && msg.wParam.0 == pending.timer) {
+                            widget.take();
+                        }
+                    }
                 }
                 let _ = UnhookWindowsHookEx(hook);
             }
@@ -269,6 +387,12 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
             if win && down {
                 // A release can be missed while a higher-integrity window owns the keyboard.
                 TAP.with_borrow_mut(|tap| tap.win.sync_forwarded(pressed));
+                // The normal hook can be first after it is reinstalled. Let the elevated hook
+                // capture this tap so it can also deliver the activation key if needed.
+                if tap_ready && !modified && close_token == 0
+                    && TAP.with_borrow(|tap| tap.win.held == [Win::Up; 2]) && super::win_helper::owns_foreground() {
+                    return unsafe { CallNextHookEx(None, code, wparam, lparam) };
+                }
             }
             if !injected {
                 let input = ready && INPUT_SWITCHER.load(Ordering::Relaxed);

@@ -10,7 +10,7 @@ use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::HMONITOR;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetLastInputInfo, RegisterHotKey, UnregisterHotKey, KEYEVENTF_KEYUP, LASTINPUTINFO, MOD_NOREPEAT, VK_CONTROL, VK_F22, VK_MENU, VK_SHIFT,
+    GetLastInputInfo, LASTINPUTINFO, VK_CONTROL, VK_MENU, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     ClipCursor, GetClipCursor, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo, GetSystemMetrics, GetWindowThreadProcessId, IsChild, IsWindowVisible, SetForegroundWindow,
@@ -18,9 +18,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
 };
 
-use super::{bar, desktops, keys, screens, start, tasks};
+use super::{bar, desktops, keys, screens, start, tasks, win_activation::Hotkey};
 use crate::{display, hit_test};
-use crate::win_key::{key_down, key_input, pressed, send, Key, WIN_KEYS};
+use crate::win_key::{pressed, WIN_KEYS};
 
 const IDLE: Duration = Duration::from_secs(3);
 const PANEL_START: Duration = Duration::from_secs(5);
@@ -102,29 +102,6 @@ struct InputCheck {
 impl InputCheck {
     fn ready(self) -> bool {
         self.webview && !self.game_capture
-    }
-}
-
-struct Hotkey {
-    window: HWND,
-    token: usize,
-}
-
-impl Hotkey {
-    fn id(token: usize) -> i32 {
-        // Keep successive attempts distinct even if a WM_HOTKEY outlives its registration.
-        (token % 0xbfff) as i32 + 1
-    }
-
-    fn matches(token: usize, id: usize, key: isize) -> bool {
-        let expected_key = (VK_F22.0 as isize) << 16;
-        id == Self::id(token) as usize && (key & !(MOD_NOREPEAT.0 as isize)) == expected_key
-    }
-}
-
-impl Drop for Hotkey {
-    fn drop(&mut self) {
-        let _ = unsafe { UnregisterHotKey(Some(self.window), Self::id(self.token)) };
     }
 }
 
@@ -651,6 +628,7 @@ fn advance_opening(app: &AppHandle, token: usize) {
             let label = session.label.clone();
             let hwnd = HWND(session.bar_hwnd as _);
             let clip = opening.clip;
+            let win_tap = opening.win_tap;
             drop(current);
             let Some(window) = app.get_webview_window(&label).filter(|window| focus_target_valid(window, hwnd, foreground, token)) else { return };
             {
@@ -668,6 +646,8 @@ fn advance_opening(app: &AppHandle, token: usize) {
             if step == OpeningStep::RequestWebviewFocus {
                 release_source_clip(foreground, clip);
                 let _ = window.as_ref().set_focus();
+            } else if win_tap {
+                let _ = bar::focus(&window);
             } else {
                 let _ = window.set_focus();
             }
@@ -712,25 +692,14 @@ fn hotkey_target(token: usize) -> Option<HWND> {
 }
 
 pub(super) fn arm_hotkey(window: HWND, token: usize) {
-    if pressed(VK_F22) || hotkey_target(token).is_none() {
+    if hotkey_target(token).is_none() {
         return;
     }
     clear_hotkey();
-    if unsafe { RegisterHotKey(Some(window), Hotkey::id(token), MOD_NOREPEAT, u32::from(VK_F22.0)) }.is_err() {
-        return;
+    let Some(hotkey) = Hotkey::register(Some(window), token) else { return };
+    if hotkey_target(token).is_some() && hotkey.request() {
+        HOTKEY.with_borrow_mut(|pending| *pending = Some(hotkey));
     }
-    HOTKEY.with_borrow_mut(|pending| *pending = Some(Hotkey { window, token }));
-    // A real WM_HOTKEY gives the receiver foreground permission. The tagged key bypasses our input hook.
-    let key = Key { vk: u32::from(VK_F22.0), scan: 0, extended: false };
-    let up = key_input(key, KEYEVENTF_KEYUP);
-    if hotkey_target(token).is_some() {
-        match send(&[key_down(key), up]) {
-            2 => return,
-            1 => { let _ = send(&[up]); }
-            _ => {}
-        }
-    }
-    clear_hotkey();
 }
 
 pub(super) fn on_hotkey(id: usize, key: isize) {
@@ -1109,7 +1078,7 @@ mod tests {
     fn fallback_only_uses_the_current_hotkey_with_the_original_foreground_window() {
         let now = Instant::now();
         let opening = opening(now, FocusPhase::Hotkey);
-        let key = (VK_F22.0 as isize) << 16;
+        let key = (crate::win_key::ACTIVATION_KEY.0 as isize) << 16;
         assert!(Hotkey::matches(5, Hotkey::id(5) as usize, key));
         assert!(!Hotkey::matches(6, Hotkey::id(5) as usize, key));
         assert!(!Hotkey::matches(5, Hotkey::id(5) as usize, key + 1));
